@@ -301,6 +301,30 @@ export const actions = {
       return { ok: true };
     },
   },
+  statusNumeroWhatsApp: {
+    perm: 'lead.gerenciar',
+    async run(ctx) {
+      exigirHS(ctx);
+      if (!ctx.whatsapp?.disponivel) return { configurado: false };
+      try { return { configurado: true, ...(await ctx.whatsapp.statusNumero()) }; } catch (e) { return { configurado: true, erro: e.message }; }
+    },
+  },
+  ativarNumeroWhatsApp: {
+    perm: 'lead.gerenciar',
+    async run(ctx, { pin, waba_id }) {
+      if (ctx.user?.perfil !== 'SUPERADMIN_HS') throw new AccessError('Só o administrador da Acorly ativa o número.', 403);
+      if (!ctx.whatsapp?.disponivel) throw new ValidationError('O WhatsApp da API não está configurado no servidor.');
+      exigir(/^\d{6}$/.test(String(pin || '')), 'O PIN precisa ter 6 números.');
+      const waba = String(waba_id || '').replace(/\D/g, '');
+      exigir(waba.length >= 10, 'Informe a identificação da conta do WhatsApp (a "conta de mensagens", só números).');
+      const passos = [];
+      await ctx.whatsapp.registrar(pin); passos.push('Número registrado na Meta');
+      await ctx.whatsapp.assinarApp(waba); passos.push('Conta do WhatsApp ligada ao app (webhook)');
+      let status = null;
+      try { status = await ctx.whatsapp.statusNumero(); } catch { /* opcional */ }
+      return { passos, status };
+    },
+  },
   alterarConversaWhatsApp: {
     perm: 'lead.gerenciar',
     async run(ctx, { id, acao }) {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Cabecalho, Carregando, Vazio, useApi, useExecutar } from '../ui.jsx';
 import { dataHora, mascaraFone } from '../format.js';
+import { useSessao } from '../sessao.jsx';
 
 const STATUS = { IA: ['🤖 Com a IA', 'info'], HUMANO: ['🙋 Com a equipe', 'PENDENTE'], ENCERRADA: ['Encerrada', 'CANCELADA'] };
 const AUTOR = { CLIENTE: 'Cliente', IA: 'IA', EQUIPE: 'Equipe', SISTEMA: 'Sistema' };
@@ -61,6 +62,41 @@ function Conversa({ id, onMudou }) {
   );
 }
 
+const STATUS_NUMERO = { CONNECTED: 'Conectado ✅', PENDING: 'Pendente: falta ativar', DISCONNECTED: 'Desconectado', FLAGGED: 'Sinalizado pela Meta', RESTRICTED: 'Restrito', BANNED: 'Bloqueado', MIGRATED: 'Migrado' };
+
+function NumeroWhatsApp() {
+  const sessao = useSessao();
+  const { data, recarregar } = useApi('statusNumeroWhatsApp', {});
+  const { executar, enviando } = useExecutar();
+  const [pin, setPin] = useState('');
+  const [waba, setWaba] = useState('');
+  const [aberto, setAberto] = useState(false);
+  if (!data?.configurado) return null;
+  const conectado = data.status === 'CONNECTED';
+  const ativar = () => executar('ativarNumeroWhatsApp', { pin, waba_id: waba }, 'Número ativado').then(() => { setPin(''); setAberto(false); recarregar(); }).catch(() => {});
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <strong>Número {data.display_phone_number || ''}</strong>{data.verified_name ? <span className="muted"> · nome "{data.verified_name}"{data.name_status ? ` (${data.name_status === 'APPROVED' ? 'aprovado' : data.name_status === 'PENDING_REVIEW' ? 'em análise' : data.name_status.toLowerCase()})` : ''}</span> : null}
+          <div className="small">{data.erro ? <span className="muted">{data.erro}</span> : <>Situação: <strong>{STATUS_NUMERO[data.status] || data.status || '—'}</strong>{data.quality_rating ? ` · qualidade ${data.quality_rating}` : ''}</>}</div>
+        </div>
+        {sessao.usuario?.perfil === 'SUPERADMIN_HS' && <button className="btn sm" onClick={() => setAberto(!aberto)}>{conectado ? 'Reativar número' : 'Ativar número'}</button>}
+      </div>
+      {aberto && (
+        <div className="stack" style={{ gap: 6 }}>
+          <p className="small muted" style={{ margin: 0 }}>Liga o número na API oficial e conecta a conta do WhatsApp ao app, para as mensagens chegarem aqui. O PIN é a verificação em duas etapas do número: invente 6 números e guarde (a Meta pede de novo se o número for reativado).</p>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <input inputMode="numeric" maxLength={6} placeholder="PIN de 6 números" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} style={{ maxWidth: 180 }} />
+            <input inputMode="numeric" placeholder="Identificação da conta de mensagens" value={waba} onChange={(e) => setWaba(e.target.value.replace(/\D/g, ''))} style={{ maxWidth: 320 }} />
+            <button className="btn prim" disabled={enviando || pin.length !== 6 || waba.length < 10} onClick={ativar}>Ativar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AtendimentoWhatsApp() {
   const [filtro, setFiltro] = useState('');
   const [aberta, setAberta] = useState(null);
@@ -70,6 +106,7 @@ export function AtendimentoWhatsApp() {
     <div className="stack">
       <Cabecalho titulo="Atendimento WhatsApp" sub="Quem chama no WhatsApp da Acorly é atendido pela IA, que qualifica a empresa. Quando ela precisa de uma pessoa, a conversa vem para você aqui, e a IA para de responder." />
       {data && !data.whatsapp_configurado && <div className="aviso alerta">O WhatsApp da API oficial ainda não está configurado no servidor (WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID no Render).</div>}
+      <NumeroWhatsApp />
       {data && !data.ia_configurada && <div className="aviso alerta">A IA ainda não está configurada (ANTHROPIC_API_KEY no Render). Até lá, toda conversa nova vem direto para a equipe.</div>}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         {FILTROS.map(([v, r]) => <button key={v} className={`btn sm ${filtro === v ? 'prim' : ''}`} onClick={() => { setFiltro(v); setAberta(null); }}>{r}{v && data?.totais ? ` (${data.totais[v]})` : ''}</button>)}

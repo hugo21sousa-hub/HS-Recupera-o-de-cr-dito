@@ -149,3 +149,18 @@ test('cliente da IA: Haiku 5.5, saída estruturada, cache do prompt e recusa tra
   assert.deepEqual(p.system[0].cache_control, { type: 'ephemeral' });
   assert.equal((await ia.responder({ sistema: 'S', mensagens: [] })).recusa, true);
 });
+
+test('ativar o número: registra com PIN, liga a conta ao app e mostra a situação; só o superadmin', async () => {
+  const t = await base();
+  const chamadas = [];
+  t.whats.registrar = async (pin) => { chamadas.push(['register', pin]); return { success: true }; };
+  t.whats.assinarApp = async (waba) => { chamadas.push(['subscribed_apps', waba]); return { success: true }; };
+  t.whats.statusNumero = async () => ({ display_phone_number: '+55 71 92005-4062', status: 'CONNECTED', verified_name: 'Acorly', name_status: 'APPROVED' });
+  await t.falha(S, 'ativarNumeroWhatsApp', { pin: '12', waba_id: '1521292406761701' }, 422);
+  const r = await t.ok(S, 'ativarNumeroWhatsApp', { pin: '123456', waba_id: '1521292406761701' });
+  assert.deepEqual(chamadas, [['register', '123456'], ['subscribed_apps', '1521292406761701']]);
+  assert.equal(r.status.status, 'CONNECTED');
+  assert.equal((await t.ok(S, 'statusNumeroWhatsApp')).verified_name, 'Acorly');
+  await t.db.UsuarioPlataforma.create({ nome: 'Gestor', email: 'g@hs.com', perfil: 'GESTOR_OPERACOES_HS', empresa_id: null, status: 'ATIVO' });
+  await t.falha('g@hs.com', 'ativarNumeroWhatsApp', { pin: '123456', waba_id: '1521292406761701' });
+});

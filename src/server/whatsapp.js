@@ -30,8 +30,28 @@ export function criarWhatsApp({ config, fetchImpl = fetch } = {}) {
     }
     return j.messages[0].id;
   }
+  /** Chamada genérica à Graph API (registro do número, assinatura do app, status). */
+  async function graph(metodo, caminho, corpo) {
+    let r;
+    try {
+      r = await fetchImpl(`${config.base || 'https://graph.facebook.com'}/${config.versao}/${caminho}`, {
+        method: metodo, signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${config.token}`, ...(corpo ? { 'Content-Type': 'application/json' } : {}) }, ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+      });
+    } catch (err) {
+      throw Object.assign(new Error('Não foi possível conectar à Meta agora. Tente de novo em instantes.'), { status: 502 });
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw Object.assign(new Error(`A Meta recusou: ${j.error?.error_user_msg || j.error?.message || r.status}`), { status: 502 });
+    return j;
+  }
   return {
     disponivel: !!config,
+    /** Situação do número na Meta (conectado, nome aprovado, qualidade). */
+    statusNumero: () => graph('GET', `${config.phoneId}?fields=display_phone_number,verified_name,name_status,status,code_verification_status,quality_rating,platform_type`),
+    /** Ativa o número na Cloud API com o PIN de 6 dígitos (verificação em duas etapas). */
+    registrar: (pin) => graph('POST', `${config.phoneId}/register`, { messaging_product: 'whatsapp', pin: String(pin) }),
+    /** Liga a conta do WhatsApp (WABA) ao app, para o webhook receber as mensagens. */
+    assinarApp: (wabaId) => graph('POST', `${wabaId}/subscribed_apps`),
     enviarTexto: (para, texto) => postar({ messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'text', text: { preview_url: false, body: texto } }),
     enviarModelo: (para, nome, idioma, parametros) => postar({
       messaging_product: 'whatsapp', to: para, type: 'template',
