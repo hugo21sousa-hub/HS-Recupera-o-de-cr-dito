@@ -9,6 +9,18 @@ import { receberMensagemCliente } from '../atendimento.js';
 const OPT_OUT = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|nao quero mais|não quero mais)\s*[.!]*\s*$/i;
 
 export const actions = {
+  /** Arquivo que o devedor mandou pelo WhatsApp (comprovante, foto): quem vê o caso pode abrir. */
+  urlArquivoInteracao: {
+    perm: null,
+    async run(ctx, { interacao_id }) {
+      const i = await getById(ctx, 'Interacao', interacao_id);
+      if (!i?.caso_id) throw new AccessError('Interação não encontrada', 404);
+      await carregarCaso(ctx, i.caso_id);
+      exigir(i.arquivo_uri && ctx.files?.signedUrl, 'Arquivo não disponível');
+      await auditar(ctx, { acao: 'ACESSO_ARQUIVO_WHATSAPP', entidade: 'Interacao', registro_id: i.id, empresa_id: i.empresa_id });
+      return { url: await ctx.files.signedUrl(i.arquivo_uri, 300) };
+    },
+  },
   /** Envio pela API oficial (somente casos Acorly, quando a integração está configurada). */
   enviarWhatsApp: {
     perm: 'interacao.registrar',
@@ -69,12 +81,21 @@ export const actions = {
   },
 };
 
-async function registrarResposta(ctx, caso, texto, quando) {
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'application/pdf': 'pdf' };
+function nomeMidia(tipo, mid) {
+  if (mid.filename) return String(mid.filename).slice(0, 150);
+  const base = { image: 'foto', audio: 'audio', video: 'video', sticker: 'figurinha', document: 'documento' }[tipo] || 'arquivo';
+  const ext = EXT[String(mid.mime_type || '').split(';')[0].trim()];
+  return ext ? `${base}.${ext}` : base;
+}
+
+async function registrarResposta(ctx, caso, texto, quando, midia = null) {
   const optOut = OPT_OUT.test(texto || '');
   const inter = await ctx.db.Interacao.create({
     empresa_id: caso.empresa_id, caso_id: caso.id, operador_id: null, canal: 'WHATSAPP', data_hora: quando || ctx.now().toISOString(),
     tipo_interacao: 'RESPOSTA_DEVEDOR', mensagem: '', resposta: texto, resultado: optOut ? 'SOLICITOU_INTERRUPCAO' : 'RESPONDEU',
     proxima_acao: '', observacoes: 'Recebida pela integração WhatsApp Business', envio_automatico: false, recebida_por_integracao: true,
+    ...(midia || {}),
   });
   const patch = { ultima_interacao: ctx.now().toISOString() };
   if (['ATRIBUIDO', 'PRIMEIRO_CONTATO_PENDENTE', 'EM_CONTATO'].includes(caso.status_operacional) && podeTransitar(caso.status_operacional, 'DEVEDOR_RESPONDEU')) Object.assign(patch, transicao(caso, 'DEVEDOR_RESPONDEU'));
@@ -102,7 +123,10 @@ export async function processarWebhookWhatsApp(ctx, payload) {
         if ((await find(ctx, 'EventoWebhook', { origem: 'WHATSAPP', externo_id: m.id })).length) { r.duplicadas++; continue; }
         await ctx.db.EventoWebhook.create({ origem: 'WHATSAPP', externo_id: m.id, recebido_em: ctx.now().toISOString() });
         const tel = somenteDigitos(m.from);
-        const texto = m.text?.body || m.button?.text || m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || `[${m.type}]`;
+        const mid = ['image', 'document', 'audio', 'video', 'sticker'].includes(m.type) ? m[m.type] : null;
+        const midia = mid?.id ? { midia_id: mid.id, midia_tipo: m.type, midia_status: 'PENDENTE', arquivo_nome: nomeMidia(m.type, mid) } : null;
+        const texto = m.text?.body || m.button?.text || m.interactive?.button_reply?.title || m.interactive?.list_reply?.title
+          || (midia ? `[${m.type}] ${midia.arquivo_nome}${mid.caption ? ` — ${mid.caption}` : ''}` : `[${m.type}]`);
         const quando = m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : ctx.now().toISOString();
         // 1) caso da última mensagem enviada pela API para este número
         const enviadas = (await find(ctx, 'Interacao', { telefone_destino: tel })).filter((i) => i.envio_automatico).sort((a, b) => (a.data_hora < b.data_hora ? 1 : -1));
@@ -116,11 +140,12 @@ export async function processarWebhookWhatsApp(ctx, payload) {
           for (const d of devs) casos.push(...(await find(ctx, 'CasoCobranca', { devedor_id: d.id })).filter((c) => casoAtivo(c) && c.modalidade_cobranca === 'HS_GERENCIADA'));
           if (casos.length === 1) caso = casos[0];
         }
-        if (caso) { await registrarResposta(ctx, caso, texto, quando); r.mensagens++; }
+        if (caso) { await registrarResposta(ctx, caso, texto, quando, midia); r.mensagens++; if (midia) r.midias = (r.midias || 0) + 1; }
         else if (!devs.length && !enviadas.length) {
           // 3) não é devedor: atendimento comercial (IA qualifica e passa para a equipe)
           const nome = (v.contacts || []).find((x) => somenteDigitos(x.wa_id) === tel)?.profile?.name || '';
-          await receberMensagemCliente(ctx, { telefone: tel, texto, quando, nome, externo_id: m.id });
+          await receberMensagemCliente(ctx, { telefone: tel, texto, quando, nome, externo_id: m.id, midia });
+          if (midia) r.midias = (r.midias || 0) + 1;
           r.atendimento = (r.atendimento || 0) + 1;
         } else {
           await ctx.db.LogIntegracao.create({ empresa_id: null, integracao: 'WHATSAPP', direcao: 'ENTRADA', status: 'TRIAGEM', data_hora: quando, payload_resumo: JSON.stringify({ de: tel, texto: String(texto).slice(0, 2000), recebido_em: quando }) });

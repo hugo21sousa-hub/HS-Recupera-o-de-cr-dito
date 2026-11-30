@@ -24,7 +24,7 @@ import { handle } from '../app/router.js';
 import { criarEmail, configSMTP } from './email.js';
 import { criarCaixaEntrada, configImap } from './caixaEntrada.js';
 import { criarIA } from './ia.js';
-import { processarAtendimentos } from '../app/atendimento.js';
+import { processarAtendimentos, baixarMidiasPendentes } from '../app/atendimento.js';
 import { sincronizarCaixa, respostasPendentes, classificarRespostas } from '../app/sdr.js';
 import { criarWhatsApp, configWhatsApp } from './whatsapp.js';
 import { criarAsaas, configAsaas } from './asaas.js';
@@ -105,6 +105,8 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   let timerAtendimento = null;
   const rodarAtendimento = () => processarAtendimentos({ transacao, ctxDe: ctxSistema, ia, whatsapp: whatsapp.disponivel ? whatsapp : null, limiteDiario: Number(env.IA_LIMITE_DIARIO) || undefined })
     .then((r) => { if (r.respondidas || r.passadas || r.erros) console.log('[atendimento]', r); }).catch((e) => console.error('[atendimento]', e.message));
+  const baixarMidias = () => baixarMidiasPendentes({ transacao, ctxDe: ctxSistema, whatsapp: whatsapp.disponivel ? whatsapp : null, arquivos })
+    .then((r) => { if (r.baixadas || r.erros) console.log('[whatsapp] mídias', r); }).catch((e) => console.error('[whatsapp] mídias', e.message));
   const agendarAtendimento = (ms = Number(env.IA_ESPERA_MS ?? 6000)) => {
     if (timerAtendimento) clearTimeout(timerAtendimento);
     timerAtendimento = setTimeout(() => { timerAtendimento = null; rodarAtendimento(); }, ms);
@@ -393,6 +395,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       let payload; try { payload = JSON.parse(bruto.toString('utf8')); } catch { return json(res, 400, { ok: false }); }
       const r = await transacao((pos) => processarWebhookWhatsApp(ctxSistema(pos), payload));
       if (r.atendimento) agendarAtendimento();
+      if (r.midias) baixarMidias();
       return json(res, 200, { ok: true, ...r });
     }
     if (rota === 'POST /webhooks/asaas') {
@@ -589,6 +592,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     const lerCaixa = () => sincronizarCaixa({ caixa: caixaEntrada, transacao, ctxDe: ctxSistema }).then((r) => { if (r && (r.respostas || r.devolvidas || r.nao_quer)) console.log('[sdr] caixa', r); }).catch((e) => console.error('[sdr] caixa', e.message));
     if (caixaEntrada) { setTimeout(lerCaixa, 90e3).unref(); setInterval(lerCaixa, 3600e3).unref(); }
     if (ia && whatsapp.disponivel) setInterval(rodarAtendimento, 5 * 60e3).unref(); // repescagem (falhas de rede)
+    if (whatsapp.disponivel) setInterval(baixarMidias, 10 * 60e3).unref(); // mídias que falharam no download
     setTimeout(lembrar, 60e3).unref();
     timerLembretes = setInterval(lembrar, 3600e3);
     timerLembretes.unref();

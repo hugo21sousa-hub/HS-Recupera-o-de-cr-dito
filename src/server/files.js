@@ -4,6 +4,7 @@ import { armazenamentoDisco } from './armazenamento.js';
 
 export const TIPOS_PERMITIDOS = { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx', 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'text/csv': 'csv', 'text/plain': 'txt' };
 export const TAMANHO_MAX = 10 * 1024 * 1024;
+export const TAMANHO_MAX_RECEBIDO = 25 * 1024 * 1024;
 
 // Confere a assinatura do arquivo (não confia só no Content-Type enviado)
 function conferirConteudo(buf, mime) {
@@ -28,6 +29,15 @@ export function criarArquivos({ db, dir, segredo, agora = () => new Date(), arma
       const file_uri = `arq_${randomBytes(20).toString('hex')}`;
       await arm.put(file_uri, buffer, mime);
       await db.Arquivo.create({ file_uri, mime, nome: String(nome || 'arquivo').replace(/[^\w.\- ]+/g, '_').slice(0, 150), tamanho: buffer.length, enviado_por: email, enviado_em: agora().toISOString(), vinculado: false });
+      return { file_uri };
+    },
+
+    /** Arquivo recebido de fora (ex.: mídia do WhatsApp): aceita também áudio, vídeo e documentos do Office. */
+    async salvarRecebido({ buffer, mime, nome, origem = 'externo' }) {
+      if (!buffer?.length || buffer.length > TAMANHO_MAX_RECEBIDO) return { erro: 'Arquivo vazio ou grande demais' };
+      const file_uri = `arq_${randomBytes(20).toString('hex')}`;
+      await arm.put(file_uri, buffer, mime || 'application/octet-stream');
+      await db.Arquivo.create({ file_uri, mime: mime || 'application/octet-stream', nome: String(nome || 'arquivo').replace(/[^\w.\- ]+/g, '_').slice(0, 150), tamanho: buffer.length, enviado_por: origem, enviado_em: agora().toISOString(), vinculado: true });
       return { file_uri };
     },
 

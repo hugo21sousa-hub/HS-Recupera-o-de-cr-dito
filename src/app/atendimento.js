@@ -74,7 +74,7 @@ async function avisar(ctx, titulo, mensagem) {
 }
 
 /** Mensagem recebida de quem não é devedor: guarda na conversa e marca para a IA (ou avisa a equipe). */
-export async function receberMensagemCliente(ctx, { telefone, texto, quando, nome = '', externo_id = null }) {
+export async function receberMensagemCliente(ctx, { telefone, texto, quando, nome = '', externo_id = null, midia = null }) {
   const tel = somenteDigitos(telefone);
   const agora = quando || agoraISO(ctx);
   let c = (await find(ctx, 'ConversaWhatsApp', { telefone: tel })).sort((a, b) => String(b.criada_em).localeCompare(String(a.criada_em)))[0];
@@ -85,7 +85,7 @@ export async function receberMensagemCliente(ctx, { telefone, texto, quando, nom
   } else if (c.status === 'ENCERRADA') {
     c = await ctx.db.ConversaWhatsApp.update(c.id, { status: iaLigada ? 'IA' : 'HUMANO', motivo_humano: iaLigada ? null : 'Atendimento automático desligado', respostas_ia: 0 });
   }
-  await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'CLIENTE', texto: String(texto).slice(0, 4000), em: agora, externo_id });
+  await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'CLIENTE', texto: String(texto).slice(0, 4000), em: agora, externo_id, ...(midia || {}) });
   const patch = { ultima_cliente_em: agora, ultima_mensagem_em: agora, lida_em: null, ...(nome && !c.nome_perfil ? { nome_perfil: String(nome).slice(0, 80) } : {}) };
   if (SAIR.test(texto)) {
     Object.assign(patch, { status: 'ENCERRADA', pendente_ia: false, motivo_humano: 'Pediu para parar' });
@@ -190,6 +190,40 @@ export async function registrarEnvio(ctx, id, de, texto, { externo_id = null, er
 async function respostasIAHoje(ctx) {
   const hoje = agoraISO(ctx).slice(0, 10);
   return (await find(ctx, 'MensagemWhatsApp', { de: 'IA' })).filter((m) => String(m.em).slice(0, 10) === hoje).length;
+}
+
+/**
+ * Baixa as mídias recebidas (fotos, documentos, áudios) do atendimento e dos casos de cobrança e guarda como
+ * arquivo privado. A chamada à Meta fica fora da transação. `arquivos` = armazenamento do servidor.
+ */
+export async function baixarMidiasPendentes({ transacao, ctxDe, whatsapp, arquivos }) {
+  if (!whatsapp?.baixarMidia || !arquivos?.salvarRecebido) return { baixadas: 0 };
+  const r = { baixadas: 0, erros: 0, grandes: 0 };
+  const pend = await transacao(async (pos) => {
+    const ctx = ctxDe(pos);
+    const a = (await find(ctx, 'MensagemWhatsApp', { midia_status: 'PENDENTE' })).map((x) => ['MensagemWhatsApp', x]);
+    const b = (await find(ctx, 'Interacao', { midia_status: 'PENDENTE' })).map((x) => ['Interacao', x]);
+    return [...a, ...b].slice(0, 30);
+  });
+  for (const [ent, reg] of pend) {
+    let patch;
+    try {
+      const m = await whatsapp.baixarMidia(reg.midia_id);
+      if (m.grande) { patch = { midia_status: 'GRANDE' }; r.grandes++; }
+      else {
+        const s = await arquivos.salvarRecebido({ buffer: m.buffer, mime: m.mime, nome: reg.arquivo_nome, origem: 'whatsapp' });
+        patch = s.erro ? { midia_status: 'ERRO' } : { midia_status: 'OK', arquivo_uri: s.file_uri };
+        if (!s.erro) r.baixadas++; else r.erros++;
+      }
+    } catch (e) {
+      console.error('[whatsapp] mídia', e.message);
+      const tent = Number(reg.midia_tentativas || 0) + 1;
+      patch = tent >= 3 ? { midia_status: 'ERRO', midia_tentativas: tent } : { midia_tentativas: tent };
+      r.erros++;
+    }
+    await transacao((pos) => ctxDe(pos).db[ent].update(reg.id, patch));
+  }
+  return r;
 }
 
 const emAndamento = new Set();

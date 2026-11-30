@@ -281,3 +281,50 @@ test('anexos e backup no Supabase Storage (bucket privado com chave de serviço)
   }
   a.server.close(); await a.banco.fechar(); mock.close(); rmSync(d, { recursive: true, force: true });
 });
+
+test('WhatsApp: foto ou PDF recebido é baixado e guardado; aparece no caso (comprovante) e no atendimento', async () => {
+  const { baixarMidiasPendentes } = await import('../src/app/atendimento.js');
+  const t = await cenario();
+  const [caso] = await casosHS(t, 'A', [0]);
+  const sys = { db: t.db, now: () => AGORA, user: { id: 'sistema', email: 'sistema', perfil: 'SISTEMA' } };
+  const ts = String(AGORA.getTime() / 1000);
+  const doc = { entry: [{ changes: [{ value: { messages: [{ id: 'm.1', from: '5511988887777', timestamp: ts, type: 'document', document: { id: 'MID1', mime_type: 'application/pdf', filename: 'comprovante.pdf', caption: 'Paguei' } }] } }] }] };
+  const img = { entry: [{ changes: [{ value: { messages: [{ id: 'm.2', from: '5521911112222', timestamp: ts, type: 'image', image: { id: 'MID2', mime_type: 'image/jpeg' } }] } }] }] };
+  assert.equal((await processarWebhookWhatsApp(sys, doc)).midias, 1);
+  assert.equal((await processarWebhookWhatsApp(sys, img)).midias, 1);
+  const salvos = [];
+  const arquivos = { salvarRecebido: async (a) => { salvos.push(a); return { file_uri: `arq_${salvos.length}` }; } };
+  let falhas = 1;
+  const whatsapp = { baixarMidia: async (id) => {
+    if (id === 'MID2' && falhas-- > 0) throw new Error('rede');
+    return { buffer: Buffer.from(id), mime: id === 'MID1' ? 'application/pdf' : 'image/jpeg' };
+  } };
+  const rodar = () => baixarMidiasPendentes({ transacao: (fn) => fn([]), ctxDe: () => sys, whatsapp, arquivos });
+  assert.deepEqual(await rodar(), { baixadas: 1, erros: 1, grandes: 0 });
+  assert.deepEqual(await rodar(), { baixadas: 1, erros: 0, grandes: 0 }, 'tenta de novo depois');
+  assert.deepEqual(salvos.map((s) => [s.nome, s.origem]), [['comprovante.pdf', 'whatsapp'], ['foto.jpg', 'whatsapp']]);
+  const det = await t.ok('op1@hs.com', 'detalheCaso', { caso_id: caso.id });
+  const i = det.interacoes.find((x) => x.midia_id === 'MID1');
+  assert.deepEqual([i.resposta, i.midia_status, i.arquivo_uri], ['[document] comprovante.pdf — Paguei', 'OK', 'arq_1']);
+  assert.match((await t.ok('op1@hs.com', 'urlArquivoInteracao', { interacao_id: i.id })).url, /arq_1/);
+  await t.falha('admin@b.com', 'urlArquivoInteracao', { interacao_id: i.id });
+  const [m] = await t.db.MensagemWhatsApp.filter({ midia_id: 'MID2' });
+  assert.deepEqual([m.texto, m.midia_status, m.arquivo_uri], ['[image] foto.jpg', 'OK', 'arq_2']);
+});
+
+test('WhatsApp: download da mídia na Meta pega o endereço e baixa com o token; grande demais não baixa', async () => {
+  const chamadas = [];
+  const fetchImpl = async (url, op) => {
+    chamadas.push({ url, auth: op?.headers?.Authorization });
+    if (url.includes('/MID1')) return { ok: true, json: async () => ({ url: 'https://lookaside.fbsbx.com/x', mime_type: 'application/pdf', file_size: 4 }) };
+    if (url.includes('/MID9')) return { ok: true, json: async () => ({ url: 'https://lookaside.fbsbx.com/y', mime_type: 'video/mp4', file_size: 90e6 }) };
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('%PDF').buffer };
+  };
+  const w = criarWhatsApp({ config: { token: 'tk', phoneId: 'P1', versao: 'v21.0' }, fetchImpl });
+  const r = await w.baixarMidia('MID1');
+  assert.deepEqual([r.buffer.toString(), r.mime], ['%PDF', 'application/pdf']);
+  assert.equal(chamadas[1].url, 'https://lookaside.fbsbx.com/x');
+  assert.equal(chamadas[1].auth, 'Bearer tk');
+  assert.equal((await w.baixarMidia('MID9')).grande, true);
+  assert.equal(chamadas.length, 3);
+});

@@ -69,6 +69,19 @@ export function criarWhatsApp({ config, fetchImpl = fetch } = {}) {
         ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'image', image: { id: j.id, ...(cap ? { caption: cap } : {}) } }
         : { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'document', document: { id: j.id, filename: nome, ...(cap ? { caption: cap } : {}) } });
     },
+    /** Baixa uma mídia recebida (foto, documento, áudio): pega o endereço temporário e o conteúdo, com o token. */
+    async baixarMidia(id, { maxBytes = 25 * 1024 * 1024 } = {}) {
+      const info = await graph('GET', String(id));
+      if (info.file_size && Number(info.file_size) > maxBytes) return { grande: true, mime: info.mime_type, tamanho: Number(info.file_size) };
+      let r;
+      try { r = await fetchImpl(info.url, { signal: AbortSignal.timeout(60000), headers: { Authorization: `Bearer ${config.token}` } }); } catch {
+        throw Object.assign(new Error('Não foi possível baixar a mídia agora'), { status: 502 });
+      }
+      if (!r.ok) throw Object.assign(new Error(`A Meta recusou o download (${r.status})`), { status: 502 });
+      const buffer = Buffer.from(await r.arrayBuffer());
+      if (buffer.length > maxBytes) return { grande: true, mime: info.mime_type, tamanho: buffer.length };
+      return { buffer, mime: String(info.mime_type || 'application/octet-stream').split(';')[0].trim() };
+    },
     /** Situação do número na Meta (conectado, nome aprovado, qualidade). */
     statusNumero: () => graph('GET', `${config.phoneId}?fields=display_phone_number,verified_name,name_status,status,code_verification_status,quality_rating,platform_type`),
     /** Ativa o número na Cloud API com o PIN de 6 dígitos (verificação em duas etapas). */
