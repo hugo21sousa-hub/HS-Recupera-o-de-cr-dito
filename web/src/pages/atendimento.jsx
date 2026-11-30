@@ -18,6 +18,9 @@ function Conversa({ id, onMudou }) {
   const { executar, enviando } = useExecutar();
   const [texto, setTexto] = useState('');
   const fim = useRef(null);
+  const toast = useToast();
+  const inputArq = useRef(null);
+  const [subindo, setSubindo] = useState(false);
   useEffect(() => { const t = setInterval(recarregar, 10000); return () => clearInterval(t); }, [recarregar]);
   useEffect(() => { fim.current?.scrollIntoView({ block: 'end' }); }, [data?.mensagens?.length]);
   if (!data) return <Carregando />;
@@ -25,9 +28,6 @@ function Conversa({ id, onMudou }) {
   const q = c.qualificacao || {};
   const acao = (a, msg) => executar('alterarConversaWhatsApp', { id, acao: a }, msg).then(() => { recarregar(); onMudou(); }).catch(() => {});
   const enviar = () => executar('responderConversaWhatsApp', { id, texto }, 'Mensagem enviada').then(() => { setTexto(''); recarregar(); onMudou(); }).catch(() => {});
-  const toast = useToast();
-  const inputArq = useRef(null);
-  const [subindo, setSubindo] = useState(false);
   // Arquivo do computador ou material pronto; o texto da caixa vai como legenda
   const enviarArq = async ({ file, material }) => {
     setSubindo(true);
