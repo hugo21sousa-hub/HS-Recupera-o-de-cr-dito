@@ -60,3 +60,43 @@ test('cobrar hoje: sem contato, retorno, resposta esperando, promessa que venceu
   assert.equal((await t.ok(t.empresas.B.adm, 'cobrarHoje', {})).total, 0);
   await t.falha(t.empresas.B.adm, 'adiarTarefa', { tarefa_id: p.tarefa_id, data_prazo: dia(t, 3) });
 });
+
+test('funil: cada devedor na etapa certa, com valores; arrastar muda o status permitido; valores de hoje', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  await t.ok(A.fin, 'abrirCobrancaPropria', { todas_vencidas: true });
+  const [c1, c2, c3] = (await t.db.CasoCobranca.filter({ empresa_id: A.empresa.id })).map((c) => c.id);
+  await t.ok(A.adm, 'registrarInteracao', { caso_id: c1, canal: 'WHATSAPP', tipo_interacao: 'MENSAGEM_ENVIADA', mensagem: 'Olá, podemos conversar sobre a mensalidade em aberto?' });
+  await t.ok(A.adm, 'registrarInteracao', { caso_id: c2, canal: 'WHATSAPP', tipo_interacao: 'RESPOSTA_DEVEDOR', resposta: 'Pago dia 20', resultado: 'PROMESSA_PAGAMENTO', promessa_data: dia(t, 0), promessa_valor_centavos: 40000 });
+  let f = await t.ok(A.adm, 'funilCobranca', {});
+  const qtd = (e) => f.colunas[e].quantidade;
+  assert.deepEqual([qtd('SEM_CONTATO'), qtd('CONTATADO'), qtd('RESPONDEU')], [1, 1, 1]);
+  assert.equal(f.colunas.SEM_CONTATO.valor_centavos, 100000);
+  assert.equal(f.colunas.RESPONDEU.cartoes[0].na_fila_hoje, true, 'promessa vence hoje');
+  // arrastar: Respondeu → Negociando; Parado exige motivo; Pago não é destino de arraste
+  await t.ok(A.adm, 'alterarStatusCaso', { caso_id: c2, status: 'EM_NEGOCIACAO' });
+  await t.falha(A.adm, 'alterarStatusCaso', { caso_id: c3, status: 'SEM_SUCESSO' }, 422);
+  await t.ok(A.adm, 'alterarStatusCaso', { caso_id: c3, status: 'SEM_SUCESSO', motivo: 'Não localizado' });
+  f = await t.ok(A.adm, 'funilCobranca', {});
+  assert.deepEqual([qtd('NEGOCIANDO'), qtd('PARADO'), qtd('SEM_CONTATO')], [1, 1, 0]);
+  assert.equal(f.destino_arraste.PAGO, undefined);
+  assert.equal((await t.ok(A.adm, 'funilCobranca', { origem: 'ACORLY' })).colunas.SEM_CONTATO.quantidade, 0);
+  await t.falha(A.vis, 'funilCobranca', {}, 403);
+  // valores de hoje: promessa entra como "mais perto de entrar" pelo valor prometido
+  const h = await t.ok(A.adm, 'cobrarHoje', {});
+  assert.equal(h.valores.mais_perto_centavos, 40000);
+  assert.equal(h.valores.em_jogo_centavos, 100000);
+  assert.equal(h.valores.recuperado_mes_centavos, 0);
+});
+
+test('telefone fixo: sem botão de WhatsApp, com ligar', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const dev = await t.ok(A.adm, 'salvarDevedor', { nome: 'Colégio Fixo', tipo_pessoa: 'PF', cpf_cnpj: '', telefone: '7135053400' });
+  const d = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Mensalidade', valor_original_centavos: 202010, data_vencimento: '2026-09-10' });
+  await t.ok(A.adm, 'abrirCobrancaPropria', { divida_ids: [d.id, A.dividas[0].id] });
+  const i = (await t.ok(A.adm, 'cobrarHoje', {})).grupos.SEM_CONTATO.find((x) => x.devedor_nome === 'Colégio Fixo');
+  assert.deepEqual([i.tem_whatsapp, i.telefone_fixo], [false, '557135053400']);
+  const cel = (await t.ok(A.adm, 'cobrarHoje', {})).grupos.SEM_CONTATO.find((x) => x.devedor_nome !== 'Colégio Fixo');
+  assert.equal(cel.tem_whatsapp, true);
+});

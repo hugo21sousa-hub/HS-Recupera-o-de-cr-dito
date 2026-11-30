@@ -1,9 +1,10 @@
-// "Cobrar hoje": a fila do dia. Mostra, em ordem de prioridade, quem precisa de ação hoje
-// e deixa resolver dali mesmo (abrir, marcar como feito, adiar).
+// "Cobrar hoje": a fila do dia (o que fazer agora) e o funil (em que etapa está cada devedor).
+// A fila deixa resolver dali mesmo (mensagem, resposta, feito, adiar); o funil mostra a carteira inteira.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSessao } from '../sessao.jsx';
-import { Badge, Cabecalho, Carregando, ErroCarga, Vazio, useApi, useExecutar } from '../ui.jsx';
+import { hs } from '../api.js';
+import { Badge, Cabecalho, Carregando, ErroCarga, Modal, Vazio, useApi, useExecutar, useToast } from '../ui.jsx';
 import { brl, data, mascaraFone, diasUteisAFrente } from '../format.js';
 import { EnviarMensagem, RegistrarResposta } from '../mensagens.jsx';
 
@@ -46,6 +47,7 @@ function Item({ i, f, onMudou, abrir }) {
       <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
         {i.pagamento_informado && <Link className="btn sm" to={pagamentos}>Conferir pagamento</Link>}
         {i.tem_whatsapp && i.contatos_hoje < f.limite_diario && <button className="btn sm prim" onClick={() => abrir({ tipo: 'enviar', caso: i.caso_id, canal: 'WHATSAPP' })}>WhatsApp</button>}
+        {i.telefone_fixo && <a className="btn sm" href={`tel:+${i.telefone_fixo}`} title="Telefone fixo: em geral não tem WhatsApp. Depois da ligação, registre em Resposta.">📞 Ligar</a>}
         {i.tem_email && i.contatos_hoje < f.limite_diario && <button className="btn sm" onClick={() => abrir({ tipo: 'enviar', caso: i.caso_id, canal: 'EMAIL' })}>E-mail</button>}
         <button className="btn sm" title="Registrar o que o devedor respondeu (ou a promessa de pagamento)" onClick={() => abrir({ tipo: 'resposta', caso: i.caso_id })}>Resposta</button>
         <Link className="btn sm" to={`/casos/${i.caso_id}`}>Abrir</Link>
@@ -57,7 +59,34 @@ function Item({ i, f, onMudou, abrir }) {
   );
 }
 
-export function CobrarHoje() {
+/** Valores de hoje: quanto está em jogo, o que está mais perto de entrar e o que já entrou no mês. */
+function ValoresHoje({ f }) {
+  const v = f.valores;
+  const barras = Object.keys(GRUPOS).map((g) => [g, v.por_tipo[g] || 0]).filter(([, x]) => x > 0);
+  const max = Math.max(1, ...barras.map(([, x]) => x));
+  return (
+    <div className="card stack" style={{ gap: 12 }}>
+      <div className="grid g3" style={{ gap: 10 }}>
+        <div className="stack" style={{ gap: 2 }}><span className="small muted">Em jogo hoje</span><strong style={{ fontSize: 22 }}>{brl(v.em_jogo_centavos)}</strong><span className="small muted">saldo dos devedores da lista de hoje</span></div>
+        <div className="stack" style={{ gap: 2 }}><span className="small muted">Mais perto de entrar</span><strong style={{ fontSize: 22, color: 'var(--ok)' }}>{brl(v.mais_perto_centavos)}</strong><span className="small muted">promessas e parcelas de acordo com valor combinado</span></div>
+        <div className="stack" style={{ gap: 2 }}><span className="small muted">Recuperado no mês</span><strong style={{ fontSize: 22 }}>{brl(v.recuperado_mes_centavos || 0)}</strong><span className="small muted">pagamentos confirmados por você</span></div>
+      </div>
+      <div className="stack" style={{ gap: 6 }} role="list" aria-label="Valor de hoje por tipo de ação">
+        <span className="small muted">Valor por tipo de ação hoje</span>
+        {barras.map(([g, x]) => (
+          <a key={g} href={`#${g}`} role="listitem" className="barra-linha" title={`${GRUPOS[g].titulo}: ${brl(x)} (${f.por_tipo[g]} ${f.por_tipo[g] === 1 ? 'devedor' : 'devedores'})`}
+            style={{ display: 'grid', gridTemplateColumns: 'minmax(110px, 150px) 1fr minmax(84px, auto)', alignItems: 'center', gap: 8, color: 'inherit', textDecoration: 'none', opacity: x ? 1 : 0.55 }}>
+            <span className="small">{GRUPOS[g].icone} {GRUPOS[g].curto}</span>
+            <span style={{ height: 10, background: 'var(--bg)', borderRadius: 4 }}><span style={{ display: 'block', height: '100%', width: `${(x / max) * 100}%`, minWidth: x ? 4 : 0, background: 'var(--azul)', borderRadius: '0 4px 4px 0' }} /></span>
+            <span className="small right" style={{ fontVariantNumeric: 'tabular-nums' }}>{brl(x)}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ListaHoje() {
   const s = useSessao();
   const { data: f, carregando, erro, recarregar } = useApi('cobrarHoje', {});
   const { executar, enviando } = useExecutar();
@@ -68,10 +97,6 @@ export function CobrarHoje() {
   const grupos = Object.keys(GRUPOS).filter((g) => f.grupos[g]?.length);
   return (
     <div className="stack">
-      <Cabecalho titulo="Cobrar hoje" sub="Tudo o que precisa de ação hoje, em ordem de prioridade. Resolva um por um: abra, fale com o devedor e marque o próximo passo. Quem você contata sai da lista sozinho." />
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-        {Object.entries(GRUPOS).map(([g, x]) => <a key={g} href={`#${g}`} className="btn sm" style={{ opacity: f.por_tipo[g] ? 1 : 0.5 }}>{x.icone} {x.curto}: <strong>{f.por_tipo[g]}</strong></a>)}
-      </div>
       {v?.quantidade > 0 && (
         <div className="aviso alerta row between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <span><strong>{v.quantidade} {v.quantidade === 1 ? 'dívida vencida' : 'dívidas vencidas'}</strong> ({brl(v.valor_centavos)}) ainda não {v.quantidade === 1 ? 'está' : 'estão'} em cobrança.</span>
@@ -80,6 +105,7 @@ export function CobrarHoje() {
             : <Link className="btn sm" to="/dividas">Ver dívidas</Link>}
         </div>
       )}
+      {f.total > 0 && <ValoresHoje f={f} />}
       {!grupos.length ? (
         <div className="card"><Vazio titulo="Tudo em dia por hoje 🎉">Não há promessas, respostas, retornos nem parcelas esperando você. Novos itens aparecem aqui sozinhos.</Vazio></div>
       ) : grupos.map((g) => (
@@ -93,6 +119,119 @@ export function CobrarHoje() {
       ))}
       {modal?.tipo === 'enviar' && <EnviarMensagem casoId={modal.caso} canalInicial={modal.canal} emailDisponivel={f.email_cobranca} apiWhatsApp={f.whatsapp_api} onClose={() => { setModal(null); recarregar(); }} onEnviado={() => {}} />}
       {modal?.tipo === 'resposta' && <RegistrarResposta casoId={modal.caso} onClose={() => setModal(null)} onFeito={recarregar} />}
+    </div>
+  );
+}
+
+export const ETAPAS = {
+  SEM_CONTATO: { titulo: 'Sem contato', icone: '🆕' },
+  CONTATADO: { titulo: 'Contatado', icone: '📤' },
+  RESPONDEU: { titulo: 'Respondeu', icone: '💬' },
+  NEGOCIANDO: { titulo: 'Negociando', icone: '🤝' },
+  ACORDO: { titulo: 'Acordo', icone: '📝' },
+  PAGANDO: { titulo: 'Pagando', icone: '💸' },
+  PAGO: { titulo: 'Pago', icone: '✅' },
+  PARADO: { titulo: 'Parado', icone: '⏸️' },
+};
+
+function Funil() {
+  const s = useSessao();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [origem, setOrigem] = useState('PROPRIA');
+  const { data: d, carregando, erro, recarregar } = useApi('funilCobranca', { origem }, [origem]);
+  const [arrastando, setArrastando] = useState(null);
+  const [alvo, setAlvo] = useState(null);
+  const [semSucesso, setSemSucesso] = useState(null);
+  const [motivo, setMotivo] = useState('');
+  if (erro) return <ErroCarga erro={erro} onRetry={recarregar} />;
+  if (carregando && !d) return <Carregando />;
+  const max = Math.max(1, ...d.etapas.map((e) => d.colunas[e].valor_centavos));
+  const mover = async (cartao, etapa, mot) => {
+    const status = d.destino_arraste[etapa];
+    try { await hsMover(cartao.caso_id, status, mot); toast.ok(`${cartao.devedor_nome}: ${ETAPAS[etapa].titulo}`); recarregar(); } catch (e) { toast.erro(e); }
+  };
+  const soltar = (etapa) => {
+    const c = arrastando; setArrastando(null); setAlvo(null);
+    if (!c || !d.destino_arraste[etapa] || d.colunas[etapa].cartoes.some((x) => x.caso_id === c.caso_id)) return;
+    if (etapa === 'PARADO') { setSemSucesso(c); setMotivo(''); return; }
+    mover(c, etapa);
+  };
+  return (
+    <div className="stack">
+      {!s.ehHS && (
+        <div className="row" style={{ gap: 6 }}>
+          {[['PROPRIA', 'Minhas cobranças'], ['ACORLY', 'Cobranças Acorly']].map(([k, r]) => <button key={k} className={`btn sm ${origem === k ? 'prim' : ''}`} onClick={() => setOrigem(k)}>{r}</button>)}
+        </div>
+      )}
+      <p className="small muted" style={{ margin: 0 }}>
+        Os cartões andam sozinhos conforme a cobrança avança (mensagem, resposta, acordo, pagamento). {origem === 'PROPRIA' || s.ehHS ? 'Para corrigir a etapa, arraste o cartão para Contatado, Respondeu, Negociando ou Parado (encerrar sem sucesso).' : 'As cobranças Acorly são conduzidas pela equipe Acorly: aqui você só acompanha.'} 🔴 = está na lista de hoje. Pago e Parado mostram os últimos {d.encerrados_dias} dias.
+      </p>
+      <div className="row" style={{ gap: 4, flexWrap: 'wrap', alignItems: 'stretch' }} aria-label="Resumo do funil">
+        {d.etapas.map((e, k) => (
+          <div key={e} className="row" style={{ gap: 4 }}>
+            <button className="btn sm" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 0, lineHeight: 1.25, padding: '4px 10px', opacity: d.colunas[e].quantidade ? 1 : 0.55 }}
+              onClick={() => document.getElementById(`etapa-${e}`)?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })}>
+              <span>{ETAPAS[e].icone} {ETAPAS[e].titulo} <strong>{d.colunas[e].quantidade}</strong></span>
+              <span className="small muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{brl(d.colunas[e].valor_centavos)}</span>
+            </button>
+            {k < d.etapas.length - 1 && <span className="muted" aria-hidden="true">→</span>}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 8, scrollSnapType: 'x mandatory' }}>
+        {d.etapas.map((e) => {
+          const col = d.colunas[e];
+          const podeSoltar = arrastando && d.destino_arraste[e] && !col.cartoes.some((x) => x.caso_id === arrastando.caso_id);
+          return (
+            <div key={e} id={`etapa-${e}`} onDragOver={(ev) => { if (podeSoltar) { ev.preventDefault(); setAlvo(e); } }} onDragLeave={() => setAlvo(null)} onDrop={() => soltar(e)}
+              style={{ flex: '0 0 210px', scrollSnapAlign: 'start', background: alvo === e ? 'var(--azul-claro)' : 'var(--bg)', border: `1px ${podeSoltar ? 'dashed var(--azul)' : 'solid var(--borda)'}`, borderRadius: 'var(--raio)', padding: 8, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '70vh' }}>
+              <div style={{ padding: '2px 4px' }}>
+                <div className="row between"><strong className="small">{ETAPAS[e].icone} {ETAPAS[e].titulo}</strong><span className="small muted">{col.quantidade}</span></div>
+                <div className="small" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{brl(col.valor_centavos)}</div>
+                <div style={{ height: 6, background: 'var(--card)', borderRadius: 4, marginTop: 4 }} title={`${ETAPAS[e].titulo}: ${brl(col.valor_centavos)}`}><div style={{ height: '100%', width: `${(col.valor_centavos / max) * 100}%`, minWidth: col.valor_centavos ? 4 : 0, background: e === 'PAGO' ? 'var(--ok)' : 'var(--azul)', borderRadius: '0 4px 4px 0' }} /></div>
+              </div>
+              <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {col.cartoes.map((c) => (
+                  <div key={c.caso_id} className="card" draggable={c.pode_mover && origem === 'PROPRIA' || (s.ehHS && c.pode_mover)} onDragStart={() => setArrastando({ ...c, etapa: e })} onDragEnd={() => { setArrastando(null); setAlvo(null); }}
+                    onClick={() => nav(`/casos/${c.caso_id}`)} role="link" tabIndex={0} onKeyDown={(ev) => ev.key === 'Enter' && nav(`/casos/${c.caso_id}`)}
+                    style={{ padding: '8px 10px', cursor: 'pointer', boxShadow: 'none' }}>
+                    <div className="row between" style={{ gap: 4 }}><strong className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.devedor_nome}</strong>{c.na_fila_hoje && <span title="Está na lista de hoje">🔴</span>}</div>
+                    {c.credor && <div className="small muted">{c.credor}</div>}
+                    <div className="small" style={{ fontVariantNumeric: 'tabular-nums' }}>{brl(c.valor_centavos)}</div>
+                    <div className="small muted">{c.proxima_atividade && !['PAGO', 'PARADO'].includes(e) ? `próximo passo ${data(String(c.proxima_atividade).slice(0, 10))}` : c.dias_parado != null ? (c.dias_parado === 0 ? 'mexeu hoje' : `último contato há ${c.dias_parado} d`) : 'sem contato ainda'}</div>
+                  </div>
+                ))}
+                {col.ocultos > 0 && <div className="small muted" style={{ textAlign: "center" }}>+{col.ocultos} (os de maior valor aparecem primeiro)</div>}
+                {!col.quantidade && <div className="small muted" style={{ padding: 8, textAlign: "center" }}>—</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {semSucesso && (
+        <Modal titulo={`Encerrar sem sucesso: ${semSucesso.devedor_nome}`} onClose={() => setSemSucesso(null)} rodape={<><button className="btn" onClick={() => setSemSucesso(null)}>Cancelar</button><button className="btn prim" disabled={!motivo.trim()} onClick={() => { mover(semSucesso, 'PARADO', motivo); setSemSucesso(null); }}>Encerrar</button></>}>
+          <div className="campo"><label>Motivo *</label><input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: devedor não localizado, sem condições de pagar" autoFocus /></div>
+          <p className="small muted">A cobrança é encerrada e sai das listas. A dívida continua cadastrada.</p>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+const hsMover = (caso_id, status, motivo) => hs('alterarStatusCaso', { caso_id, status, motivo });
+
+export function CobrarHoje() {
+  const [params, setParams] = useSearchParams();
+  const ver = params.get('ver') === 'funil' ? 'funil' : 'hoje';
+  return (
+    <div className="stack">
+      <Cabecalho titulo="Cobrar hoje" sub={ver === 'hoje' ? 'Tudo o que precisa de ação hoje, em ordem de prioridade. Quem você contata sai da lista sozinho.' : 'Em que etapa está cada devedor, com o valor de cada etapa.'}>
+        <div className="row" style={{ gap: 0, border: '1px solid var(--borda)', borderRadius: 8, overflow: 'hidden' }} role="tablist">
+          {[['hoje', '📋 Hoje'], ['funil', '🗂️ Funil']].map(([k, r]) => <button key={k} role="tab" aria-selected={ver === k} className={`btn sm ${ver === k ? 'prim' : ''}`} style={{ border: 0, borderRadius: 0 }} onClick={() => setParams(k === 'hoje' ? {} : { ver: k })}>{r}</button>)}
+        </div>
+      </Cabecalho>
+      {ver === 'hoje' ? <ListaHoje /> : <Funil />}
     </div>
   );
 }
