@@ -127,6 +127,11 @@ export const actions = {
       ]);
       const operador = caso.operador_id ? await getById(ctx, 'UsuarioPlataforma', caso.operador_id) : null;
       const devedor = isHS(ctx.user) ? filtrarDevedorParaHS(devedorBruto) : devedorBruto;
+      // passou da cobrança própria para a Acorly: o histórico de contatos do credor vem junto (mesma dívida)
+      const anterior = caso.caso_anterior_id ? await getById(ctx, 'CasoCobranca', caso.caso_anterior_id) : null;
+      if (anterior && anterior.divida_id === caso.divida_id && anterior.empresa_id === caso.empresa_id) {
+        for (const i of await find(ctx, 'Interacao', { caso_id: anterior.id })) interacoes.push({ ...i, do_caso_anterior: true });
+      }
       return {
         caso, credor: { id: empresa.id, nome: empresa.nome_fantasia || empresa.razao_social },
         divida: { ...divida, dias_atraso: diasAtraso(divida.data_vencimento, ctx.now().toISOString().slice(0, 10)) },

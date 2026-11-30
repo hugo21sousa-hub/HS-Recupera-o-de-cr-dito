@@ -29,7 +29,13 @@ export function validarCarteira(itens, { exigirDocumento = true, hoje = hojeISO(
     if (exigirDocumento && !(it.documentos?.length > 0)) pendencias.push('Sem documentação mínima anexada');
     if (divida.status_financeiro === 'QUITADA' || divida.status_financeiro === 'CANCELADA') problemas.push(`Dívida ${divida.status_financeiro.toLowerCase()}`);
     if (divida.status_financeiro === 'CONTESTADA') problemas.push('Dívida em contestação');
-    if (it.casoAtivo) problemas.push('Já existe caso de cobrança ativo');
+    const avisos = [];
+    if (it.casoAtivo) problemas.push('Já está em cobrança com a Acorly');
+    else if (it.casoProprio) {
+      if (['ACORDO_AGUARDANDO_PAGAMENTO', 'PAGAMENTO_INFORMADO', 'PAGAMENTO_EM_CONFIRMACAO'].includes(it.casoProprio.status_operacional)) {
+        problemas.push('Tem acordo ou pagamento em andamento na sua cobrança: confirme o pagamento ou encerre o acordo antes de passar para a Acorly');
+      } else avisos.push('Sua cobrança própria desta dívida é encerrada e passa para a Acorly, com o histórico');
+    }
 
     const chave = [somenteDigitos(devedor?.cpf_cnpj), (divida.documento_referencia || '').trim().toUpperCase(), divida.valor_original_centavos, divida.data_vencimento].join('|');
     if (chaves.has(chave)) problemas.push(`Possível duplicidade com a dívida ${chaves.get(chave)}`);
@@ -44,6 +50,7 @@ export function validarCarteira(itens, { exigirDocumento = true, hoje = hojeISO(
       incompleto: pendencias.length > 0,
       problemas,
       pendencias,
+      avisos,
       saldo_centavos: divida.saldo_atual_centavos || 0,
       vencido: divida.data_vencimento && divida.data_vencimento < hoje,
     });

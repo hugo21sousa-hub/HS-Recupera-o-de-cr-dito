@@ -49,7 +49,7 @@ test('seleção e autorização: prévia, confirmação expressa, contrato e ele
   await t.falha('gestor@hs.com', 'atribuirCaso', { caso_id: (await t.ok('gestor@hs.com', 'listarCasos', { escopo: 'validacao' })).itens[0].id, operador_id: t.op1.id }, 422);
   // dívida já encaminhada não pode ser encaminhada de novo
   const prev2 = await t.ok(A.adm, 'previewEncaminhamento', { tipo_selecao: 'DIVIDAS', divida_ids: [A.dividas[0].id] });
-  assert.match(prev2.itens[0].problemas.join(), /caso de cobrança ativo/);
+  assert.match(prev2.itens[0].problemas.join(), /Já está em cobrança com a Acorly/);
 });
 
 test('validação, reprovação e distribuição por capacidade', async () => {

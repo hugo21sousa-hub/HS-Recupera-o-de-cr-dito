@@ -137,7 +137,7 @@ export const ENTITIES = {
       status_operacional: e(STATUS_CASO, 'Status operacional', 'AGUARDANDO_VALIDACAO'), status_anterior: s('Status antes da suspensão'), motivo_status: s('Motivo da última transição'),
       prioridade: e(['URGENTE', 'ALTA', 'NORMAL', 'BAIXA'], 'Prioridade', 'NORMAL'), data_recebimento: ts('Recebimento'), data_inicio: ts('Início do trabalho'),
       data_validacao: ts('Validação'), validado_por: ref('UsuarioPlataforma'), ultima_interacao: ts('Última interação'), proxima_atividade: s('Próxima atividade (data)'),
-      data_encerramento: ts('Encerramento'), encerrado_por_retirada: b('Encerrado porque o credor retirou do Acorly'),
+      data_encerramento: ts('Encerramento'), encerrado_por_retirada: b('Encerrado porque o credor retirou do Acorly'), encerrado_por_transferencia: b('Cobrança própria encerrada porque passou para a Acorly'), caso_anterior_id: s('Caso da cobrança própria que deu origem a este'),
       dias_atraso_no_envio: n('Dias de atraso quando foi encaminhado'), comissao_bps: n('Comissão do Acorly (bps) fixada no encaminhamento'), comissao_faixa: s('Faixa de atraso da comissão'),
     },
     required: ['empresa_id', 'divida_id', 'modalidade_cobranca', 'status_operacional'],

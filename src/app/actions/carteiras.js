@@ -46,7 +46,8 @@ async function montarValidacao(ctx, empresa_id, dividas, contrato = null) {
       divida: d,
       devedor: await getById(ctx, 'Devedor', d.devedor_id),
       documentos: await find(ctx, 'DocumentoDivida', { divida_id: d.id }),
-      casoAtivo: casos.some((c) => c.divida_id === d.id && casoAtivo(c)),
+      casoAtivo: casos.some((c) => c.divida_id === d.id && casoAtivo(c) && c.modalidade_cobranca === 'HS_GERENCIADA'),
+      casoProprio: casos.find((c) => c.divida_id === d.id && casoAtivo(c) && c.modalidade_cobranca === 'AUTOCONTRATADA') || null,
     });
   }
   const cfg = (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id }))[0];
@@ -242,8 +243,14 @@ export const actions = {
         const item = (await find(ctx, 'CarteiraDevedor', { carteira_id, divida_id: div.id }))[0];
         if (item) await ctx.db.CarteiraDevedor.update(item.id, { autorizacao_id: autorizacao.id, modalidade_cobranca: 'HS_GERENCIADA', status: 'ENCAMINHADO' });
         else await ctx.db.CarteiraDevedor.create({ empresa_id, carteira_id, divida_id: div.id, devedor_id: div.devedor_id, modalidade_cobranca: 'HS_GERENCIADA', autorizacao_id: autorizacao.id, status: 'ENCAMINHADO' });
+        // cobrança própria em andamento: encerra (sem contar como insucesso) e o caso Acorly herda o histórico
+        const proprio = (await find(ctx, 'CasoCobranca', { divida_id: div.id })).find((c) => casoAtivo(c) && c.modalidade_cobranca === 'AUTOCONTRATADA');
+        if (proprio) {
+          await alterar(ctx, 'CasoCobranca', proprio, { status_operacional: 'SEM_SUCESSO', motivo_status: 'Passada para a cobrança da Acorly', data_encerramento: agora, encerrado_por_transferencia: true }, 'TRANSFERIR_CASO_ACORLY');
+          for (const t of await find(ctx, 'Tarefa', { caso_id: proprio.id, status: 'PENDENTE' })) await ctx.db.Tarefa.update(t.id, { status: 'CANCELADA', data_conclusao: agora, observacao_conclusao: 'Cobrança passada para a Acorly' });
+        }
         casos.push(await criar(ctx, 'CasoCobranca', {
-          empresa_id, divida_id: div.id, devedor_id: div.devedor_id, carteira_id, contrato_servico_id: contrato.id, autorizacao_id: autorizacao.id,
+          ...(proprio ? { caso_anterior_id: proprio.id } : {}), empresa_id, divida_id: div.id, devedor_id: div.devedor_id, carteira_id, contrato_servico_id: contrato.id, autorizacao_id: autorizacao.id,
           modalidade_cobranca: 'HS_GERENCIADA', operador_id: null, gestor_id: null, status_operacional: 'AGUARDANDO_VALIDACAO',
           prioridade: div.saldo_atual_centavos >= 1_000_000 ? 'ALTA' : 'NORMAL', data_recebimento: agora, data_inicio: null,
           ultima_interacao: null, proxima_atividade: null, data_encerramento: null,
@@ -284,7 +291,7 @@ export const actions = {
       const validacao = await montarValidacao(ctx, empresa_id, dividas, contrato);
       const resumo = {
         autorizacao, limites_da_ultima_autorizacao: !!ultima,
-        entram: validacao.itens.filter((i) => i.elegivel).map((i) => ({ divida_id: i.divida_id, saldo_centavos: i.saldo_centavos, comissao_bps: i.comissao_bps, comissao_faixa: i.comissao_faixa, comissao_estimada_centavos: i.comissao_estimada_centavos })),
+        entram: validacao.itens.filter((i) => i.elegivel).map((i) => ({ divida_id: i.divida_id, saldo_centavos: i.saldo_centavos, avisos: i.avisos || [], comissao_bps: i.comissao_bps, comissao_faixa: i.comissao_faixa, comissao_estimada_centavos: i.comissao_estimada_centavos })),
         nao_entram: validacao.itens.filter((i) => !i.elegivel).map((i) => ({ divida_id: i.divida_id, motivos: [...i.problemas, ...i.pendencias] })),
       };
       if (input.confirmacao !== true) return { ...resumo, encaminhado: false };

@@ -151,7 +151,7 @@ export const actions = {
       else if (u.perfil === 'OPERADOR_HS') casos = (await find(ctx, 'CasoCobranca', { operador_id: u.id })).filter((c) => podeAcessarCasoHS(u, c));
       else casos = (await find(ctx, 'CasoCobranca', { modalidade_cobranca: 'HS_GERENCIADA' })).filter((c) => podeAcessarCasoHS(u, c));
       // encerrados só dos últimos 90 dias
-      casos = casos.filter((c) => !TERMINAIS.has(c.status_operacional) || diasEntre(String(c.data_encerramento || hoje).slice(0, 10), hoje) <= DIAS_ENCERRADOS);
+      casos = casos.filter((c) => !c.encerrado_por_transferencia && !c.encerrado_por_retirada).filter((c) => !TERMINAIS.has(c.status_operacional) || diasEntre(String(c.data_encerramento || hoje).slice(0, 10), hoje) <= DIAS_ENCERRADOS);
       const naFila = new Set(origem === 'ACORLY' && !isHS(u) ? [] : Object.values((await montarFila(ctx)).grupos).flat().map((i) => i.caso_id));
       const colunas = Object.fromEntries(ETAPAS.map(([e]) => [e, { quantidade: 0, valor_centavos: 0, cartoes: [] }]));
       const cache = new Map();

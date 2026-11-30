@@ -100,3 +100,33 @@ test('telefone fixo: sem botão de WhatsApp, com ligar', async () => {
   const cel = (await t.ok(A.adm, 'cobrarHoje', {})).grupos.SEM_CONTATO.find((x) => x.devedor_nome !== 'Colégio Fixo');
   assert.equal(cel.tem_whatsapp, true);
 });
+
+test('passar para a Acorly a qualquer momento: a cobrança própria é encerrada e o histórico vai junto; com acordo em andamento, não', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const [d1, d2] = A.dividas;
+  await t.ok(A.adm, 'abrirCobrancaPropria', { divida_ids: [d1.id, d2.id] });
+  const proprio = (await t.db.CasoCobranca.filter({ divida_id: d1.id }))[0];
+  await t.ok(A.adm, 'registrarInteracao', { caso_id: proprio.id, canal: 'WHATSAPP', tipo_interacao: 'MENSAGEM_ENVIADA', mensagem: 'Olá, podemos conversar sobre a mensalidade em aberto?', proxima_acao_data: dia(t, 2) });
+  const previa = await t.ok(A.adm, 'encaminharAcorly', { divida_ids: [d1.id] });
+  assert.equal(previa.entram.length, 1);
+  assert.match(previa.entram[0].avisos[0], /cobrança própria.*encerrada/);
+  const r = await t.ok(A.adm, 'encaminharAcorly', { divida_ids: [d1.id], confirmacao: true });
+  assert.equal(r.casos_criados, 1);
+  const casos = await t.db.CasoCobranca.filter({ divida_id: d1.id });
+  const antigo = casos.find((c) => c.id === proprio.id);
+  const novo = casos.find((c) => c.id !== proprio.id);
+  assert.deepEqual([antigo.status_operacional, antigo.encerrado_por_transferencia, novo.modalidade_cobranca, novo.caso_anterior_id], ['SEM_SUCESSO', true, 'HS_GERENCIADA', proprio.id]);
+  assert.equal((await t.db.Tarefa.filter({ caso_id: proprio.id }))[0].status, 'CANCELADA', 'retorno da cobrança própria sai da fila');
+  const det = await t.ok(A.adm, 'detalheCaso', { caso_id: novo.id });
+  assert.ok(det.interacoes.some((i) => i.do_caso_anterior && /mensalidade em aberto/.test(i.mensagem)));
+  assert.equal((await t.ok(A.adm, 'funilCobranca', {})).colunas.PARADO.quantidade, 0, 'transferida não conta como parada');
+  // de novo: já está com a Acorly
+  const de_novo = await t.ok(A.adm, 'encaminharAcorly', { divida_ids: [d1.id] });
+  assert.match(de_novo.nao_entram[0].motivos[0], /Já está em cobrança com a Acorly/);
+  // acordo em andamento na cobrança própria: explica o que fazer
+  const c2 = (await t.db.CasoCobranca.filter({ divida_id: d2.id }))[0];
+  await t.db.CasoCobranca.update(c2.id, { status_operacional: 'ACORDO_AGUARDANDO_PAGAMENTO' });
+  const p2 = await t.ok(A.adm, 'encaminharAcorly', { divida_ids: [d2.id] });
+  assert.match(p2.nao_entram[0].motivos[0], /acordo ou pagamento em andamento/);
+});

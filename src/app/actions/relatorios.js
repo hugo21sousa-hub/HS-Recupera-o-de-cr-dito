@@ -66,7 +66,7 @@ export async function gerarPrestacao(ctx, contrato, periodo_inicio, periodo_fim)
   const acordosContrato = acordos.filter((a) => ids.has(a.caso_id));
   const pagsContrato = pagamentos.filter((p) => dividas.has(p.divida_id));
   const rel = prestacaoContas({
-    casos: casos.filter((c) => !c.encerrado_por_retirada || c.status_operacional !== 'SEM_SUCESSO'),
+    casos: casos.filter((c) => !(c.encerrado_por_retirada || c.encerrado_por_transferencia) || c.status_operacional !== 'SEM_SUCESSO'),
     interacoes: interacoes.filter((i) => ids.has(i.caso_id)), negociacoes: negociacoes.filter((n) => ids.has(n.caso_id)),
     acordos: acordosContrato, pagamentos: pagsContrato, inicio: periodo_inicio, fim: periodo_fim,
   });
