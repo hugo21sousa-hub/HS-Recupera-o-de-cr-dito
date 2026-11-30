@@ -41,3 +41,20 @@ export function telefoneBR(v) {
 export function emailValido(v) {
   return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
 }
+
+/** CPF/CNPJ formatado para exibir. */
+export function formatarDocumento(v) {
+  const d = somenteDigitos(v);
+  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  return d;
+}
+
+/**
+ * Como o credor aparece nas mensagens ao devedor: empresa com CNPJ mostra " (CNPJ ...)";
+ * profissional autônomo com CPF não tem o CPF exposto (dado pessoal) e aparece só pelo nome.
+ */
+export function identificacaoCredor(empresa) {
+  const d = somenteDigitos(empresa?.cnpj);
+  return d.length === 14 ? ` (CNPJ ${formatarDocumento(d)})` : '';
+}

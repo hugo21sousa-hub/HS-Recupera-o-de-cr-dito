@@ -95,7 +95,7 @@ export const ENTITIES = {
   },
   Parcela: {
     description: 'Parcela original da dívida ou de acordo (acordo_id preenchido)',
-    properties: { ...EMP, divida_id: ref('Divida'), acordo_id: ref('Acordo (opcional)'), numero: n('Número (0 = entrada)'), valor_original_centavos: c('Valor'), vencimento: dt('Vencimento'), saldo_centavos: c('Saldo'), status: e(['EM_ABERTO', 'PARCIALMENTE_PAGA', 'PAGA', 'CANCELADA', 'SUBSTITUIDA'], 'Status', 'EM_ABERTO'), lembretes_enviados: arr('Lembretes ao devedor já enviados (D-3, D0)') },
+    properties: { ...EMP, divida_id: ref('Divida'), acordo_id: ref('Acordo (opcional)'), numero: n('Número (0 = entrada)'), valor_original_centavos: c('Valor'), vencimento: dt('Vencimento'), saldo_centavos: c('Saldo'), status: e(['EM_ABERTO', 'PARCIALMENTE_PAGA', 'PAGA', 'CANCELADA', 'SUBSTITUIDA'], 'Status', 'EM_ABERTO'), lembretes_enviados: arr('Lembretes ao devedor já enviados (D-3, D0)'), descricao: s('Do que é a parcela (ex.: mês de referência), quando veio da planilha') },
     required: ['empresa_id', 'divida_id', 'valor_original_centavos', 'vencimento'],
   },
   DocumentoDivida: {

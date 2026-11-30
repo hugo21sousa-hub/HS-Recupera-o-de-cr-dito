@@ -287,21 +287,21 @@
   <span class="cap-num">9</span>
   <h1>Importar planilha</h1>
   <div class="faixa"></div>
-  <p>Cadastre devedores e dívidas em lote a partir de um arquivo CSV.</p>
+  <p>Cadastre devedores e dívidas em lote a partir da planilha que você já tem: Excel (.xlsx) ou CSV.</p>
   <ol class="passos">
-    <li>Clique em <span class="menu">Importar planilha</span> e em <span class="btn">Baixar modelo CSV</span>.</li>
-    <li>Abra o modelo no Excel (ou outro programa de planilhas) e preencha uma linha por dívida, com os dados do devedor.</li>
-    <li>Salve como <strong>CSV</strong> (Arquivo → Salvar como → CSV).</li>
-    <li>Volte à tela, selecione o arquivo e confira a <strong>prévia</strong>: o sistema mostra as linhas com erro antes de importar.</li>
-    <li>Corrija o que for preciso e confirme a importação.</li>
+    <li>Clique em <span class="menu">Importar planilha</span> e selecione o arquivo, do jeito que sai do seu sistema. Não precisa mudar os nomes das colunas.</li>
+    <li>Deixe marcado <strong>Juntar as linhas do mesmo devedor numa dívida só</strong> quando cada linha for uma mensalidade, parcela do carnê ou aluguel: o devedor fica com uma dívida e as parcelas, e você negocia tudo num acordo só. Desmarque se cada linha for um título separado (duplicatas, notas).</li>
+    <li>Confira a <strong>prévia</strong>: quantos devedores e dívidas serão criados, quais colunas foram usadas e as linhas com erro, com o motivo.</li>
+    <li>Corrija o que for preciso e confirme a importação. Depois, em <span class="menu">Dívidas</span>, use <span class="btn">Iniciar cobrança das vencidas</span> para começar a cobrar todas de uma vez.</li>
   </ol>
-  <figure><img src="img/importar.jpg"><figcaption>Tela de importação com o modelo para baixar.</figcaption></figure>
-  <div class="regra"><strong>Regras da planilha:</strong>
+  <figure><img src="img/importar.jpg"><figcaption>Tela de importação.</figcaption></figure>
+  <div class="regra"><strong>Como o Acorly lê a planilha:</strong>
     <ul>
-      <li>Valores no formato 1.234,56 ou 1234.56; datas em DD/MM/AAAA ou AAAA-MM-DD.</li>
-      <li>Separador ponto e vírgula (;) ou vírgula (,).</li>
-      <li>Devedores repetidos (mesmo CPF/CNPJ) são reaproveitados e dívidas idênticas são ignoradas.</li>
-      <li>Máximo de 5.000 linhas por arquivo. Planilhas do Excel precisam ser salvas como CSV antes.</li>
+      <li>Reconhece colunas como "Nome", "Cliente", "Responsável financeiro", "Paciente", "Inquilino", "Razão social", "CPF", "CNPJ", "Celular", "Telefone", "E-mail", "Valor", "Valor da mensalidade", "Valor da parcela", "Vencimento", "Vencto", "Multa" e "Juros" (multa e juros são somados como encargos).</li>
+      <li>O CPF/CNPJ é opcional: sem ele, o devedor é reconhecido pelo nome e telefone (ou e-mail). CPFs que perderam o zero da frente no Excel são corrigidos sozinhos.</li>
+      <li>Valores como 1.234,56, R$ 89,90 ou 1234.56; datas como 05/09/2026, 5/9/26 ou 2026-09-05.</li>
+      <li>Devedores repetidos são reaproveitados e dívidas idênticas são ignoradas. Máximo de 5.000 linhas por arquivo.</li>
+      <li>Se a planilha tiver mais devedores do que o seu plano permite, a prévia avisa e importa até o limite.</li>
     </ul>
   </div>
 </section>
@@ -312,9 +312,10 @@
   <div class="faixa"></div>
   <h2>10.1 Abrir a cobrança</h2>
   <ol class="passos">
-    <li>Abra a dívida (<span class="menu">Dívidas</span> → clique na dívida).</li>
-    <li>Clique em <span class="btn">Iniciar cobrança própria</span>. Um caso de cobrança é criado e aparece em <span class="menu">Minhas cobranças</span>.</li>
+    <li><strong>Todas de uma vez:</strong> em <span class="menu">Dívidas</span>, clique em <span class="btn">Iniciar cobrança das vencidas</span>. Todas as dívidas vencidas, com saldo e ainda sem cobrança, entram em <span class="menu">Minhas cobranças</span>.</li>
+    <li><strong>Uma por vez:</strong> abra a dívida e clique em <span class="btn">Iniciar cobrança própria</span>.</li>
   </ol>
+  <p>O perfil <strong>Financeiro</strong> também pode iniciar cobranças, conversar com os devedores e propor acordos.</p>
   <figure><img src="img/cobrancas.jpg"><figcaption>Minhas cobranças: casos conduzidos pela sua equipe, com responsável, último contato, próxima tarefa e status.</figcaption></figure>
   <h2>10.2 A tela do caso</h2>
   <p>Clique em um caso para abrir. No topo ficam os valores, o tempo de atraso e o último contato; à direita, os dados do devedor.</p>

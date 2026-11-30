@@ -3,7 +3,7 @@
 // O dinheiro continua indo direto ao credor: o sistema só guarda e repassa as instruções de pagamento.
 import { isHS, podeAcessarCasoHS } from '../../core/permissions.js';
 import { formatBRL } from '../../core/money.js';
-import { telefoneBR, emailValido } from '../../core/documento.js';
+import { telefoneBR, emailValido, identificacaoCredor } from '../../core/documento.js';
 import { AccessError, ValidationError, getById, find, criar, alterar, exigir, notificar, carregarCaso, requirePerm } from '../context.js';
 import { actions as operacoes } from './operacoes.js';
 import { brCodePix, txidPix, normalizarChavePix } from '../../core/pix.js';
@@ -75,7 +75,8 @@ export async function pagamentoPublico(ctx, token) {
   const total = parcelas.filter((x) => x.numero > 0).length;
   const expira = Date.parse(`${parcela.vencimento}T23:59:59Z`) + DIAS_LINK_APOS_VENCIMENTO * 864e5;
   const situacao = parcela.status === 'PAGA' || parcela.saldo_centavos <= 0 ? 'PAGA' : !ABERTA(parcela) ? 'CANCELADA' : ctx.now().getTime() > expira ? 'EXPIRADA' : 'ABERTA';
-  const cnpj = String(empresa.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  // Autônomo (CPF): o CPF não aparece para o devedor
+  const cnpj = String(empresa.cnpj || '').replace(/\D/g, '').length === 14 ? String(empresa.cnpj).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : null;
   return {
     credor: empresa.nome_fantasia || empresa.razao_social, razao_social: empresa.razao_social, cnpj,
     descricao: parcela.numero === 0 ? 'Entrada do acordo' : `Parcela ${parcela.numero} de ${total} do acordo`,
@@ -292,11 +293,11 @@ export const actions = {
       const assunto = `${nomeParcela(parcela)} do seu acordo com ${credor}: vencimento ${dataBR(parcela.vencimento)}`;
       const inter = await operacoes.registrarInteracao.run(ctx, { caso_id: caso.id, canal: 'EMAIL', tipo_interacao: 'MENSAGEM_ENVIADA', mensagem: `Assunto: ${assunto}\n\n${textoEmail}` });
       const gerenciada = caso.modalidade_cobranca === 'HS_GERENCIADA';
-      const cnpj = String(empresa.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      const idCredor = identificacaoCredor(empresa);
       const r = await ctx.email.paraDevedor({
         para: devedor.email.trim(), nomeRemetente: gerenciada ? 'HS Recuperação de Crédito' : `${credor} via Acorly`, responderPara: ctx.user.email,
         assunto, texto: textoEmail, anexos,
-        rodape: gerenciada ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${empresa.razao_social} (CNPJ ${cnpj}). O pagamento é feito diretamente ao credor.` : `Mensagem enviada por ${empresa.razao_social} (CNPJ ${cnpj}).`,
+        rodape: gerenciada ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${empresa.razao_social}${idCredor}. O pagamento é feito diretamente ao credor.` : `Mensagem enviada por ${empresa.razao_social}${idCredor}.`,
         descadastrar: ctx.descadastro?.link(devedor.id) || null,
       });
       if (!r.ok) throw new ValidationError(`Não foi possível enviar o e-mail agora${r.erro ? ` (${r.erro})` : ''}. Tente novamente.`);

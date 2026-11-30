@@ -34,7 +34,7 @@ export function ListaCasos({ titulo, sub, payload = {}, credor, acoes, filtrosEx
 }
 
 export function MinhasCobrancas() {
-  return <ListaCasos titulo="Minhas cobranças" sub="Cobranças conduzidas pela sua equipe. Abra uma pela tela da dívida (Iniciar cobrança própria)." payload={{ filtros: { modalidade_cobranca: 'AUTOCONTRATADA' } }} acoes={<Link className="btn" to="/dividas">Ir para dívidas</Link>} />;
+  return <ListaCasos titulo="Minhas cobranças" sub="Cobranças conduzidas pela sua equipe. Para começar, use Dívidas › Iniciar cobrança das vencidas (todas de uma vez) ou Iniciar cobrança própria na tela de uma dívida." payload={{ filtros: { modalidade_cobranca: 'AUTOCONTRATADA' } }} acoes={<Link className="btn" to="/dividas">Ir para dívidas</Link>} />;
 }
 
 export function CobrancasHS() {

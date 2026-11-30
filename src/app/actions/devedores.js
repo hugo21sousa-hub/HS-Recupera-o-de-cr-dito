@@ -1,7 +1,7 @@
 import { documentoValido, somenteDigitos, emailValido } from '../../core/documento.js';
 import { assertCentavos, soma } from '../../core/money.js';
 import { parseDataISO, diasAtraso } from '../../core/dates.js';
-import { parseCSV, normalizarLinhasImportacao } from '../../core/csvImport.js';
+import { parseCSV, normalizarLinhasImportacao, chaveDevedor } from '../../core/csvImport.js';
 import { casoAtivo } from '../../core/caseStatus.js';
 import { podeAcessarCasoHS } from '../../core/permissions.js';
 import {
@@ -9,14 +9,24 @@ import {
   empresaAlvo, exigirEmpresaOperante, carregarDaEmpresa, paginar, filtrosPermitidos, exigir, comNomes,
 } from '../context.js';
 import { verificarLimiteDevedores } from './empresa.js';
+import { situacaoAcesso } from '../acesso.js';
 
 const CAMPOS_DEVEDOR = ['nome', 'tipo_pessoa', 'cpf_cnpj', 'telefone', 'whatsapp', 'email', 'endereco', 'observacoes', 'canal_preferido', 'base_legal'];
 
 function validarDevedor(d) {
   exigir(d.nome?.trim(), 'Nome obrigatório');
   exigir(['PF', 'PJ'].includes(d.tipo_pessoa), 'Tipo de pessoa deve ser PF ou PJ');
-  exigir(documentoValido(d.cpf_cnpj, d.tipo_pessoa), d.tipo_pessoa === 'PF' ? 'CPF inválido' : 'CNPJ inválido');
+  // CPF/CNPJ é opcional (academias, lojas e consultórios nem sempre têm); se informado, precisa ser válido
+  if (somenteDigitos(d.cpf_cnpj)) exigir(documentoValido(d.cpf_cnpj, d.tipo_pessoa), d.tipo_pessoa === 'PF' ? 'CPF inválido' : 'CNPJ inválido');
+  else exigir(somenteDigitos(d.whatsapp || d.telefone) || d.email, 'Sem CPF/CNPJ, informe ao menos um telefone, WhatsApp ou e-mail para identificar o devedor');
   if (d.email) exigir(emailValido(d.email), 'E-mail inválido');
+}
+
+/** Procura o mesmo devedor: pelo CPF/CNPJ ou, sem documento, por nome + telefone/e-mail. */
+async function devedorExistente(ctx, empresa_id, d) {
+  if (d.cpf_cnpj) return (await find(ctx, 'Devedor', { empresa_id, cpf_cnpj: d.cpf_cnpj }))[0] || null;
+  const k = chaveDevedor(d);
+  return (await find(ctx, 'Devedor', { empresa_id })).find((x) => !x.cpf_cnpj && chaveDevedor(x) === k) || null;
 }
 
 function validarDivida(d) {
@@ -28,8 +38,8 @@ function validarDivida(d) {
 export async function criarDevedorInterno(ctx, empresa_id, dados) {
   const d = { ...dados, cpf_cnpj: somenteDigitos(dados.cpf_cnpj) };
   validarDevedor(d);
-  const dup = await find(ctx, 'Devedor', { empresa_id, cpf_cnpj: d.cpf_cnpj });
-  if (dup.length) return { devedor: dup[0], existente: true };
+  const dup = await devedorExistente(ctx, empresa_id, d);
+  if (dup) return { devedor: dup, existente: true };
   await verificarLimiteDevedores(ctx, empresa_id);
   const rec = await criar(ctx, 'Devedor', {
     ...Object.fromEntries(CAMPOS_DEVEDOR.map((k) => [k, d[k] ?? ''])), base_legal: d.base_legal || 'EXERCICIO_REGULAR_DIREITO_CREDITO',
@@ -62,7 +72,7 @@ export const actions = {
       await exigirEmpresaOperante(ctx, empresa_id);
       if (!input.id) {
         const r = await criarDevedorInterno(ctx, empresa_id, input);
-        if (r.existente) throw new ValidationError('Já existe devedor com este CPF/CNPJ nesta empresa');
+        if (r.existente) throw new ValidationError(r.devedor.cpf_cnpj ? 'Já existe devedor com este CPF/CNPJ nesta empresa' : 'Já existe devedor com este nome e telefone/e-mail nesta empresa');
         return r.devedor;
       }
       const dev = await carregarDaEmpresa(ctx, 'Devedor', input.id, input);
@@ -215,30 +225,77 @@ export const actions = {
     },
   },
 
-  /** Importação CSV. dryRun=true apenas valida e mostra prévia. */
+  /**
+   * Importação da planilha (CSV; o navegador converte Excel). dryRun=true só valida e mostra a prévia.
+   * agrupar_por_devedor: as linhas do mesmo devedor viram UMA dívida com parcelas (mensalidades, carnês),
+   * para negociar tudo num acordo só.
+   */
   importarPlanilha: {
     perm: 'divida.editar',
     async run(ctx, input) {
       const empresa_id = await empresaAlvo(ctx, input);
       await exigirEmpresaOperante(ctx, empresa_id);
-      exigir(typeof input.csv === 'string' && input.csv.length < 5_000_000, 'Arquivo CSV ausente ou maior que 5 MB');
+      exigir(typeof input.csv === 'string' && input.csv.length < 5_000_000, 'Arquivo ausente ou maior que 5 MB');
       const linhas = normalizarLinhasImportacao(parseCSV(input.csv));
+      exigir(linhas.length > 0, 'A planilha está vazia ou sem cabeçalho na primeira linha');
       const validas = linhas.filter((l) => l.erros.length === 0);
-      const previa = { total: linhas.length, validas: validas.length, com_erro: linhas.length - validas.length, erros: linhas.filter((l) => l.erros.length).map((l) => ({ linha: l.linha, erros: l.erros })) };
+      const agrupar = input.agrupar_por_devedor === true;
+      // Devedores novos x limite do plano/teste
+      const existentes = await find(ctx, 'Devedor', { empresa_id });
+      const conhecidos = new Set(existentes.filter((d) => d.status !== 'ANONIMIZADO').map((d) => chaveDevedor(d)));
+      const novosChaves = [...new Set(validas.map((l) => chaveDevedor(l.devedor)).filter((k) => !conhecidos.has(k)))];
+      const s = await situacaoAcesso(ctx, empresa_id);
+      const limite = s.limites?.devedores || null;
+      const vagas = limite ? Math.max(0, limite - conhecidos.size) : Infinity;
+      const cabem = new Set(novosChaves.slice(0, vagas === Infinity ? undefined : vagas));
+      const foraDoLimite = novosChaves.length - cabem.size;
+      const grupos = new Map();
+      for (const l of validas) { const k = chaveDevedor(l.devedor); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
+      const previa = {
+        total: linhas.length, validas: validas.length, com_erro: linhas.length - validas.length,
+        erros: linhas.filter((l) => l.erros.length).map((l) => ({ linha: l.linha, erros: l.erros })),
+        devedores_na_planilha: grupos.size, devedores_novos: novosChaves.length, sem_documento: [...grupos.values()].filter((g) => !g[0].devedor.cpf_cnpj).length,
+        dividas_previstas: agrupar ? grupos.size : validas.length, agrupado: agrupar,
+        colunas: linhas.colunas,
+        ...(foraDoLimite ? { aviso_limite: `Seu ${s.modo === 'TESTE' ? 'teste grátis' : 'plano'} permite ${limite} devedores e ${conhecidos.size ? `você já tem ${conhecidos.size}` : 'você ainda não tem nenhum'}. Serão importados ${cabem.size} devedores novos; ${foraDoLimite} ficarão de fora. Para importar todos, mude de plano em Assinatura.`, fora_do_limite: foraDoLimite } : {}),
+      };
       if (input.dryRun !== false) return { ...previa, importado: false };
-      let devedoresNovos = 0, dividasCriadas = 0, duplicadas = 0;
-      const existentes = await find(ctx, 'Divida', { empresa_id });
-      for (const l of validas) {
-        const { devedor, existente } = await criarDevedorInterno(ctx, empresa_id, l.devedor);
-        if (!existente) devedoresNovos++;
-        const dup = existentes.find((d) => d.devedor_id === devedor.id && d.documento_referencia === l.divida.documento_referencia && d.valor_original_centavos === l.divida.valor_original_centavos && d.data_vencimento === l.divida.data_vencimento);
-        if (dup) { duplicadas++; continue; }
-        const nova = await criarDividaInterna(ctx, empresa_id, devedor.id, l.divida);
-        existentes.push(nova);
-        dividasCriadas++;
+      exigir(validas.length > 0, 'Nenhuma linha válida para importar');
+      let devedoresNovos = 0, dividasCriadas = 0, duplicadas = 0, ignoradasLimite = 0;
+      const dividasExistentes = await find(ctx, 'Divida', { empresa_id });
+      const igual = (devId, d) => dividasExistentes.find((x) => x.devedor_id === devId && x.status_financeiro !== 'CANCELADA' && (x.documento_referencia || '') === (d.documento_referencia || '') && x.valor_original_centavos === d.valor_original_centavos && x.data_vencimento === d.data_vencimento);
+      for (const [k, ls] of grupos) {
+        if (!conhecidos.has(k) && !cabem.has(k)) { ignoradasLimite += ls.length; continue; }
+        const { devedor, existente } = await criarDevedorInterno(ctx, empresa_id, ls[0].devedor);
+        if (!existente) { devedoresNovos++; conhecidos.add(k); }
+        if (agrupar && ls.length > 1) {
+          const ordenadas = [...ls].sort((a, b) => a.divida.data_vencimento.localeCompare(b.divida.data_vencimento));
+          const refs = [...new Set(ordenadas.map((l) => l.divida.documento_referencia).filter(Boolean))];
+          const d = {
+            origem: ordenadas[0].divida.origem, documento_referencia: refs.join(', ').slice(0, 120),
+            descricao: `${ordenadas.length} parcelas em aberto${ordenadas.some((l) => l.divida.descricao) ? `: ${ordenadas.map((l) => l.divida.descricao).filter(Boolean).join(' | ')}` : ''}`.slice(0, 500),
+            valor_original_centavos: soma(ordenadas.map((l) => l.divida.valor_original_centavos)), encargos_centavos: soma(ordenadas.map((l) => l.divida.encargos_centavos)),
+            data_vencimento: ordenadas[0].divida.data_vencimento,
+          };
+          if (igual(devedor.id, d)) { duplicadas += ls.length; continue; }
+          const nova = await criarDividaInterna(ctx, empresa_id, devedor.id, d);
+          for (const [i, l] of ordenadas.entries()) {
+            const v = l.divida.valor_original_centavos + (l.divida.encargos_centavos || 0);
+            await ctx.db.Parcela.create({ empresa_id, divida_id: nova.id, acordo_id: null, numero: i + 1, valor_original_centavos: v, vencimento: l.divida.data_vencimento, saldo_centavos: v, status: 'EM_ABERTO', descricao: l.divida.descricao || '' });
+          }
+          dividasExistentes.push(nova);
+          dividasCriadas++;
+          continue;
+        }
+        for (const l of ls) {
+          if (igual(devedor.id, l.divida)) { duplicadas++; continue; }
+          const nova = await criarDividaInterna(ctx, empresa_id, devedor.id, l.divida);
+          dividasExistentes.push(nova);
+          dividasCriadas++;
+        }
       }
-      await auditar(ctx, { acao: 'IMPORTAR_PLANILHA', entidade: 'Divida', empresa_id, depois: { ...previa, devedoresNovos, dividasCriadas, duplicadas } });
-      return { ...previa, importado: true, devedores_novos: devedoresNovos, dividas_criadas: dividasCriadas, duplicadas_ignoradas: duplicadas };
+      await auditar(ctx, { acao: 'IMPORTAR_PLANILHA', entidade: 'Divida', empresa_id, depois: { total: previa.total, validas: previa.validas, devedoresNovos, dividasCriadas, duplicadas, ignoradasLimite, agrupado: agrupar } });
+      return { ...previa, importado: true, devedores_novos: devedoresNovos, dividas_criadas: dividasCriadas, duplicadas_ignoradas: duplicadas, linhas_fora_do_limite: ignoradasLimite };
     },
   },
 

@@ -1,5 +1,5 @@
 import { MATRIZ, PERFIS_EMPRESA, PERFIS_HS, PERFIS } from '../../core/permissions.js';
-import { cnpjValido, somenteDigitos, emailValido } from '../../core/documento.js';
+import { cnpjValido, cpfValido, somenteDigitos, emailValido } from '../../core/documento.js';
 import {
   AccessError, ValidationError, requirePerm, isHS, getById, find, criar, alterar, auditar,
   empresaAlvo, paginar, filtrosPermitidos, exigir, notificar,
@@ -12,7 +12,8 @@ const CAMPOS_EMPRESA = ['razao_social', 'nome_fantasia', 'email', 'telefone', 'e
 function validarEmpresa(d, parcial = false) {
   const req = ['razao_social', 'cnpj', 'email', 'telefone', 'endereco', 'responsavel_legal'];
   if (!parcial) for (const k of req) exigir(String(d[k] ?? '').trim(), `Campo obrigatório: ${k}`);
-  if (d.cnpj !== undefined) exigir(cnpjValido(d.cnpj), 'CNPJ inválido');
+  // Empresa com CNPJ ou profissional autônomo com CPF (consultório, personal, professor particular)
+  if (d.cnpj !== undefined) exigir(cnpjValido(d.cnpj) || cpfValido(d.cnpj), 'CPF/CNPJ inválido');
   if (d.email !== undefined) exigir(emailValido(d.email), 'E-mail inválido');
 }
 
@@ -47,7 +48,7 @@ export const actions = {
       validarEmpresa(input);
       const cnpj = somenteDigitos(input.cnpj);
       const existente = await find(ctx, 'Empresa', { cnpj });
-      if (existente.length) throw new ValidationError('CNPJ já cadastrado. Solicite acesso ao administrador da empresa.');
+      if (existente.length) throw new ValidationError(`${cnpj.length === 11 ? 'CPF' : 'CNPJ'} já cadastrado. Solicite acesso ao administrador da conta.`);
       const agora = ctx.now().toISOString();
       const dados = Object.fromEntries(CAMPOS_EMPRESA.map((k) => [k, input[k] ?? '']));
       const empresa = await ctx.db.Empresa.create({

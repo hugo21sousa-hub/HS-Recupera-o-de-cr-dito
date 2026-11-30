@@ -40,7 +40,8 @@ async function lerZip(buf) {
 
 const colIndex = (ref) => { let n = 0; for (const ch of String(ref).replace(/\d+/g, '')) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
 
-async function lerXlsx(buf) {
+/** Primeira aba do .xlsx como matriz de textos (primeira linha = cabeçalho). */
+async function matrizXlsx(buf) {
   const ler = await lerZip(buf);
   const xml = (t) => new DOMParser().parseFromString(t, 'application/xml');
   const textos = [];
@@ -71,17 +72,38 @@ async function lerXlsx(buf) {
     }
     linhas.push(Array.from(linha, (x) => String(x ?? '').trim()));
   }
-  const dados = linhas.filter((l) => l.some(Boolean));
+  return linhas.filter((l) => l.some(Boolean));
+}
+
+async function lerXlsx(buf) {
+  const dados = await matrizXlsx(buf);
   if (!dados.length) return [];
   const [cab, ...resto] = dados;
   const chaves = cab.map(chave);
   return resto.map((l) => Object.fromEntries(chaves.map((k, i) => [k, l[i] ?? ''])));
 }
 
-async function lerCsv(file) {
+async function textoCsv(file) {
   const buf = await file.arrayBuffer();
-  let texto = new TextDecoder('utf-8').decode(buf);
-  if (/\uFFFD/.test(texto)) texto = new TextDecoder('windows-1252').decode(buf); // Excel brasileiro salva CSV em ANSI
+  const texto = new TextDecoder('utf-8').decode(buf);
+  return /\uFFFD/.test(texto) ? new TextDecoder('windows-1252').decode(buf) : texto; // Excel brasileiro salva CSV em ANSI
+}
+
+/**
+ * Planilha do cliente (Excel .xlsx ou CSV em UTF-8 ou ANSI) → texto CSV com os cabeçalhos originais,
+ * para a importação de devedores e dívidas. O servidor reconhece as colunas pelo nome.
+ */
+export async function planilhaParaCSV(file) {
+  if (/\.xls$/i.test(file.name)) throw new Error('Formato .xls antigo: abra no Excel e salve como .xlsx (ou CSV) e envie de novo.');
+  if (!/\.xlsx$/i.test(file.name)) return textoCsv(file);
+  const m = await matrizXlsx(await file.arrayBuffer());
+  const cel = (v) => (/[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const largura = Math.max(...m.map((l) => l.length));
+  return m.map((l) => Array.from({ length: largura }, (_, i) => cel(l[i] ?? '')).join(';')).join('\n');
+}
+
+async function lerCsv(file) {
+  const texto = await textoCsv(file);
   return parseCSV(texto).map((l) => Object.fromEntries(Object.entries(l).map(([k, v]) => [chave(k), v])));
 }
 

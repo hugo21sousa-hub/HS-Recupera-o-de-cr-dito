@@ -5,11 +5,12 @@ import { useSessao } from '../sessao.jsx';
 import { Tabela, Badge, Cabecalho, FormModal, Modal, useApi, useToast, useConfirm, Carregando, ErroCarga, Dl, Abas, Vazio, Stat, Spinner, useExecutar } from '../ui.jsx';
 import { brl, data, dataHora, mascaraDoc, mascaraFone, rotulo, hojeISO, reaisParaCentavos, centavosParaTexto, pct } from '../format.js';
 import { TabelaComissao } from './comissao.jsx';
+import { planilhaParaCSV } from '../planilha.js';
 
 export const CAMPOS_DEVEDOR = [
   { nome: 'nome', rotulo: 'Nome / razão social', obrigatorio: true, full: true },
   { nome: 'tipo_pessoa', rotulo: 'Tipo de pessoa', tipo: 'select', opcoes: ['PF', 'PJ'], obrigatorio: true, padrao: 'PF', semVazio: true },
-  { nome: 'cpf_cnpj', rotulo: 'CPF/CNPJ', tipo: 'documento', tipoPessoaDe: 'tipo_pessoa', obrigatorio: true },
+  { nome: 'cpf_cnpj', rotulo: 'CPF/CNPJ', tipo: 'documento', tipoPessoaDe: 'tipo_pessoa', ajuda: 'Opcional. Sem CPF/CNPJ, informe ao menos telefone, WhatsApp ou e-mail.' },
   { nome: 'telefone', rotulo: 'Telefone', tipo: 'telefone' },
   { nome: 'whatsapp', rotulo: 'WhatsApp', tipo: 'telefone' },
   { nome: 'email', rotulo: 'E-mail', tipo: 'email' },
@@ -152,12 +153,28 @@ export function Dividas() {
   const nav = useNavigate();
   const [qs, setQs] = useSearchParams();
   const [nova, setNova] = useState(qs.get('nova') === '1');
+  const confirmar = useConfirm();
+  const toast = useToast();
+  const [enviandoLote, setEnviandoLote] = useState(false);
+  const [rLote, setRLote] = useState(0);
+  const cobrarVencidas = async () => {
+    const ok = await confirmar({ titulo: 'Iniciar cobrança das vencidas', botao: 'Iniciar cobrança', mensagem: 'Todas as dívidas vencidas, com saldo e ainda sem cobrança (e que não estão com a Acorly) entram em "Minhas cobranças", prontas para o primeiro contato.' });
+    if (!ok) return;
+    setEnviandoLote(true);
+    try {
+      const r = await hs('abrirCobrancaPropria', { todas_vencidas: true });
+      toast.ok(r.abertos ? `${r.abertos} cobrança(s) iniciada(s)${r.ignoradas.length ? `; ${r.ignoradas.length} já estavam em cobrança ou sem saldo` : ''}` : 'Nenhuma dívida vencida nova para cobrar');
+      setRLote((x) => x + 1);
+      if (r.abertos) nav('/cobrancas');
+    } catch (e) { toast.erro(e); } finally { setEnviandoLote(false); }
+  };
   return (
     <div className="stack">
       <Cabecalho titulo="Dívidas" sub="Valor original, saldo atualizado e situação de cada dívida.">
+        {s.pode('interacao.registrar') && ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'].includes(s.usuario?.perfil) && <button className="btn" disabled={enviandoLote} onClick={cobrarVencidas}>Iniciar cobrança das vencidas</button>}
         {s.pode('divida.editar') && <button className="btn prim" onClick={() => setNova(true)}>Nova dívida</button>}
       </Cabecalho>
-      <Tabela acao="listarDividas" filtros={[
+      <Tabela acao="listarDividas" recarregar={rLote} filtros={[
         { nome: 'status_financeiro', rotulo: 'Status', opcoes: ['EM_ABERTO', 'EM_ACORDO', 'PARCIALMENTE_PAGA', 'QUITADA', 'CANCELADA'] },
         { nome: 'modalidade_cobranca', rotulo: 'Modalidade', opcoes: ['AUTOCONTRATADA', 'HS_GERENCIADA'] },
         { nome: 'status_validacao', rotulo: 'Validação Acorly', opcoes: ['NAO_VALIDADA', 'EM_VALIDACAO', 'VALIDADA', 'REPROVADA'] },
@@ -395,52 +412,64 @@ export function Parcelas() {
   );
 }
 
-const MODELO_CSV = 'nome;tipo_pessoa;cpf_cnpj;telefone;whatsapp;email;endereco;origem;descricao;documento_referencia;valor_original;data_vencimento;encargos\nMaria da Silva;PF;52998224725;11999990000;11999990000;maria@email.com;Rua A, 10 - São Paulo/SP;Venda;Compra loja;NF-1001;1.250,00;10/08/2026;0\n';
+const MODELO_CSV = 'nome;cpf_cnpj;telefone;whatsapp;email;descricao;documento_referencia;valor;vencimento;multa;juros\nMaria da Silva;52998224725;7133334444;71999990000;maria@email.com;Mensalidade de agosto;NF-1001;1.250,00;10/08/2026;25,00;12,50\nJoão Souza (sem CPF);;;71988887777;;Plano mensal;;99,90;05/09/2026;;\n';
+
+const ROTULO_CAMPO = { nome: 'Nome', cpf_cnpj: 'CPF/CNPJ', valor_original: 'Valor', data_vencimento: 'Vencimento', telefone: 'Telefone', whatsapp: 'WhatsApp', email: 'E-mail', documento_referencia: 'Nº do documento', encargos: 'Multa/juros' };
 
 export function Importar() {
   const toast = useToast();
   const [csv, setCsv] = useState(null);
   const [nome, setNome] = useState('');
+  const [agrupar, setAgrupar] = useState(true);
   const [previa, setPrevia] = useState(null);
   const [resultado, setResultado] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const prever = async (texto, agr) => {
+    setEnviando(true);
+    try { setPrevia(await hs('importarPlanilha', { csv: texto, dryRun: true, agrupar_por_devedor: agr })); } catch (e) { toast.erro(e); } finally { setEnviando(false); }
+  };
   const ler = async (file) => {
     setPrevia(null); setResultado(null);
     if (!file) return;
-    if (/\.xlsx?$/i.test(file.name)) { toast.erro(new Error('Salve a planilha como CSV (Arquivo › Salvar como › CSV) e envie novamente.')); return; }
-    const texto = await file.text();
+    let texto;
+    try { texto = await planilhaParaCSV(file); } catch (e) { toast.erro(e); return; }
     setCsv(texto); setNome(file.name);
-    setEnviando(true);
-    try { setPrevia(await hs('importarPlanilha', { csv: texto, dryRun: true })); } catch (e) { toast.erro(e); } finally { setEnviando(false); }
+    await prever(texto, agrupar);
   };
+  const mudarAgrupar = async (v) => { setAgrupar(v); if (csv) await prever(csv, v); };
   const importar = async () => {
     setEnviando(true);
-    try { setResultado(await hs('importarPlanilha', { csv, dryRun: false })); toast.ok('Importação concluída'); } catch (e) { toast.erro(e); } finally { setEnviando(false); }
+    try { setResultado(await hs('importarPlanilha', { csv, dryRun: false, agrupar_por_devedor: agrupar })); toast.ok('Importação concluída'); } catch (e) { toast.erro(e); } finally { setEnviando(false); }
   };
   return (
     <div className="stack">
-      <Cabecalho titulo="Importar planilha" sub="Cadastre devedores e dívidas em lote a partir de um arquivo CSV (separado por ; ou ,)." />
+      <Cabecalho titulo="Importar planilha" sub="Cadastre devedores e dívidas em lote a partir da planilha que você já tem (Excel ou CSV)." />
       <div className="card stack">
         <div className="row">
-          <input type="file" accept=".csv,text/csv" onChange={(e) => ler(e.target.files[0])} style={{ maxWidth: 360 }} />
-          <button className="btn" onClick={() => { try { baixarArquivo('modelo-importacao-hs.csv', '﻿' + MODELO_CSV, 'text/csv;charset=utf-8'); } catch (e) { toast.erro(e); } }}>Baixar modelo CSV</button>
+          <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => ler(e.target.files[0])} style={{ maxWidth: 360 }} />
+          <button className="btn" onClick={() => { try { baixarArquivo('modelo-importacao-acorly.csv', '﻿' + MODELO_CSV, 'text/csv;charset=utf-8'); } catch (e) { toast.erro(e); } }}>Baixar modelo</button>
           {enviando && <Spinner />}
         </div>
-        <p className="small muted">Valores no formato 1.234,56 ou 1234.56; datas em DD/MM/AAAA ou AAAA-MM-DD. Devedores repetidos (mesmo CPF/CNPJ) são reaproveitados e dívidas idênticas são ignoradas. Máximo de 5.000 linhas. Planilhas Excel: salve como CSV antes.</p>
+        <label className="check small"><input type="checkbox" checked={agrupar} onChange={(e) => mudarAgrupar(e.target.checked)} /> <span><strong>Juntar as linhas do mesmo devedor numa dívida só</strong>, com uma parcela por linha (mensalidades, carnê, aluguéis). Assim você negocia tudo num acordo só. Desmarque se cada linha for um título separado (duplicatas, notas).</span></label>
+        <p className="small muted">Pode enviar a planilha do jeito que sai do seu sistema: o Acorly reconhece colunas como "Cliente", "Responsável financeiro", "Paciente", "CPF", "Celular", "Valor da mensalidade", "Vencimento", "Multa" e "Juros". O CPF/CNPJ é opcional (sem ele, use telefone ou e-mail). Datas como 05/09/2026, 5/9/26 ou 2026-09-05. Máximo de 5.000 linhas.</p>
       </div>
       {previa && !resultado && (
         <div className="card stack">
           <h2>Prévia: {nome}</h2>
           <div className="grid g3"><Stat rotulo="Linhas" valor={previa.total} /><Stat rotulo="Válidas" valor={previa.validas} tom="ok" /><Stat rotulo="Com erro (serão ignoradas)" valor={previa.com_erro} tom={previa.com_erro ? 'critico' : ''} /></div>
+          <p className="small" style={{ margin: 0 }}>{previa.devedores_na_planilha} devedor(es) na planilha ({previa.devedores_novos} novo(s){previa.sem_documento ? `, ${previa.sem_documento} sem CPF/CNPJ` : ''}) · {previa.dividas_previstas} dívida(s) a criar{previa.agrupado ? ' (linhas do mesmo devedor juntas, com parcelas)' : ''}.</p>
+          {previa.colunas && <p className="small muted" style={{ margin: 0 }}>Colunas usadas: {Object.entries(previa.colunas).filter(([, v]) => v).map(([k, v]) => `${ROTULO_CAMPO[k] || k} ← "${v}"`).join(' · ')}</p>}
+          {previa.aviso_limite && <div className="aviso alerta">{previa.aviso_limite}</div>}
           {previa.erros.length > 0 && <table><thead><tr><th>Linha</th><th>Problemas</th></tr></thead><tbody>{previa.erros.slice(0, 200).map((e) => <tr key={e.linha}><td>{e.linha}</td><td>{e.erros.join('; ')}</td></tr>)}</tbody></table>}
-          <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={!previa.validas || enviando} onClick={importar}>Importar {previa.validas} registros</button></div>
+          <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={!previa.validas || enviando} onClick={importar}>Importar {previa.validas} linha(s)</button></div>
         </div>
       )}
       {resultado && (
         <div className="card stack">
           <h2>Importação concluída</h2>
           <div className="grid g3"><Stat rotulo="Devedores novos" valor={resultado.devedores_novos} tom="ok" /><Stat rotulo="Dívidas criadas" valor={resultado.dividas_criadas} tom="ok" /><Stat rotulo="Duplicadas ignoradas" valor={resultado.duplicadas_ignoradas} /></div>
-          <div className="row"><Link className="btn prim" to="/dividas">Ver dívidas</Link></div>
+          {resultado.linhas_fora_do_limite ? <div className="aviso alerta">{resultado.linhas_fora_do_limite} linha(s) ficaram de fora pelo limite de devedores do seu plano.</div> : null}
+          <div className="row"><Link className="btn prim" to="/dividas">Ver dívidas e iniciar a cobrança</Link></div>
         </div>
       )}
     </div>

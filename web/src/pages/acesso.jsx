@@ -200,9 +200,9 @@ export function Convite() {
 }
 
 const CAMPOS_EMPRESA = [
-  { nome: 'razao_social', rotulo: 'Razão social', obrigatorio: true },
+  { nome: 'razao_social', rotulo: 'Razão social (ou seu nome, se autônomo)', obrigatorio: true },
   { nome: 'nome_fantasia', rotulo: 'Nome fantasia' },
-  { nome: 'cnpj', rotulo: 'CNPJ', tipo: 'cnpj', obrigatorio: true },
+  { nome: 'cnpj', rotulo: 'CNPJ (ou CPF, se você é profissional autônomo)', tipo: 'documento', obrigatorio: true },
   { nome: 'email', rotulo: 'E-mail da empresa', tipo: 'email', obrigatorio: true },
   { nome: 'telefone', rotulo: 'Telefone', tipo: 'telefone', obrigatorio: true },
   { nome: 'responsavel_legal', rotulo: 'Responsável legal', obrigatorio: true },

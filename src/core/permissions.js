@@ -42,8 +42,10 @@ export const MATRIZ = {
     'contrato.contratar', 'assinatura.gerenciar_propria', 'documento.enviar', 'caso.suspender_proprio',
     'lgpd.atender', 'relatorio.exportar',
   ],
+  // O financeiro também conduz a cobrança própria (em muitas empresas é quem cobra): contato, proposta e tarefas
   FINANCEIRO_EMPRESA: [
     ...LEITURA_EMPRESA, 'negociacao.aprovar_empresa', 'pagamento.informar', 'pagamento.confirmar', 'relatorio.exportar',
+    'interacao.registrar', 'negociacao.propor', 'tarefa.gerenciar',
   ],
   VISUALIZADOR_EMPRESA: [...LEITURA_EMPRESA],
 };

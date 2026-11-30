@@ -2,7 +2,7 @@
 // e-mail aos devedores (remetente do domínio, resposta para quem cobrou) e fila de contatos do dia.
 import { podeAcessarCasoHS, isHS } from '../../core/permissions.js';
 import { verificarMensagem, preencherModelo, LIMITE_CONTATOS_DIA } from '../../core/compliance.js';
-import { telefoneBR, emailValido } from '../../core/documento.js';
+import { telefoneBR, emailValido, identificacaoCredor } from '../../core/documento.js';
 import { casoAtivo } from '../../core/caseStatus.js';
 import { formatBRL } from '../../core/money.js';
 import { diasEntre } from '../../core/dates.js';
@@ -63,7 +63,13 @@ async function montarMensagem(ctx, caso, { canal, modelo_id, mensagem, assunto }
     exigir(modelo.canal === canal, `Este modelo é de ${modelo.canal === 'EMAIL' ? 'e-mail' : 'WhatsApp'}`);
     texto = preencherModelo(modelo.conteudo, vars);
     if (!assunto && modelo.assunto) titulo = preencherModelo(modelo.assunto, vars);
-  } else texto = preencherModelo(texto, vars);
+  } else if (texto.trim()) texto = preencherModelo(texto, vars);
+  else {
+    // Nenhum modelo escolhido e nada escrito: usa o "Primeiro contato" do canal
+    const padrao = MODELOS_PADRAO.find((m) => m.canal === canal && m.nome === 'Primeiro contato');
+    texto = preencherModelo(padrao.conteudo, vars);
+    if (!assunto && padrao.assunto) titulo = preencherModelo(padrao.assunto, vars);
+  }
   if (canal === 'EMAIL') titulo = (titulo ? preencherModelo(titulo, vars) : preencherModelo(ASSUNTO_PADRAO, vars)).slice(0, 150);
   exigir(texto.trim(), 'Mensagem vazia');
   exigir(texto.length <= 4000, 'Mensagem muito longa (máximo de 4.000 caracteres)');
@@ -140,7 +146,7 @@ export const actions = {
       const m = await montarMensagem(ctx, caso, { ...input, canal: 'EMAIL' });
       const gerenciada = caso.modalidade_cobranca === 'HS_GERENCIADA';
       const inter = await operacoes.registrarInteracao.run(ctx, { caso_id: caso.id, canal: 'EMAIL', tipo_interacao: 'MENSAGEM_ENVIADA', mensagem: `Assunto: ${m.assunto}\n\n${m.texto}` });
-      const cnpj = String(m.empresa.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      const idCredor = identificacaoCredor(m.empresa);
       const r = await ctx.email.paraDevedor({
         para: m.destino,
         nomeRemetente: gerenciada ? 'HS Recuperação de Crédito' : `${m.credor} via Acorly`,
@@ -148,8 +154,8 @@ export const actions = {
         assunto: m.assunto,
         texto: m.texto,
         rodape: gerenciada
-          ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${m.empresa.razao_social} (CNPJ ${cnpj}). Para falar conosco, responda este e-mail.`
-          : `Mensagem enviada por ${m.empresa.razao_social} (CNPJ ${cnpj}). Para falar com a empresa, responda este e-mail.`,
+          ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${m.empresa.razao_social}${idCredor}. Para falar conosco, responda este e-mail.`
+          : `Mensagem enviada por ${m.empresa.razao_social}${idCredor}. Para falar com a empresa, responda este e-mail.`,
         descadastrar: ctx.descadastro?.link(m.devedor.id) || null,
       });
       if (!r.ok) throw new ValidationError(`Não foi possível enviar o e-mail agora${r.erro ? ` (${r.erro})` : ''}. Nada foi registrado; tente novamente.`);

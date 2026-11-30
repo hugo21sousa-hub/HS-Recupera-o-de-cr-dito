@@ -159,7 +159,7 @@ function DadosEmpresa() {
   };
   return (
     <form className="stack" onSubmit={salvar}>
-      <Dl itens={[['CNPJ', mascaraDoc(s.empresa?.cnpj)], ['Situação', <Badge key="s" status={s.empresa?.status} />], ['Serviço escolhido', rotulo(s.empresa?.modalidade_servico)], ['Termos aceitos em', dataHora(s.empresa?.aceite_termos_em)]]} />
+      <Dl itens={[['CPF/CNPJ', mascaraDoc(s.empresa?.cnpj)], ['Situação', <Badge key="s" status={s.empresa?.status} />], ['Serviço escolhido', rotulo(s.empresa?.modalidade_servico)], ['Termos aceitos em', dataHora(s.empresa?.aceite_termos_em)]]} />
       <fieldset disabled={!pode} style={{ border: 0, padding: 0, margin: 0 }}><Campos campos={CAMPOS_EMPRESA.filter((c) => c.nome !== 'cnpj')} valores={f.valores} setValores={f.setValores} erros={f.erros} /></fieldset>
       {pode && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={enviando}>{enviando && <Spinner />}Salvar</button></div>}
     </form>

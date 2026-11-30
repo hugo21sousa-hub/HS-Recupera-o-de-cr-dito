@@ -17,7 +17,8 @@ export const DIAS_COMISSAO_APOS_SAIDA = 90;
 
 const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (bps) => `${(bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
-const cnpjFmt = (v) => String(v || '').replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+const cnpjFmt = (v) => String(v || '').replace(/\D/g, '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+const rotuloDoc = (v) => (String(v || '').replace(/\D/g, '').length === 11 ? 'CPF' : 'CNPJ');
 const dataHoraBR = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
 
 /**
@@ -34,7 +35,7 @@ export function montarContrato({ contrato, empresa, faixas, aceite = null, contr
   const secoes = [
     { titulo: 'Partes', paragrafos: [
       `CONTRATADA: ${contratada.nome}, CNPJ ${contratada.cnpj}, com sede na ${contratada.endereco}, e-mail ${contratada.email}, responsável pela plataforma Acorly.`,
-      `CONTRATANTE: ${empresa.razao_social}, CNPJ ${cnpjFmt(empresa.cnpj)}, com sede em ${empresa.endereco || '(endereço não informado)'}, representada por ${empresa.responsavel_legal || '(representante não informado)'}, e-mail ${empresa.email || '(não informado)'}.`,
+      `CONTRATANTE: ${empresa.razao_social}, ${rotuloDoc(empresa.cnpj)} ${cnpjFmt(empresa.cnpj)}, com sede em ${empresa.endereco || '(endereço não informado)'}, representada por ${empresa.responsavel_legal || '(representante não informado)'}, e-mail ${empresa.email || '(não informado)'}.`,
       'As partes acima identificadas firmam este contrato, que se rege pelas cláusulas seguintes.',
     ] },
     { titulo: '1. Objeto', paragrafos: [

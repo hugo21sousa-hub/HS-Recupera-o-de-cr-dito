@@ -280,23 +280,46 @@ export const actions = {
   },
 
   /** Abre cobrança própria (AUTOCONTRATADA) gerida pela própria empresa. */
+  /**
+   * Inicia a cobrança feita pela própria empresa. Aceita uma dívida (divida_id), várias (divida_ids)
+   * ou todas as vencidas em aberto (todas_vencidas). As que não podem entrar são listadas com o motivo.
+   */
   abrirCobrancaPropria: {
     perm: 'interacao.registrar',
     async run(ctx, input) {
-      if (ctx.user.perfil !== 'ADMIN_EMPRESA') throw new AccessError('Somente a empresa abre cobrança própria');
+      if (!['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'].includes(ctx.user.perfil)) throw new AccessError('Somente a empresa abre cobrança própria');
       const empresa_id = await empresaAlvo(ctx, input);
-      const div = await carregarDaEmpresa(ctx, 'Divida', input.divida_id, { empresa_id });
-      exigir(div.modalidade_cobranca === 'AUTOCONTRATADA', 'Dívida está na cobrança Acorly');
-      exigir(div.saldo_atual_centavos > 0 && div.status_financeiro !== 'CANCELADA', 'Dívida sem saldo em aberto');
-      const ativos = (await find(ctx, 'CasoCobranca', { divida_id: div.id })).filter(casoAtivo);
-      exigir(!ativos.length, 'Já existe caso ativo para esta dívida');
+      const hoje = ctx.now().toISOString().slice(0, 10);
+      let alvo;
+      if (input.todas_vencidas) alvo = (await find(ctx, 'Divida', { empresa_id })).filter((d) => d.data_vencimento < hoje);
+      else {
+        const ids = Array.isArray(input.divida_ids) ? input.divida_ids : [input.divida_id];
+        exigir(ids.length && ids.every(Boolean), 'Escolha a(s) dívida(s)');
+        exigir(ids.length <= 5000, 'Máximo de 5.000 dívidas por vez');
+        alvo = [];
+        for (const id of ids) alvo.push(await carregarDaEmpresa(ctx, 'Divida', id, { empresa_id }));
+      }
+      const casosAtivos = new Set((await find(ctx, 'CasoCobranca', { empresa_id })).filter(casoAtivo).map((c) => c.divida_id));
+      const devs = new Map((await find(ctx, 'Devedor', { empresa_id })).map((d) => [d.id, d]));
       const agora = ctx.now().toISOString();
-      return criar(ctx, 'CasoCobranca', {
-        empresa_id, divida_id: div.id, devedor_id: div.devedor_id, carteira_id: input.carteira_id || null, contrato_servico_id: null, autorizacao_id: null,
-        modalidade_cobranca: 'AUTOCONTRATADA', operador_id: null, responsavel_empresa_id: ctx.user.id, gestor_id: null,
-        status_operacional: 'PRIMEIRO_CONTATO_PENDENTE', prioridade: 'NORMAL', data_recebimento: agora, data_inicio: agora,
-        ultima_interacao: null, proxima_atividade: null, data_encerramento: null,
-      });
+      const abertos = [], ignoradas = [];
+      for (const div of alvo) {
+        const motivo = div.modalidade_cobranca !== 'AUTOCONTRATADA' ? 'Está na cobrança Acorly'
+          : !(div.saldo_atual_centavos > 0) || div.status_financeiro === 'CANCELADA' ? 'Sem saldo em aberto'
+            : casosAtivos.has(div.id) ? 'Já está em cobrança'
+              : devs.get(div.devedor_id)?.nao_contatar ? 'Devedor pediu para não ser contatado' : null;
+        if (motivo) { ignoradas.push({ divida_id: div.id, motivo }); continue; }
+        abertos.push(await criar(ctx, 'CasoCobranca', {
+          empresa_id, divida_id: div.id, devedor_id: div.devedor_id, carteira_id: input.carteira_id || null, contrato_servico_id: null, autorizacao_id: null,
+          modalidade_cobranca: 'AUTOCONTRATADA', operador_id: null, responsavel_empresa_id: ctx.user.id, gestor_id: null,
+          status_operacional: 'PRIMEIRO_CONTATO_PENDENTE', prioridade: 'NORMAL', data_recebimento: agora, data_inicio: agora,
+          ultima_interacao: null, proxima_atividade: null, data_encerramento: null,
+        }));
+        casosAtivos.add(div.id);
+      }
+      // Uma dívida só (uso antigo): mantém a resposta e o erro claro
+      if (!input.divida_ids && !input.todas_vencidas) { if (!abertos.length) throw new ValidationError(ignoradas[0]?.motivo === 'Está na cobrança Acorly' ? 'Dívida está na cobrança Acorly' : ignoradas[0]?.motivo === 'Já está em cobrança' ? 'Já existe caso ativo para esta dívida' : ignoradas[0]?.motivo || 'Dívida sem saldo em aberto'); return abertos[0]; }
+      return { abertos: abertos.length, casos: abertos.map((c) => c.id), ignoradas };
     },
   },
 

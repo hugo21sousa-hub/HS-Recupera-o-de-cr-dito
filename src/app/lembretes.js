@@ -10,7 +10,7 @@ import { avisosPilotos } from './actions/resultados.js';
 import { find, getById, notificar } from './context.js';
 import { situacaoAcesso } from './acesso.js';
 import { casoAtivo } from '../core/caseStatus.js';
-import { emailValido } from '../core/documento.js';
+import { emailValido, identificacaoCredor } from '../core/documento.js';
 import { formatBRL } from '../core/money.js';
 import { LIMITE_CONTATOS_DIA } from '../core/compliance.js';
 import { prestacoesDoMes, mesAnterior } from './actions/relatorios.js';
@@ -96,11 +96,11 @@ export async function lembretesParcelas(ctx) {
       ].filter(Boolean).join('\n\n') : '';
       const texto = `Olá, ${devedor.nome.split(' ')[0]}.\n\nEste é um lembrete do seu acordo com a ${credor}: ${qual}, no valor de ${formatBRL(p.saldo_centavos)}, ${quando}.\n\n${instrucoes ? `${instrucoes}\n\nO pagamento é feito diretamente à ${credor}.` : `O pagamento é feito diretamente à ${credor}, pelos meios combinados no acordo.`} Se você já pagou, por favor desconsidere esta mensagem.\n\nQualquer dúvida, é só responder este e-mail.`;
       const assunto = `Lembrete: ${qual} do seu acordo com ${credor} ${quando}`;
-      const cnpj = String(empresa.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      const idCredor = identificacaoCredor(empresa);
       const r = await ctx.email.paraDevedor({
         para: devedor.email.trim(), nomeRemetente: gerenciada ? 'HS Recuperação de Crédito' : `${credor} via Acorly`,
         responderPara: responsavel?.email || empresa.email || null, assunto, texto,
-        rodape: gerenciada ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${empresa.razao_social} (CNPJ ${cnpj}).` : `Mensagem enviada por ${empresa.razao_social} (CNPJ ${cnpj}).`,
+        rodape: gerenciada ? `Cobrança realizada pela HS Recuperação de Crédito em nome de ${empresa.razao_social}${idCredor}.` : `Mensagem enviada por ${empresa.razao_social}${idCredor}.`,
         descadastrar: ctx.descadastro?.link(devedor.id) || null,
       });
       if (!r.ok) continue;
