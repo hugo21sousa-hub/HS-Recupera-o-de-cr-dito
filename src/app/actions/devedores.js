@@ -64,6 +64,28 @@ export async function criarDividaInterna(ctx, empresa_id, devedor_id, d) {
   return rec;
 }
 
+
+const mesAno = (iso) => `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(iso.slice(5, 7)) - 1]}/${iso.slice(0, 4)}`;
+const periodo = (lista) => { const a = mesAno(lista[0].data_vencimento), b = mesAno(lista[lista.length - 1].data_vencimento); return a === b ? a : `${a} a ${b}`; };
+const JUNTAVEL_CASO = ['PRIMEIRO_CONTATO_PENDENTE', 'EM_CONTATO', 'DEVEDOR_RESPONDEU'];
+async function analisarJuntaveis(ctx, dev) {
+  const dividas = await find(ctx, 'Divida', { empresa_id: dev.empresa_id, devedor_id: dev.id });
+  const casos = await find(ctx, 'CasoCobranca', { empresa_id: dev.empresa_id, devedor_id: dev.id });
+  const pags = await find(ctx, 'Pagamento', { empresa_id: dev.empresa_id });
+  const juntaveis = [], outras = [];
+  for (const d of dividas) {
+    if (['CANCELADA', 'QUITADA'].includes(d.status_financeiro)) continue;
+    const ativos = casos.filter((c) => c.divida_id === d.id && casoAtivo(c));
+    const motivo = d.modalidade_cobranca !== 'AUTOCONTRATADA' ? 'Está na cobrança Acorly'
+      : d.status_financeiro !== 'EM_ABERTO' ? 'Em acordo ou com pagamento parcial'
+        : pags.some((p) => p.divida_id === d.id && p.status_confirmacao !== 'REJEITADO') ? 'Tem pagamento registrado'
+          : ativos.some((c) => !JUNTAVEL_CASO.includes(c.status_operacional)) ? 'Cobrança em negociação ou acordo'
+            : null;
+    if (motivo) outras.push({ ...d, motivo }); else juntaveis.push(d);
+  }
+  return { juntaveis, outras };
+}
+
 export const actions = {
   salvarDevedor: {
     perm: 'devedor.editar',
@@ -225,6 +247,70 @@ export const actions = {
     },
   },
 
+  /** Dívidas deste devedor que podem ser juntadas numa só (e o motivo das que não podem). */
+  dividasJuntaveis: {
+    perm: 'divida.ler',
+    async run(ctx, input) {
+      const dev = await carregarDaEmpresa(ctx, 'Devedor', input.devedor_id, input);
+      return analisarJuntaveis(ctx, dev);
+    },
+  },
+
+  /**
+   * Junta dívidas em aberto do mesmo devedor numa dívida só, com uma parcela por dívida (ou as parcelas que ela já tinha),
+   * para negociar tudo num acordo. As originais ficam canceladas com o motivo e o vínculo; documentos vão junto.
+   * Cobranças só no primeiro contato são encerradas e reabertas na dívida nova.
+   */
+  juntarDividas: {
+    perm: 'divida.editar',
+    async run(ctx, input) {
+      const dev = await carregarDaEmpresa(ctx, 'Devedor', input.devedor_id, input);
+      await exigirEmpresaOperante(ctx, dev.empresa_id);
+      const { juntaveis } = await analisarJuntaveis(ctx, dev);
+      const ids = Array.isArray(input.divida_ids) && input.divida_ids.length ? input.divida_ids : juntaveis.map((d) => d.id);
+      const escolhidas = ids.map((id) => juntaveis.find((d) => d.id === id));
+      exigir(escolhidas.every(Boolean), 'Alguma dívida escolhida não pode ser juntada (em acordo, com pagamento, na Acorly ou de outro devedor)');
+      exigir(escolhidas.length >= 2, 'Escolha ao menos duas dívidas para juntar');
+      const ord = [...escolhidas].sort((a, b) => a.data_vencimento.localeCompare(b.data_vencimento));
+      const refs = [...new Set(ord.map((d) => d.documento_referencia).filter(Boolean))];
+      const nova = await criarDividaInterna(ctx, dev.empresa_id, dev.id, {
+        origem: 'DIVIDAS_JUNTADAS', documento_referencia: refs.join(', ').slice(0, 120),
+        descricao: `${ord.length} dívidas juntadas (${periodo(ord)})`,
+        valor_original_centavos: soma(ord.map((d) => d.valor_original_centavos)), encargos_centavos: soma(ord.map((d) => d.encargos_centavos || 0)),
+        data_vencimento: ord[0].data_vencimento,
+      });
+      let n = 0;
+      const agora = ctx.now().toISOString();
+      let reabrir = null;
+      for (const d of ord) {
+        const proprias = (await find(ctx, 'Parcela', { divida_id: d.id })).filter((p) => !p.acordo_id && p.status !== 'SUBSTITUIDA');
+        const lista = proprias.length ? proprias.sort((a, b) => (a.numero || 0) - (b.numero || 0)) : [{ valor_original_centavos: d.valor_original_centavos + (d.encargos_centavos || 0), vencimento: d.data_vencimento, descricao: d.descricao || d.documento_referencia || '' }];
+        for (const p of lista) {
+          n++;
+          await ctx.db.Parcela.create({ empresa_id: dev.empresa_id, divida_id: nova.id, acordo_id: null, numero: n, valor_original_centavos: p.valor_original_centavos, vencimento: p.vencimento, saldo_centavos: p.valor_original_centavos, status: 'EM_ABERTO', descricao: p.descricao || d.descricao || '' });
+        }
+        for (const p of proprias) await ctx.db.Parcela.update(p.id, { status: 'SUBSTITUIDA' });
+        for (const doc of await find(ctx, 'DocumentoDivida', { divida_id: d.id })) await ctx.db.DocumentoDivida.update(doc.id, { divida_id: nova.id });
+        for (const c of (await find(ctx, 'CasoCobranca', { divida_id: d.id })).filter(casoAtivo)) {
+          reabrir = reabrir || c;
+          await alterar(ctx, 'CasoCobranca', c, { status_operacional: 'SEM_SUCESSO', motivo_status: `Dívida juntada com outras (nova dívida ${nova.id})`, data_encerramento: agora, encerrado_por_unificacao: true }, 'ENCERRAR_CASO_UNIFICACAO');
+        }
+        await ctx.db.LancamentoFinanceiro.create({ empresa_id: dev.empresa_id, divida_id: d.id, tipo: 'UNIFICACAO', valor_centavos: -d.saldo_atual_centavos, saldo_anterior_centavos: d.saldo_atual_centavos, saldo_posterior_centavos: 0, referencia_id: nova.id, usuario_id: ctx.user.id, data_hora: agora, observacao: 'Juntada em uma dívida só' });
+        await alterar(ctx, 'Divida', d, { status_financeiro: 'CANCELADA', saldo_atual_centavos: 0, motivo_cancelamento: `Juntada na dívida ${nova.id}`, juntada_em: nova.id }, 'JUNTAR_DIVIDA');
+      }
+      let caso = null;
+      if (reabrir) {
+        caso = await criar(ctx, 'CasoCobranca', {
+          empresa_id: dev.empresa_id, divida_id: nova.id, devedor_id: dev.id, carteira_id: reabrir.carteira_id || null, contrato_servico_id: null, autorizacao_id: null,
+          modalidade_cobranca: 'AUTOCONTRATADA', operador_id: null, responsavel_empresa_id: reabrir.responsavel_empresa_id || ctx.user.id, gestor_id: null,
+          status_operacional: reabrir.status_operacional, prioridade: reabrir.prioridade || 'NORMAL', data_recebimento: agora, data_inicio: agora,
+          ultima_interacao: reabrir.ultima_interacao || null, proxima_atividade: null, data_encerramento: null,
+        });
+      }
+      return { divida: nova, juntadas: ord.length, parcelas: n, caso_id: caso?.id || null };
+    },
+  },
+
   /**
    * Importação da planilha (CSV; o navegador converte Excel). dryRun=true só valida e mostra a prévia.
    * agrupar_por_devedor: as linhas do mesmo devedor viram UMA dívida com parcelas (mensalidades, carnês),
@@ -273,7 +359,7 @@ export const actions = {
           const refs = [...new Set(ordenadas.map((l) => l.divida.documento_referencia).filter(Boolean))];
           const d = {
             origem: ordenadas[0].divida.origem, documento_referencia: refs.join(', ').slice(0, 120),
-            descricao: `${ordenadas.length} parcelas em aberto${ordenadas.some((l) => l.divida.descricao) ? `: ${ordenadas.map((l) => l.divida.descricao).filter(Boolean).join(' | ')}` : ''}`.slice(0, 500),
+            descricao: `${ordenadas.length} parcelas em aberto (${periodo(ordenadas.map((l) => l.divida))})`,
             valor_original_centavos: soma(ordenadas.map((l) => l.divida.valor_original_centavos)), encargos_centavos: soma(ordenadas.map((l) => l.divida.encargos_centavos)),
             data_vencimento: ordenadas[0].divida.data_vencimento,
           };

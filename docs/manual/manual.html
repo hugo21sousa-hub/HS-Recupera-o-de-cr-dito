@@ -225,7 +225,7 @@
   <h2>6.1 Cadastrar um devedor</h2>
   <ol class="passos">
     <li>Clique em <span class="menu">Clientes e devedores</span> e depois em <span class="btn">Novo devedor</span>.</li>
-    <li>Preencha os campos obrigatórios: <strong>Nome / razão social</strong>, <strong>Tipo de pessoa</strong> (física ou jurídica) e <strong>CPF/CNPJ</strong>.</li>
+    <li>Preencha <strong>Nome / razão social</strong> e <strong>Tipo de pessoa</strong> (física ou jurídica). O <strong>CPF/CNPJ</strong> é opcional: sem ele, informe ao menos um telefone, WhatsApp ou e-mail.</li>
     <li>Preencha os contatos: <strong>Telefone</strong>, <strong>WhatsApp</strong>, <strong>E-mail</strong> e o <strong>Canal preferido</strong>. Sem um contato, não é possível enviar mensagens.</li>
     <li>Se quiser, informe o <strong>Endereço</strong> e <strong>Observações</strong>.</li>
     <li>Clique em <span class="btn">Salvar</span>.</li>
@@ -233,6 +233,10 @@
   <figure><img src="img/novo-devedor.jpg"><figcaption>Formulário de novo devedor.</figcaption></figure>
   <h2>6.2 Consultar e editar</h2>
   <p>Clique no nome do devedor para ver os dados, as dívidas e o histórico de contatos. Na mesma tela você pode <span class="btn">Editar</span> os dados e, se o devedor pedir para não ser contatado, clicar em <span class="btn">Registrar pedido de não contato</span>: a partir daí, o sistema bloqueia novos contatos e o devedor aparece com a etiqueta <strong>Não contatar</strong>. Para voltar a contatar, use <span class="btn">Liberar contato</span>.</p>
+  <h2>6.3 Juntar as dívidas do devedor</h2>
+  <p>Quando o mesmo devedor tem várias dívidas em aberto (por exemplo, três mensalidades), clique em <span class="btn">Juntar dívidas</span> na tela dele. Marque as dívidas e confirme: elas viram <strong>uma dívida só</strong>, com uma parcela para cada uma (mesmos valores e vencimentos), e você negocia tudo num acordo. As originais ficam canceladas com o registro de que foram juntadas; os documentos anexados vão junto e a cobrança que estava aberta continua na dívida nova. Dívidas em acordo, com pagamento ou na cobrança Acorly não entram.</p>
+  <h2>6.4 Encaminhar o devedor para a Acorly</h2>
+  <p>Com o contrato de cobrança gerenciada aceito, clique em <span class="btn">Encaminhar para a Acorly</span> na tela do devedor (ou da dívida). A janela mostra quantas dívidas entram, a comissão (só sobre o que for recebido) e os limites de negociação. Confirme e pronto: a equipe Acorly usa os dados do cadastro do devedor.</p>
   <div class="dica">Para cadastrar muitos devedores de uma vez, use <span class="menu">Importar planilha</span> (capítulo 9).</div>
 </section>
 
@@ -258,7 +262,7 @@
     <tr><td><span class="btn">Editar</span></td><td>Corrigir os dados da dívida.</td></tr>
     <tr><td><span class="btn">Registrar pagamento</span></td><td>Informar um valor que o devedor pagou (capítulo 17).</td></tr>
     <tr><td><span class="btn">Iniciar cobrança própria</span></td><td>Abrir a cobrança pela sua equipe (capítulo 10).</td></tr>
-    <tr><td><span class="btn">Encaminhar ao Acorly</span></td><td>Enviar a dívida para a equipe Acorly cobrar (capítulo 15).</td></tr>
+    <tr><td><span class="btn">Encaminhar para a Acorly</span></td><td>Enviar a dívida para a equipe Acorly cobrar, com um clique (capítulo 15).</td></tr>
     <tr><td><span class="btn">Ver tabela de comissão</span></td><td>Ver o percentual que valeria se a dívida fosse encaminhada hoje, conforme o tempo de atraso.</td></tr>
     <tr><td><span class="btn">Retirar do Acorly</span></td><td>Aparece nas dívidas já encaminhadas: tira a dívida da cobrança gerenciada, conforme as regras do contrato.</td></tr>
   </table>
@@ -412,6 +416,7 @@
   <span class="cap-num">15</span>
   <h1>Encaminhar dívidas à Acorly</h1>
   <div class="faixa"></div>
+  <div class="dica"><strong>Jeito rápido:</strong> na tela do devedor ou da dívida, clique em <span class="btn">Encaminhar para a Acorly</span> e confirme. Os limites de negociação são os da sua última autorização (ou o padrão: desconto de até 20%, até 6 parcelas, entrada de 10%). O passo a passo abaixo serve para encaminhar carteiras inteiras ou ajustar os limites.</div>
   <p>Com o contrato aceito, o encaminhamento é feito em <strong>4 etapas</strong>. Abra <span class="menu">Cobranças Acorly</span> e clique em <span class="btn">Encaminhar ao Acorly</span> (ou use o mesmo botão na tela de uma dívida).</p>
   <figure><img src="img/encaminhar.jpg"><figcaption>Encaminhamento: Seleção, Conferência, Limites e Autorização.</figcaption></figure>
   <ol class="passos">

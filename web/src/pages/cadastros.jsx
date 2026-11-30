@@ -79,9 +79,13 @@ export function DevedorDetalhe() {
   const { data: det, carregando, erro, recarregar } = useApi('detalheDevedor', { devedor_id: id });
   const [editar, setEditar] = useState(false);
   const [novaDivida, setNovaDivida] = useState(false);
+  const [juntar, setJuntar] = useState(false);
+  const [encaminhar, setEncaminhar] = useState(false);
+  const nav = useNavigate();
   if (erro) return <ErroCarga erro={erro} onRetry={recarregar} />;
   if (carregando && !det) return <Carregando />;
   const d = det.devedor;
+  const abertasProprias = det.dividas.filter((x) => x.modalidade_cobranca === 'AUTOCONTRATADA' && !['QUITADA', 'CANCELADA'].includes(x.status_financeiro));
   const naoContatar = async () => {
     const r = await confirmar({ titulo: d.nao_contatar ? 'Liberar contato' : 'Registrar pedido de não contato', mensagem: d.nao_contatar ? 'O devedor voltará a poder ser contatado.' : 'Nenhum novo contato poderá ser feito com este devedor.', pedirMotivo: true });
     if (!r) return;
@@ -99,6 +103,8 @@ export function DevedorDetalhe() {
     <div className="stack">
       <Cabecalho titulo={d.nome} sub={`${rotulo(d.tipo_pessoa)} · ${mascaraDoc(d.cpf_cnpj)}`} voltar="/devedores">
         {s.pode('devedor.editar') && d.status !== 'ANONIMIZADO' && <button className="btn" onClick={() => setEditar(true)}>Editar</button>}
+        {s.pode('divida.editar') && d.status !== 'ANONIMIZADO' && abertasProprias.length >= 2 && <button className="btn" onClick={() => setJuntar(true)}>Juntar dívidas</button>}
+        {s.pode('carteira.encaminhar_hs') && d.status !== 'ANONIMIZADO' && abertasProprias.length > 0 && <button className="btn" onClick={() => setEncaminhar(true)}>Encaminhar para a Acorly</button>}
         {s.pode('divida.editar') && d.status !== 'ANONIMIZADO' && <button className="btn prim" onClick={() => setNovaDivida(true)}>Nova dívida</button>}
       </Cabecalho>
       {d.nao_contatar && <div className="aviso critico">Este devedor pediu a interrupção de contato. {d.motivo_nao_contatar}</div>}
@@ -135,7 +141,68 @@ export function DevedorDetalhe() {
       </div>
       {editar && <FormModal titulo="Editar devedor" campos={CAMPOS_DEVEDOR} inicial={d} onClose={() => setEditar(false)} onSubmit={async (v) => { await hs('salvarDevedor', { ...v, id: d.id }); toast.ok('Devedor atualizado'); recarregar(); }} />}
       {novaDivida && <FormModal titulo="Nova dívida" campos={CAMPOS_DIVIDA} onClose={() => setNovaDivida(false)} onSubmit={async (v) => { await hs('salvarDivida', { ...v, devedor_id: d.id }); toast.ok('Dívida cadastrada'); recarregar(); }} />}
+      {juntar && <JuntarDividas devedor={d} onClose={() => setJuntar(false)} onFeito={(r) => { setJuntar(false); nav(`/dividas/${r.divida.id}`); }} />}
+      {encaminhar && <EncaminharAcorly payload={{ devedor_id: d.id }} onClose={() => setEncaminhar(false)} onFeito={() => { setEncaminhar(false); recarregar(); }} />}
     </div>
+  );
+}
+
+/** Junta dívidas em aberto do mesmo devedor numa só (uma parcela por dívida), para negociar num acordo. */
+function JuntarDividas({ devedor, onClose, onFeito }) {
+  const { data: info, carregando } = useApi('dividasJuntaveis', { devedor_id: devedor.id });
+  const [marcadas, setMarcadas] = useState(null);
+  const { executar, enviando } = useExecutar();
+  const lista = info?.juntaveis || [];
+  const sel = marcadas ?? lista.map((d) => d.id);
+  const total = lista.filter((d) => sel.includes(d.id)).reduce((a, d) => a + d.saldo_atual_centavos, 0);
+  const alternar = (id) => setMarcadas(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  const juntar = async () => { const r = await executar('juntarDividas', { devedor_id: devedor.id, divida_ids: sel }, 'Dívidas juntadas'); onFeito(r); };
+  return (
+    <Modal titulo={`Juntar dívidas de ${devedor.nome}`} onClose={onClose} rodape={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn prim" disabled={enviando || sel.length < 2} onClick={juntar}>Juntar {sel.length} dívidas ({brl(total)})</button></>}>
+      {carregando && !info ? <Carregando /> : (
+        <div className="stack">
+          <p className="small muted" style={{ margin: 0 }}>As dívidas marcadas viram <strong>uma dívida só</strong>, com uma parcela para cada uma (mesmos valores e vencimentos). Assim você negocia tudo num acordo. As originais ficam canceladas com o registro de que foram juntadas, e os documentos anexados vão junto.</p>
+          {lista.length < 2 ? <Vazio titulo="Não há dívidas para juntar">É preciso ter ao menos duas dívidas em aberto, sem acordo nem pagamento, na cobrança da sua empresa.</Vazio> : (
+            <table><thead><tr><th /><th>Dívida</th><th>Vencimento</th><th className="num">Saldo</th></tr></thead><tbody>
+              {lista.map((d) => <tr key={d.id}><td><input type="checkbox" checked={sel.includes(d.id)} onChange={() => alternar(d.id)} /></td><td>{d.descricao || d.documento_referencia || 'Dívida'}</td><td>{data(d.data_vencimento)}</td><td className="num">{brl(d.saldo_atual_centavos)}</td></tr>)}
+            </tbody></table>
+          )}
+          {info?.outras?.length > 0 && <p className="small muted" style={{ margin: 0 }}>Ficam de fora: {info.outras.map((d) => `${d.descricao || d.documento_referencia || 'dívida'} (${d.motivo.toLowerCase()})`).join('; ')}.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Encaminhar para a Acorly com um clique: mostra comissão, limites e o que entra; confirma e pronto. */
+export function EncaminharAcorly({ payload, onClose, onFeito }) {
+  const toast = useToast();
+  const [resumo, setResumo] = useState(null);
+  const [erro, setErro] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => { hs('encaminharAcorly', payload).then(setResumo).catch((e) => setErro(e)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const enviar = async () => {
+    setEnviando(true);
+    try { const r = await hs('encaminharAcorly', { ...payload, confirmacao: true }); toast.ok(`${r.casos_criados} dívida(s) encaminhada(s) para a Acorly`); onFeito(r); } catch (e) { toast.erro(e); } finally { setEnviando(false); }
+  };
+  const a = resumo?.autorizacao;
+  const comissao = (resumo?.entram || []).reduce((x, i) => x + i.comissao_estimada_centavos, 0);
+  const saldo = (resumo?.entram || []).reduce((x, i) => x + i.saldo_centavos, 0);
+  const faixas = [...new Set((resumo?.entram || []).map((i) => `${pct(i.comissao_bps)} (${i.comissao_faixa})`))];
+  return (
+    <Modal titulo="Encaminhar para a Acorly" onClose={onClose} rodape={<><button className="btn" onClick={onClose}>Cancelar</button>{resumo?.entram?.length ? <button className="btn prim" disabled={enviando} onClick={enviar}>Encaminhar {resumo.entram.length} dívida(s)</button> : null}</>}>
+      {erro ? (
+        <div className="stack"><div className="aviso alerta">{erro.message}</div>{erro.details?.codigo === 'SEM_CONTRATO' && <Link className="btn prim" to="/contratos">Ir para Contratos</Link>}</div>
+      ) : !resumo ? <Carregando /> : (
+        <div className="stack">
+          {resumo.entram.length > 0 && <p style={{ margin: 0 }}>A equipe Acorly vai cobrar <strong>{resumo.entram.length} dívida(s)</strong>, somando <strong>{brl(saldo)}</strong>, usando os dados do cadastro do devedor. O devedor paga direto para a sua empresa.</p>}
+          {resumo.entram.length > 0 && <p className="small" style={{ margin: 0 }}>Comissão só sobre o que for recebido: {faixas.join(', ')}. Estimativa se tudo for recebido: {brl(comissao)}.</p>}
+          {a && <p className="small muted" style={{ margin: 0 }}>Limites para a negociação{resumo.limites_da_ultima_autorizacao ? ' (os da sua última autorização)' : ''}: desconto de até {pct(a.limite_desconto_bps)}, até {a.limite_parcelamento} parcelas, entrada mínima de {pct(a.entrada_minima_bps || 0)}; contato por {a.canais_autorizados.map((c) => rotulo(c)).join(', ')}. <Link to={`/cobranca-hs/encaminhar${payload.divida_ids?.length === 1 ? `?divida=${payload.divida_ids[0]}` : ''}`}>Ajustar limites</Link></p>}
+          {resumo.nao_entram.length > 0 && <div className="aviso alerta">Não entram ({resumo.nao_entram.length}): {[...new Set(resumo.nao_entram.flatMap((x) => x.motivos))].join('; ')}.</div>}
+          {resumo.entram.length > 0 && <p className="small muted" style={{ margin: 0 }}>Ao encaminhar, você autoriza a HS Recuperação de Crédito a fazer a cobrança extrajudicial dessas dívidas nesses limites, conforme o seu contrato.</p>}
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -334,7 +401,7 @@ export function DividaDetalhe() {
         {s.pode('divida.editar') && aberta && <button className="btn" onClick={() => setModal('editar')}>Editar</button>}
         {s.pode('pagamento.informar') && aberta && <button className="btn ok" onClick={() => setModal('pagamento')}>Registrar pagamento</button>}
         {s.pode('interacao.registrar') && aberta && !casoAtivo && dv.modalidade_cobranca === 'AUTOCONTRATADA' && <button className="btn prim" onClick={iniciar}>Iniciar cobrança própria</button>}
-        {s.pode('carteira.encaminhar_hs') && aberta && !casoAtivo && dv.modalidade_cobranca === 'AUTOCONTRATADA' && <Link className="btn prim" to={`/cobranca-hs/encaminhar?divida=${dv.id}`}>Encaminhar ao Acorly</Link>}
+        {s.pode('carteira.encaminhar_hs') && aberta && !casoAtivo && dv.modalidade_cobranca === 'AUTOCONTRATADA' && <button className="btn prim" onClick={() => setModal('acorly')}>Encaminhar para a Acorly</button>}
         {s.pode('carteira.encaminhar_hs') && dv.modalidade_cobranca === 'HS_GERENCIADA' && casoAtivo && <button className="btn" onClick={retirar}>Retirar do Acorly</button>}
         {casoAtivo && <Link className="btn" to={`/casos/${casoAtivo.id}`}>Ver caso</Link>}
       </Cabecalho>
@@ -355,7 +422,7 @@ export function DividaDetalhe() {
           <div className="stack">
             {s.pode('divida.editar') && aberta && !d.pagamentos.some((p) => p.status_confirmacao !== 'REJEITADO') && <div><button className="btn sm" onClick={() => setModal('parcelas')}>Definir parcelas originais</button></div>}
             {parcelas.length ? <table><thead><tr><th>Origem</th><th>#</th><th>Vencimento</th><th className="num">Valor</th><th className="num">Saldo</th><th>Status</th></tr></thead>
-              <tbody>{parcelas.map((p) => <tr key={p.id}><td>{p.acordo_id ? <Link to={`/acordos?acordo=${p.acordo_id}`}>Acordo</Link> : 'Original'}</td><td>{p.numero === 0 ? 'Entrada' : p.numero}</td><td>{data(p.vencimento)}</td><td className="num">{brl(p.valor_original_centavos)}</td><td className="num">{brl(p.saldo_centavos)}</td><td><Badge status={p.status} /></td></tr>)}</tbody></table>
+              <tbody>{parcelas.map((p) => <tr key={p.id}><td>{p.acordo_id ? <Link to={`/acordos?acordo=${p.acordo_id}`}>Acordo</Link> : 'Original'}</td><td>{p.numero === 0 ? 'Entrada' : p.numero}{p.descricao ? <div className="small muted">{p.descricao}</div> : null}</td><td>{data(p.vencimento)}</td><td className="num">{brl(p.valor_original_centavos)}</td><td className="num">{brl(p.saldo_centavos)}</td><td><Badge status={p.status} /></td></tr>)}</tbody></table>
               : <Vazio titulo="Dívida sem parcelamento">Pagamento em parcela única.</Vazio>}
           </div>
         )}
@@ -385,6 +452,7 @@ export function DividaDetalhe() {
         </tbody></table> : <Vazio titulo="Nenhuma cobrança iniciada" />)}
         {s.pode('divida.editar') && aberta && <div style={{ marginTop: 16 }}><button className="btn sm perigo" onClick={cancelar}>Cancelar dívida</button></div>}
       </div>
+      {modal === 'acorly' && <EncaminharAcorly payload={{ divida_ids: [dv.id] }} onClose={() => setModal(null)} onFeito={() => { setModal(null); recarregar(); }} />}
       {modal === 'pagamento' && <RegistrarPagamento divida={dv} parcelas={parcelas} podeConfirmar={s.pode('pagamento.confirmar')} onClose={() => setModal(null)} onFeito={() => { toast.ok('Pagamento registrado'); recarregar(); }} />}
       {modal === 'parcelas' && <EditorParcelas divida={dv} onClose={() => setModal(null)} onFeito={recarregar} />}
       {modal === 'editar' && <FormModal titulo="Editar dívida" inicial={dv} onClose={() => setModal(null)}

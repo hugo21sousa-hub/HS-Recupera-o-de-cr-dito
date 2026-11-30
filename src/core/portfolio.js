@@ -16,7 +16,7 @@ export function validarCarteira(itens, { exigirDocumento = true, hoje = hojeISO(
     if (!devedor) problemas.push('Devedor não encontrado');
     else {
       if (!devedor.nome?.trim()) pendencias.push('Nome do devedor ausente');
-      if (!documentoValido(devedor.cpf_cnpj, devedor.tipo_pessoa)) pendencias.push('CPF/CNPJ inválido');
+      if (somenteDigitos(devedor.cpf_cnpj) && !String(devedor.cpf_cnpj).startsWith('ANON') && !documentoValido(devedor.cpf_cnpj, devedor.tipo_pessoa)) pendencias.push('CPF/CNPJ inválido');
       const temCanal = telefoneBR(devedor.telefone) || telefoneBR(devedor.whatsapp) || emailValido(devedor.email);
       if (!temCanal) pendencias.push('Sem telefone, WhatsApp ou e-mail válido');
       if (devedor.nao_contatar) problemas.push('Devedor solicitou interrupção de contato');

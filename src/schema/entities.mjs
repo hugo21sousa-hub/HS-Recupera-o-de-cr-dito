@@ -89,7 +89,7 @@ export const ENTITIES = {
       modalidade_cobranca: e(MODALIDADE, 'Modalidade de cobrança', 'AUTOCONTRATADA'),
       status_financeiro: e(['EM_ABERTO', 'EM_ACORDO', 'PARCIALMENTE_PAGA', 'QUITADA', 'CANCELADA', 'CONTESTADA'], 'Status financeiro', 'EM_ABERTO'),
       status_validacao: e(['NAO_VALIDADA', 'EM_VALIDACAO', 'VALIDADA', 'REPROVADA'], 'Validação Acorly', 'NAO_VALIDADA'), pendencia_validacao: s('Pendência apontada'),
-      motivo_cancelamento: s('Motivo do cancelamento'), data_cadastro: ts('Cadastro'),
+      motivo_cancelamento: s('Motivo do cancelamento'), data_cadastro: ts('Cadastro'), juntada_em: ref('Dívida que reuniu esta (dívidas juntadas)'),
     },
     required: ['empresa_id', 'devedor_id', 'valor_original_centavos', 'saldo_atual_centavos', 'data_vencimento'],
   },
@@ -105,7 +105,7 @@ export const ENTITIES = {
   },
   LancamentoFinanceiro: {
     description: 'Razão financeiro por dívida (histórico rastreável de saldo)',
-    properties: { ...EMP, divida_id: ref('Divida'), tipo: e(['SALDO_INICIAL', 'PAGAMENTO_CONFIRMADO', 'DESCONTO_ACORDO', 'CORRECAO_VALOR_ORIGINAL', 'ESTORNO'], 'Tipo'), valor_centavos: n('Valor com sinal (centavos)'), saldo_anterior_centavos: c('Saldo anterior'), saldo_posterior_centavos: c('Saldo posterior'), referencia_id: s('Pagamento/Acordo de origem'), usuario_id: ref('UsuarioPlataforma'), data_hora: ts('Data/hora'), observacao: s('Observação') },
+    properties: { ...EMP, divida_id: ref('Divida'), tipo: e(['SALDO_INICIAL', 'PAGAMENTO_CONFIRMADO', 'DESCONTO_ACORDO', 'CORRECAO_VALOR_ORIGINAL', 'ESTORNO', 'UNIFICACAO'], 'Tipo'), valor_centavos: n('Valor com sinal (centavos)'), saldo_anterior_centavos: c('Saldo anterior'), saldo_posterior_centavos: c('Saldo posterior'), referencia_id: s('Pagamento/Acordo de origem'), usuario_id: ref('UsuarioPlataforma'), data_hora: ts('Data/hora'), observacao: s('Observação') },
     required: ['empresa_id', 'divida_id', 'tipo', 'valor_centavos'],
   },
   Carteira: {
@@ -367,7 +367,7 @@ export const ENTITIES = {
   },
   ConfiguracaoEmpresa: {
     description: 'Configurações da empresa (retenção, DPO, regras)',
-    properties: { ...EMP, retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', true), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO') },
+    properties: { ...EMP, retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO') },
     required: ['empresa_id'],
   },
   LogIntegracao: {

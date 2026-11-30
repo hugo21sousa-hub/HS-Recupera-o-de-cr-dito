@@ -73,7 +73,7 @@ export const actions = {
     perm: 'empresa.editar',
     async run(ctx, input) {
       const atual = (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id: ctx.user.empresa_id }))[0];
-      const dados = { empresa_id: ctx.user.empresa_id, retencao_meses_apos_quitacao: Math.max(0, Number(input.retencao_meses_apos_quitacao) || 60), exigir_documento_hs: input.exigir_documento_hs !== false, encarregado_dpo_nome: input.encarregado_dpo_nome || '', encarregado_dpo_email: input.encarregado_dpo_email || '' };
+      const dados = { empresa_id: ctx.user.empresa_id, retencao_meses_apos_quitacao: Math.max(0, Number(input.retencao_meses_apos_quitacao) || 60), exigir_documento_hs: input.exigir_documento_hs === true, encarregado_dpo_nome: input.encarregado_dpo_nome || '', encarregado_dpo_email: input.encarregado_dpo_email || '' };
       return atual ? alterar(ctx, 'ConfiguracaoEmpresa', atual, dados) : criar(ctx, 'ConfiguracaoEmpresa', dados);
     },
   },
@@ -83,6 +83,6 @@ actions.obterConfiguracoes = {
   perm: 'empresa.ler',
   async run(ctx) {
     const cfg = (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id: ctx.user.empresa_id }))[0];
-    return cfg || { empresa_id: ctx.user.empresa_id, retencao_meses_apos_quitacao: 60, exigir_documento_hs: true, encarregado_dpo_nome: '', encarregado_dpo_email: '' };
+    return cfg || { empresa_id: ctx.user.empresa_id, retencao_meses_apos_quitacao: 60, exigir_documento_hs: false, encarregado_dpo_nome: '', encarregado_dpo_email: '' };
   },
 };

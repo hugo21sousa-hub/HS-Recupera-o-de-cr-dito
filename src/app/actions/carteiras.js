@@ -51,7 +51,8 @@ async function montarValidacao(ctx, empresa_id, dividas, contrato = null) {
   }
   const cfg = (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id }))[0];
   const hoje = ctx.now().toISOString().slice(0, 10);
-  const v = validarCarteira(itens, { exigirDocumento: cfg?.exigir_documento_hs !== false, hoje });
+  // Documento anexado só é exigido se a empresa ligar a opção (a equipe Acorly confere na validação)
+  const v = validarCarteira(itens, { exigirDocumento: cfg?.exigir_documento_hs === true, hoje });
   // Comissão do Acorly por dívida (faixa de atraso de hoje); estimativa sobre o saldo, cobrada só sobre o que for recebido
   const faixas = await tabelaComissao(ctx, contrato);
   const porId = new Map(dividas.map((d) => [d.id, d]));
@@ -254,6 +255,42 @@ export const actions = {
       await recalcularCarteira(ctx, cart);
       await notificar(ctx, null, { perfis: ['GESTOR_OPERACOES_HS', 'SUPERADMIN_HS'], tipo: 'CARTEIRA_RECEBIDA', titulo: 'Nova carteira recebida', mensagem: `${empresa.nome_fantasia || empresa.razao_social}: ${casos.length} casos aguardando validação.` });
       return { autorizacao, casos_criados: casos.length, nao_encaminhadas: validacao.itens.filter((i) => !i.elegivel), resumo: validacao.resumo };
+    },
+  },
+
+  /**
+   * Encaminhar para a Acorly com um clique: usa o contrato ativo e os limites da última autorização
+   * (ou o padrão: até 20% de desconto, 6 parcelas, entrada de 10%, contato por WhatsApp, e-mail e telefone).
+   * Sem confirmacao, só devolve o resumo (comissão, limites, o que entra e o que não entra) para a tela confirmar.
+   */
+  encaminharAcorly: {
+    perm: 'carteira.encaminhar_hs',
+    async run(ctx, input) {
+      const empresa_id = await empresaAlvo(ctx, input);
+      let ids = Array.isArray(input.divida_ids) ? input.divida_ids : [];
+      if (input.devedor_id) {
+        const dev = await carregarDaEmpresa(ctx, 'Devedor', input.devedor_id, { empresa_id });
+        ids = (await find(ctx, 'Divida', { empresa_id, devedor_id: dev.id })).filter((d) => d.modalidade_cobranca === 'AUTOCONTRATADA' && !['QUITADA', 'CANCELADA'].includes(d.status_financeiro)).map((d) => d.id);
+      }
+      exigir(ids.length, 'Nenhuma dívida em aberto para encaminhar');
+      const contrato = await contratoAtivoDaEmpresa(ctx, empresa_id);
+      if (!contrato) throw new ValidationError('Para a equipe Acorly cobrar, contrate a cobrança gerenciada em Contratos: sem mensalidade, a comissão é só sobre o que for recebido.', { codigo: 'SEM_CONTRATO' });
+      const ultima = (await find(ctx, 'AutorizacaoCobranca', { empresa_id })).sort((a, b) => (b.versao || 0) - (a.versao || 0))[0];
+      const autorizacao = ultima
+        ? { limite_desconto_bps: ultima.limite_desconto_bps, limite_parcelamento: ultima.limite_parcelamento, entrada_minima_bps: ultima.entrada_minima_bps || 0, canais_autorizados: ultima.canais_autorizados, exige_aprovacao_sempre: !!ultima.exige_aprovacao_sempre, horario_contato: ultima.horario_contato, condicoes: ultima.condicoes || '' }
+        : { limite_desconto_bps: 2000, limite_parcelamento: 6, entrada_minima_bps: 1000, canais_autorizados: ['WHATSAPP', 'EMAIL', 'TELEFONE'], exige_aprovacao_sempre: false };
+      const dividas = [];
+      for (const id of ids) dividas.push(await carregarDaEmpresa(ctx, 'Divida', id, { empresa_id }));
+      const validacao = await montarValidacao(ctx, empresa_id, dividas, contrato);
+      const resumo = {
+        autorizacao, limites_da_ultima_autorizacao: !!ultima,
+        entram: validacao.itens.filter((i) => i.elegivel).map((i) => ({ divida_id: i.divida_id, saldo_centavos: i.saldo_centavos, comissao_bps: i.comissao_bps, comissao_faixa: i.comissao_faixa, comissao_estimada_centavos: i.comissao_estimada_centavos })),
+        nao_entram: validacao.itens.filter((i) => !i.elegivel).map((i) => ({ divida_id: i.divida_id, motivos: [...i.problemas, ...i.pendencias] })),
+      };
+      if (input.confirmacao !== true) return { ...resumo, encaminhado: false };
+      exigir(resumo.entram.length, `Nenhuma dívida pode ser encaminhada: ${resumo.nao_entram.flatMap((x) => x.motivos).filter((v, i, a) => a.indexOf(v) === i).join('; ')}`);
+      const r = await actions.encaminharParaHS.run(ctx, { empresa_id, contrato_servico_id: contrato.id, tipo_selecao: 'DIVIDAS', divida_ids: resumo.entram.map((x) => x.divida_id), confirmacao: true, autorizacao });
+      return { ...resumo, encaminhado: true, casos_criados: r.casos_criados };
     },
   },
 

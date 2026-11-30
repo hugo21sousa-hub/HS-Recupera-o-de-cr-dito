@@ -89,3 +89,45 @@ test('profissional autônomo com CPF: cria a conta e o CPF não aparece nas mens
   assert.match(identificacaoCredor({ cnpj: cnpj(1) }), /^ \(CNPJ \d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\)$/);
   await t.falha('outra@psi.com', 'registrarEmpresa', { razao_social: 'X', cnpj: '12345678900', email: 'x@x.com', telefone: '7199', endereco: 'R', responsavel_legal: 'X', aceite_termos: true, aceite_privacidade: true }, 422);
 });
+
+test('juntar dívidas do mesmo devedor: uma dívida com uma parcela por dívida; originais canceladas e ligadas; cobrança reaberta', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const dev = await t.ok(A.adm, 'salvarDevedor', { nome: 'Carla Lima', tipo_pessoa: 'PF', cpf_cnpj: '', whatsapp: '71998761111' });
+  const d1 = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Mensalidade setembro', valor_original_centavos: 85000, encargos_centavos: 1700, data_vencimento: '2026-09-05' });
+  const d2 = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Mensalidade outubro', valor_original_centavos: 85000, data_vencimento: '2026-10-05' });
+  await t.ok(A.adm, 'abrirCobrancaPropria', { divida_id: d1.id });
+  const an = await t.ok(A.adm, 'dividasJuntaveis', { devedor_id: dev.id });
+  assert.equal(an.juntaveis.length, 2);
+  await t.falha(A.vis, 'juntarDividas', { devedor_id: dev.id }, 403);
+  const r = await t.ok(A.adm, 'juntarDividas', { devedor_id: dev.id });
+  assert.deepEqual([r.juntadas, r.parcelas, r.divida.valor_original_centavos, r.divida.encargos_centavos, r.divida.saldo_atual_centavos, r.divida.data_vencimento], [2, 2, 170000, 1700, 171700, '2026-09-05']);
+  const parc = (await t.db.Parcela.filter({ divida_id: r.divida.id })).sort((a, b) => a.numero - b.numero);
+  assert.deepEqual(parc.map((p) => [p.valor_original_centavos, p.vencimento, p.descricao]), [[86700, '2026-09-05', 'Mensalidade setembro'], [85000, '2026-10-05', 'Mensalidade outubro']]);
+  const orig = await t.db.Divida.filter({ id: d1.id });
+  assert.deepEqual([orig[0].status_financeiro, orig[0].saldo_atual_centavos, orig[0].juntada_em], ['CANCELADA', 0, r.divida.id]);
+  assert.ok(r.caso_id, 'a cobrança que estava aberta continua, na dívida nova');
+  const det = await t.ok(A.adm, 'detalheDevedor', { devedor_id: dev.id });
+  assert.equal(det.totais.saldo_centavos, 171700, 'saldo do devedor não muda');
+  await t.falha(A.adm, 'juntarDividas', { devedor_id: dev.id }, 422);
+});
+
+test('encaminhar para a Acorly com um clique: usa o contrato e os limites; devedor sem CPF e sem documento anexado entra', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const dev = await t.ok(A.adm, 'salvarDevedor', { nome: 'Bruno Alves', tipo_pessoa: 'PF', cpf_cnpj: '', whatsapp: '71991110001' });
+  const d = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Plano trimestral', valor_original_centavos: 26990, data_vencimento: '2026-09-10' });
+  const previa = await t.ok(A.adm, 'encaminharAcorly', { devedor_id: dev.id });
+  assert.equal(previa.encaminhado, false);
+  assert.equal(previa.entram.length, 1);
+  assert.deepEqual([previa.autorizacao.limite_desconto_bps, previa.autorizacao.limite_parcelamento], [2000, 6]);
+  const r = await t.ok(A.adm, 'encaminharAcorly', { divida_ids: [d.id], confirmacao: true });
+  assert.equal(r.casos_criados, 1);
+  const div = (await t.db.Divida.filter({ id: d.id }))[0];
+  assert.equal(div.modalidade_cobranca, 'HS_GERENCIADA');
+  // sem contrato: explica o que fazer
+  const B = t.empresas.B;
+  for (const c of await t.db.ContratoServico.filter({ empresa_id: B.empresa.id })) await t.db.ContratoServico.update(c.id, { status: 'ENCERRADO' });
+  const e = await t.falha(B.adm, 'encaminharAcorly', { divida_ids: [B.dividas[0].id] }, 422);
+  assert.match(e.error, /contrate a cobrança gerenciada/);
+});
