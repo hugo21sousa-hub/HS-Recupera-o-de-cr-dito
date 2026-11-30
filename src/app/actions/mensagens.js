@@ -1,17 +1,14 @@
 // Central de mensagens: WhatsApp assistido (abre o WhatsApp com o texto pronto e registra o envio),
-// e-mail aos devedores (remetente do domínio, resposta para quem cobrou) e fila de contatos do dia.
-import { podeAcessarCasoHS, isHS } from '../../core/permissions.js';
-import { verificarMensagem, preencherModelo, LIMITE_CONTATOS_DIA } from '../../core/compliance.js';
+// e-mail aos devedores (remetente do domínio, resposta para quem cobrou). A fila do dia fica em fila.js (Cobrar hoje).
+import { isHS } from '../../core/permissions.js';
+import { verificarMensagem, preencherModelo } from '../../core/compliance.js';
 import { telefoneBR, emailValido, identificacaoCredor } from '../../core/documento.js';
 import { casoAtivo } from '../../core/caseStatus.js';
 import { formatBRL } from '../../core/money.js';
-import { diasEntre } from '../../core/dates.js';
-import { AccessError, ValidationError, getById, find, alterar, carregarCaso, exigir, requirePerm } from '../context.js';
+import { AccessError, ValidationError, getById, find, alterar, carregarCaso, exigir } from '../context.js';
 import { actions as operacoes } from './operacoes.js';
 
-const SAIDA = new Set(['TENTATIVA_CONTATO', 'MENSAGEM_ENVIADA', 'LIGACAO']);
 const MINUTOS_PARA_DESFAZER = 30;
-const DIAS_SEM_CONTATO = 3;
 export const ASSUNTO_PADRAO = 'Pendência financeira com {{credor}}';
 
 /** Modelos criados automaticamente (globais) quando ainda não existe nenhum modelo global. */
@@ -164,55 +161,4 @@ export const actions = {
     },
   },
 
-  /** Fila de contatos do dia: retornos agendados, parcelas de acordo, primeiro contato e casos parados. */
-  filaDoDia: {
-    perm: 'interacao.registrar',
-    async run(ctx) {
-      const u = ctx.user;
-      let casos;
-      if (!isHS(u)) { requirePerm(u, 'caso.ler_empresa'); casos = (await find(ctx, 'CasoCobranca', { empresa_id: u.empresa_id })).filter((c) => c.modalidade_cobranca === 'AUTOCONTRATADA'); }
-      else if (u.perfil === 'OPERADOR_HS') casos = (await find(ctx, 'CasoCobranca', { operador_id: u.id })).filter((c) => podeAcessarCasoHS(u, c));
-      else { requirePerm(u, 'caso.ler_todos_hs'); casos = (await find(ctx, 'CasoCobranca', { modalidade_cobranca: 'HS_GERENCIADA' })).filter((c) => c.operador_id); }
-      const ignorar = new Set(['SUSPENSO', 'CONTESTACAO', 'AGUARDANDO_VALIDACAO', 'AGUARDANDO_AUTORIZACAO', 'PRONTO_PARA_COBRANCA', 'AGUARDANDO_OPERADOR']);
-      const agora = ctx.now().toISOString();
-      const hoje = agora.slice(0, 10);
-      const em2dias = new Date(Date.parse(hoje) + 2 * 864e5).toISOString().slice(0, 10);
-      const itens = [];
-      for (const c of casos.filter((x) => casoAtivo(x) && !ignorar.has(x.status_operacional))) {
-        const devedor = await getById(ctx, 'Devedor', c.devedor_id);
-        if (!devedor || devedor.nao_contatar) continue;
-        const inter = await find(ctx, 'Interacao', { caso_id: c.id });
-        const contatosHoje = inter.filter((i) => SAIDA.has(i.tipo_interacao) && i.data_hora.slice(0, 10) === hoje).length;
-        if (contatosHoje >= LIMITE_CONTATOS_DIA) continue;
-        const motivos = [];
-        let prioridade = 9;
-        const tarefas = (await find(ctx, 'Tarefa', { caso_id: c.id })).filter((t) => t.status === 'PENDENTE' && t.data_prazo <= hoje);
-        if (tarefas.length) { motivos.push(tarefas[0].data_prazo < hoje ? `Retorno atrasado (${dataBR(tarefas[0].data_prazo)}): ${tarefas[0].descricao}` : `Retorno agendado para hoje: ${tarefas[0].descricao}`); prioridade = Math.min(prioridade, 0); }
-        const parcelas = (await find(ctx, 'Parcela', { divida_id: c.divida_id })).filter((p) => p.acordo_id && p.saldo_centavos > 0 && p.vencimento <= em2dias);
-        if (parcelas.length) {
-          const p = parcelas.sort((a, b) => (a.vencimento > b.vencimento ? 1 : -1))[0];
-          motivos.push(p.vencimento < hoje ? `Parcela do acordo vencida em ${dataBR(p.vencimento)} (${formatBRL(p.saldo_centavos)})` : `Parcela do acordo vence em ${dataBR(p.vencimento)} (${formatBRL(p.saldo_centavos)})`);
-          prioridade = Math.min(prioridade, p.vencimento < hoje ? 1 : 2);
-        }
-        const saidas = inter.filter((i) => SAIDA.has(i.tipo_interacao));
-        if (!saidas.length) { motivos.push('Primeiro contato'); prioridade = Math.min(prioridade, 3); }
-        else if (['EM_CONTATO', 'DEVEDOR_RESPONDEU', 'EM_NEGOCIACAO', 'ATRIBUIDO', 'PRIMEIRO_CONTATO_PENDENTE'].includes(c.status_operacional)) {
-          const ultima = (c.ultima_interacao || saidas[saidas.length - 1].data_hora).slice(0, 10);
-          const dias = diasEntre(ultima, hoje);
-          if (dias >= DIAS_SEM_CONTATO) { motivos.push(`Sem contato há ${dias} dias`); prioridade = Math.min(prioridade, 4); }
-        }
-        if (!motivos.length) continue;
-        const divida = await getById(ctx, 'Divida', c.divida_id);
-        const empresa = await getById(ctx, 'Empresa', c.empresa_id);
-        itens.push({
-          caso_id: c.id, devedor_nome: devedor.nome, credor: empresa?.nome_fantasia || empresa?.razao_social, status_operacional: c.status_operacional,
-          saldo_atual_centavos: divida?.saldo_atual_centavos ?? null, motivos, prioridade, contatos_hoje: contatosHoje,
-          tem_whatsapp: !!(telefoneBR(devedor.whatsapp) || telefoneBR(devedor.telefone)), tem_email: emailValido(String(devedor.email || '')) && !devedor.nao_contatar_email,
-          ultima_interacao: c.ultima_interacao || null,
-        });
-      }
-      itens.sort((a, b) => a.prioridade - b.prioridade || (a.ultima_interacao || '') .localeCompare(b.ultima_interacao || ''));
-      return { itens: itens.slice(0, 300), total: itens.length, limite_diario: LIMITE_CONTATOS_DIA, email_cobranca: !!ctx.email?.cobrancaDisponivel, whatsapp_api: !!ctx.whatsapp?.disponivel && isHS(ctx.user) };
-    },
-  },
 };

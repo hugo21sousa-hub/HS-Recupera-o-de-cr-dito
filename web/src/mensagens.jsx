@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { hs, abrirLink, enviarArquivo } from './api.js';
 import { Modal, useApi, useExecutar, Badge } from './ui.jsx';
-import { rotulo, dataHora, data, brl } from './format.js';
+import { rotulo, dataHora, data, brl, hojeISO, reaisParaCentavos, diasUteisAFrente } from './format.js';
 
 const RESULTADOS_RESPOSTA = ['RESPONDEU', 'PROMESSA_PAGAMENTO', 'RECUSA', 'CONTESTOU', 'SOLICITOU_INTERRUPCAO', 'OUTRO'];
 
@@ -117,27 +117,36 @@ export function EnviarMensagem({ casoId, canalInicial = 'WHATSAPP', emailDisponi
 
 /** Registra a resposta do devedor (recebida no WhatsApp, por e-mail ou telefone). */
 export function RegistrarResposta({ casoId, onClose, onFeito }) {
-  const [v, setV] = useState({ canal: 'WHATSAPP', resposta: '', resultado: 'RESPONDEU', proxima_acao: '', proxima_acao_data: '' });
+  const [v, setV] = useState({ canal: 'WHATSAPP', resposta: '', resultado: 'RESPONDEU', proxima_acao: '', proxima_acao_data: diasUteisAFrente(1), promessa_data: '', promessa_valor: '' });
   const { executar, enviando } = useExecutar();
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const salvar = async () => {
     try {
-      await executar('registrarInteracao', { caso_id: casoId, canal: v.canal, tipo_interacao: 'RESPOSTA_DEVEDOR', resposta: v.resposta, resultado: v.resultado, proxima_acao: v.proxima_acao || undefined, proxima_acao_data: v.proxima_acao_data || undefined }, 'Resposta registrada');
+      const prom = v.resultado === 'PROMESSA_PAGAMENTO';
+      await executar('registrarInteracao', { caso_id: casoId, canal: v.canal, tipo_interacao: 'RESPOSTA_DEVEDOR', resposta: v.resposta, resultado: v.resultado, proxima_acao: v.proxima_acao || undefined,
+        proxima_acao_data: !prom && v.proxima_acao_data ? v.proxima_acao_data : undefined, promessa_data: prom ? v.promessa_data : undefined, promessa_valor_centavos: prom && v.promessa_valor ? reaisParaCentavos(v.promessa_valor) : undefined }, 'Resposta registrada');
     } catch { return; }
     onFeito?.(); onClose();
   };
   return (
-    <Modal titulo="Registrar resposta do devedor" onClose={onClose} rodape={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn prim" disabled={enviando || !v.resposta.trim()} onClick={salvar}>Registrar</button></>}>
+    <Modal titulo="Registrar resposta do devedor" onClose={onClose} rodape={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn prim" disabled={enviando || !v.resposta.trim() || (v.resultado === 'PROMESSA_PAGAMENTO' && !v.promessa_data)} onClick={salvar}>Registrar</button></>}>
       <div className="stack">
         <div className="form-grid">
           <div className="campo"><label>Recebida por</label><select value={v.canal} onChange={set('canal')}>{['WHATSAPP', 'EMAIL', 'TELEFONE', 'SMS', 'PRESENCIAL'].map((c) => <option key={c} value={c}>{rotulo(c)}</option>)}</select></div>
           <div className="campo"><label>Resultado</label><select value={v.resultado} onChange={set('resultado')}>{RESULTADOS_RESPOSTA.map((c) => <option key={c} value={c}>{rotulo(c)}</option>)}</select></div>
         </div>
         <div className="campo"><label>O que o devedor respondeu</label><textarea rows={4} value={v.resposta} onChange={set('resposta')} maxLength={4000} placeholder="Cole aqui a mensagem do devedor ou resuma a conversa." /></div>
-        <div className="form-grid">
-          <div className="campo"><label>Próxima ação (opcional)</label><input value={v.proxima_acao} onChange={set('proxima_acao')} placeholder="Ex.: enviar proposta" /></div>
-          <div className="campo"><label>Data do retorno (opcional)</label><input type="date" value={v.proxima_acao_data} onChange={set('proxima_acao_data')} /></div>
-        </div>
+        {v.resultado === 'PROMESSA_PAGAMENTO' ? (
+          <div className="form-grid">
+            <div className="campo"><label>Data prometida para pagar *</label><input type="date" min={hojeISO()} value={v.promessa_data} onChange={set('promessa_data')} /><span className="ajuda">Se não pagar até lá, o devedor volta para "Cobrar hoje".</span></div>
+            <div className="campo"><label>Valor prometido (R$)</label><input inputMode="decimal" value={v.promessa_valor} onChange={set('promessa_valor')} placeholder="Ex.: 250,00" /></div>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <div className="campo"><label>Próxima ação</label><input value={v.proxima_acao} onChange={set('proxima_acao')} placeholder="Ex.: enviar proposta" /></div>
+            <div className="campo"><label>Data do retorno</label><input type="date" value={v.proxima_acao_data} onChange={set('proxima_acao_data')} /><span className="ajuda">Nessa data o devedor volta para "Cobrar hoje".</span></div>
+          </div>
+        )}
         {v.resultado === 'CONTESTOU' && <div className="aviso alerta small">O credor será avisado e o caso fica em contestação.</div>}
         {v.resultado === 'SOLICITOU_INTERRUPCAO' && <div className="aviso alerta small">O devedor fica marcado para não receber mais contatos.</div>}
       </div>

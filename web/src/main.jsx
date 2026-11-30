@@ -1,4 +1,5 @@
 import { StrictMode, useEffect } from 'react';
+import { CobrarHoje } from './pages/hoje.jsx';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { DEMO } from './api.js';
@@ -84,7 +85,7 @@ function Raiz() {
   if (s.perfil?.seguranca?.exige_2fa && !s.perfil?.seguranca?.dois_fatores_ativo) return <Exigir2FA />;
   if (s.perfil?.precisa_onboarding && !s.ehHS) return <Routes><Route path="*" element={<Onboarding />} /></Routes>;
   if (s.usuario?.status && s.usuario.status !== 'ATIVO') return <Vazio titulo="Acesso bloqueado">Fale com o administrador da sua empresa.</Vazio>;
-  const inicio = s.ehHS ? (s.pode('relatorio.hs') ? '/hs' : s.pode('conteudo.ler') && !s.pode('caso.ler_atribuidos') ? '/hs/conteudo' : '/hs/meus') : s.pode('relatorio.empresa') ? '/painel' : '/dividas';
+  const inicio = s.ehHS ? (s.pode('relatorio.hs') ? '/hs' : s.pode('conteudo.ler') && !s.pode('caso.ler_atribuidos') ? '/hs/conteudo' : '/hs/hoje') : s.pode('relatorio.empresa') ? '/painel' : '/dividas';
   if (publicas.includes(loc.pathname)) return <Navigate to={inicio} replace />;
   const P = (p, el) => <Protegida p={p}>{el}</Protegida>;
   return (
@@ -94,6 +95,7 @@ function Raiz() {
         <Route path="/conta" element={<MinhaConta />} />
         <Route path="/casos/:id" element={<CasoDetalhe />} />
         {!s.ehHS && <>
+          <Route path="/hoje" element={P('interacao.registrar', <CobrarHoje />)} />
           <Route path="/painel" element={P('relatorio.empresa', <PainelEmpresa />)} />
           <Route path="/devedores" element={P('devedor.ler', <Devedores />)} />
           <Route path="/devedores/:id" element={P('devedor.ler', <DevedorDetalhe />)} />
@@ -136,6 +138,7 @@ function Raiz() {
           <Route path="/hs/negociacoes" element={P('negociacao.propor', <Negociacoes />)} />
           <Route path="/hs/acordos" element={P('negociacao.propor', <Acordos />)} />
           <Route path="/hs/pagamentos" element={P('pagamento.informar', <Pagamentos />)} />
+          <Route path="/hs/hoje" element={P('interacao.registrar', <CobrarHoje />)} />
           <Route path="/hs/tarefas" element={P('tarefa.gerenciar', <Tarefas />)} />
           <Route path="/hs/relatorios" element={P('prestacao.gerar', <Relatorios />)} />
           <Route path="/hs/operadores" element={P('caso.distribuir', <Operadores />)} />

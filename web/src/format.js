@@ -92,3 +92,11 @@ export function rotulo(s) {
   const t = String(s).toLowerCase().replace(/_/g, ' ');
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+
+/** Data de hoje + n dias úteis (pula sábado e domingo), no formato AAAA-MM-DD. */
+export function diasUteisAFrente(n = 2) {
+  const d = new Date(hojeISO() + 'T12:00:00');
+  let falta = n;
+  while (falta > 0) { d.setDate(d.getDate() + 1); if (d.getDay() !== 0 && d.getDay() !== 6) falta--; }
+  return d.toISOString().slice(0, 10);
+}

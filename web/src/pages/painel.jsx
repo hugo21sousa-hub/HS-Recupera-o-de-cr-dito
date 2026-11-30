@@ -100,6 +100,16 @@ function Filtros({ valores, set, campos }) {
   );
 }
 
+function ResumoHoje() {
+  const { data: h } = useApi('cobrarHoje', { resumo: true });
+  if (!h) return null;
+  const p = h.por_tipo;
+  const partes = [[p.PROMESSA, 'promessa', 'promessas'], [p.RESPONDEU, 'resposta esperando', 'respostas esperando'], [p.PARCELA, 'parcela de acordo', 'parcelas de acordo'], [p.RETORNO, 'retorno', 'retornos'], [p.SEM_CONTATO + p.SEM_RETORNO, 'devedor sem contato recente', 'devedores sem contato recente']].filter(([n]) => n > 0).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
+  return h.total > 0
+    ? <div className="aviso info row between" style={{ flexWrap: 'wrap', gap: 8 }}><span>📋 <strong>Hoje você tem {h.total} {h.total === 1 ? 'cobrança' : 'cobranças'} para fazer:</strong> {partes.join(', ')}.</span><Link className="btn sm prim" to="/hoje">Cobrar hoje</Link></div>
+    : <div className="aviso info small">📋 Nada pendente em <Link to="/hoje">Cobrar hoje</Link>. Tudo em dia.</div>;
+}
+
 export function PainelEmpresa() {
   const s = useSessao();
   const [filtros, setFiltros] = useState({});
@@ -114,6 +124,7 @@ export function PainelEmpresa() {
         {s.pode('divida.editar') && <Link className="btn prim" to="/dividas?nova=1">Nova dívida</Link>}
       </Cabecalho>
       {s.pode('pagamento.confirmar') && <BoletosPendentes />}
+      {s.pode('interacao.registrar') && <ResumoHoje />}
       {s.empresa?.status !== 'ATIVA' && <div className="aviso alerta">Sua empresa está como <strong>{rotulo(s.empresa?.status)}</strong>. Você já pode cadastrar e cobrar por conta própria; o encaminhamento ao Acorly é liberado após a validação.</div>}
       <Filtros valores={filtros} set={setFiltros} campos={[
         { nome: 'de', rotulo: 'De', tipo: 'data' }, { nome: 'ate', rotulo: 'Até', tipo: 'data' },

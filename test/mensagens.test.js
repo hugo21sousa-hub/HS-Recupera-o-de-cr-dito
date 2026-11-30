@@ -110,25 +110,6 @@ test('cobrança própria: e-mail sai com o nome do credor e a resposta vai para 
   assert.match(enviados[0].rodape, /Mensagem enviada por Empresa A Ltda/);
 });
 
-test('fila do dia: primeiro contato, retorno agendado e casos sem contato', async () => {
-  const t = await cenario();
-  const caso = await casoHS(t);
-  let fila = await t.ok('op1@hs.com', 'filaDoDia');
-  assert.deepEqual(fila.itens.map((i) => i.caso_id), [caso.id]);
-  assert.deepEqual(fila.itens[0].motivos, ['Primeiro contato']);
-  assert.equal(fila.itens[0].tem_whatsapp, true);
-  await t.ok('op1@hs.com', 'registrarInteracao', { caso_id: caso.id, canal: 'TELEFONE', tipo_interacao: 'LIGACAO', resultado: 'SEM_RESPOSTA', proxima_acao: 'Ligar de novo', proxima_acao_data: '2026-11-13' });
-  assert.equal((await t.ok('op1@hs.com', 'filaDoDia')).total, 0, 'contatado hoje e retorno só depois');
-  t.estado.agora = new Date('2026-11-13T14:00:00Z');
-  fila = await t.ok('op1@hs.com', 'filaDoDia');
-  assert.match(fila.itens[0].motivos[0], /Retorno agendado para hoje: Ligar de novo/);
-  await t.ok('op1@hs.com', 'concluirTarefa', { tarefa_id: (await t.db.Tarefa.filter({ caso_id: caso.id }))[0].id });
-  t.estado.agora = new Date('2026-11-16T14:00:00Z');
-  fila = await t.ok('op1@hs.com', 'filaDoDia');
-  assert.deepEqual(fila.itens[0].motivos, ['Sem contato há 5 dias']);
-  assert.equal((await t.ok('op2@hs.com', 'filaDoDia')).total, 0, 'outro operador não vê');
-});
-
 test('descadastro: link assinado, confirmação por POST e devedor bloqueado para e-mail', async () => {
   const d = criarDescadastro({ segredo: 's3gr3do', urlBase: 'https://x' });
   const link = d.link('dev_123');

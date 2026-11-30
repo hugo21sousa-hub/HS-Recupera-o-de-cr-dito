@@ -7,7 +7,7 @@ import { useSessao } from './sessao.jsx';
 import { rotulo, dataHora, data } from './format.js';
 
 export const MENU_EMPRESA = [
-  { secao: 'Visão geral', itens: [{ to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' }] },
+  { secao: 'Visão geral', itens: [{ to: '/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' }, { to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' }] },
   { secao: 'Cadastros', itens: [
     { to: '/devedores', r: 'Clientes e devedores', p: 'devedor.ler' },
     { to: '/dividas', r: 'Dívidas', p: 'divida.ler' },
@@ -41,6 +41,7 @@ export const MENU_HS = [
     { to: '/hs/carteiras', r: 'Carteiras recebidas', p: 'caso.ler_todos_hs' },
     { to: '/hs/validacao', r: 'Aguardando validação', p: 'carteira.validar' },
     { to: '/hs/distribuicao', r: 'Aguardando distribuição', p: 'caso.distribuir' },
+    { to: '/hs/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' },
     { to: '/hs/meus', r: 'Meus casos', p: ['caso.ler_atribuidos', 'caso.ler_todos_hs'] },
     { to: '/hs/casos', r: 'Todos os casos autorizados', p: 'caso.ler_todos_hs' },
     { to: '/hs/mensagens', r: 'Central de mensagens', p: 'interacao.registrar' },
@@ -152,10 +153,17 @@ export function Layout() {
   const loc = useLocation();
   useEffect(() => setAberta(false), [loc.pathname]);
   useEffect(() => {
-    if (s.ehHS && s.pode('lead.gerenciar')) { Promise.all([hs('listarLeads', { pageSize: 1, filtros: { status: 'NOVO' } }), hs('listarProspects', { pageSize: 1 }).catch(() => ({ total: 0 }))]).then(([a, b]) => setContadores({ leads: a.total + b.total + (a.followups_hoje || 0) })).catch(() => {}); return; }
-    if (s.ehHS) return;
     (async () => {
       const c = {};
+      if (s.pode('interacao.registrar')) c.hoje = (await hs('cobrarHoje', { resumo: true }).catch(() => ({ total: 0 }))).total;
+      if (s.ehHS) {
+        if (s.pode('lead.gerenciar')) {
+          const [a, b] = await Promise.all([hs('listarLeads', { pageSize: 1, filtros: { status: 'NOVO' } }).catch(() => ({ total: 0 })), hs('listarProspects', { pageSize: 1 }).catch(() => ({ total: 0 }))]);
+          c.leads = a.total + b.total + (a.followups_hoje || 0);
+        }
+        setContadores(c);
+        return;
+      }
       if (s.pode('negociacao.aprovar_empresa')) c.aprovacoes = (await hs('listarAprovacoesPendentes', { pageSize: 1 }).catch(() => ({ total: 0 }))).total;
       if (s.pode('pagamento.confirmar')) c.pagamentos = (await hs('listarPagamentos', { pageSize: 1, filtros: { status_confirmacao: 'INFORMADO' } }).catch(() => ({ total: 0 }))).total;
       setContadores(c);

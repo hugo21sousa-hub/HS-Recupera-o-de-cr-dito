@@ -297,11 +297,24 @@ export const actions = {
         if (input.mensagem) verificarMensagem(input.mensagem);
       }
       const agora = ctx.now().toISOString();
+      const hojeI = agora.slice(0, 10);
+      const promessa = input.resultado === 'PROMESSA_PAGAMENTO' && input.promessa_data ? { promessa_data: input.promessa_data, promessa_valor_centavos: Number(input.promessa_valor_centavos) || null } : null;
+      if (promessa) {
+        exigir(/^\d{4}-\d{2}-\d{2}$/.test(promessa.promessa_data) && promessa.promessa_data >= hojeI, 'A data prometida precisa ser hoje ou depois');
+        exigir(promessa.promessa_valor_centavos === null || (Number.isInteger(promessa.promessa_valor_centavos) && promessa.promessa_valor_centavos > 0), 'Valor prometido inválido');
+      }
+      if (input.proxima_acao_data) exigir(/^\d{4}-\d{2}-\d{2}/.test(input.proxima_acao_data), 'Data do retorno inválida');
       const inter = await criar(ctx, 'Interacao', {
         empresa_id: caso.empresa_id, caso_id: caso.id, operador_id: ctx.user.id, canal: input.canal, data_hora: input.data_hora || agora,
         tipo_interacao: input.tipo_interacao, mensagem: input.mensagem || '', resposta: input.resposta || '', resultado: input.resultado || null,
-        proxima_acao: input.proxima_acao || '', observacoes: input.observacoes || '', envio_automatico: false,
+        proxima_acao: input.proxima_acao || '', observacoes: input.observacoes || '', envio_automatico: false, ...(promessa || {}),
       });
+      // contato feito: os retornos que venciam até hoje saem da fila do dia
+      if (input.tipo_interacao !== 'NOTA_INTERNA') {
+        for (const t of await find(ctx, 'Tarefa', { caso_id: caso.id, status: 'PENDENTE' })) {
+          if (t.tipo === 'RETORNO' && String(t.data_prazo).slice(0, 10) <= hojeI) await ctx.db.Tarefa.update(t.id, { status: 'CONCLUIDA', data_conclusao: agora, observacao_conclusao: 'Contato registrado' });
+        }
+      }
       // efeitos no caso
       const patch = { ultima_interacao: agora };
       if (!caso.data_inicio) patch.data_inicio = agora;
@@ -311,6 +324,11 @@ export const actions = {
       else if ((input.resultado === 'RESPONDEU' || input.tipo_interacao === 'RESPOSTA_DEVEDOR' || input.resultado === 'PROMESSA_PAGAMENTO') && ['ATRIBUIDO', 'PRIMEIRO_CONTATO_PENDENTE', 'EM_CONTATO'].includes(st)) novo = 'DEVEDOR_RESPONDEU';
       else if (saida && ['ATRIBUIDO', 'PRIMEIRO_CONTATO_PENDENTE'].includes(st)) novo = 'EM_CONTATO';
       if (novo) Object.assign(patch, transicao(caso, novo, { motivo: input.resultado === 'CONTESTOU' ? input.resposta || 'Devedor contestou a dívida' : null }));
+      if (promessa) {
+        const [a, m, d] = promessa.promessa_data.split('-');
+        await ctx.db.Tarefa.create({ empresa_id: caso.empresa_id, caso_id: caso.id, responsavel_id: ctx.user.id, tipo: 'PROMESSA', descricao: `Prometeu pagar${promessa.promessa_valor_centavos ? ` ${formatBRL(promessa.promessa_valor_centavos)}` : ''} em ${d}/${m}/${a}: conferir o pagamento`, data_prazo: promessa.promessa_data, prioridade: 'ALTA', status: 'PENDENTE' });
+        patch.proxima_atividade = promessa.promessa_data;
+      }
       if (input.proxima_acao_data) {
         patch.proxima_atividade = input.proxima_acao_data;
         await ctx.db.Tarefa.create({ empresa_id: caso.empresa_id, caso_id: caso.id, responsavel_id: ctx.user.id, tipo: 'RETORNO', descricao: input.proxima_acao || 'Retorno agendado', data_prazo: input.proxima_acao_data, prioridade: 'NORMAL', status: 'PENDENTE' });

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { hs, abrirLink } from '../api.js';
 import { useSessao } from '../sessao.jsx';
 import { Badge, Cabecalho, FormModal, Modal, useApi, useToast, useConfirm, Carregando, ErroCarga, Vazio, Stat, Spinner, Dl, Abas, useExecutar } from '../ui.jsx';
-import { brl, data, dataHora, rotulo, pct, mascaraFone, mascaraDoc, hojeISO, reaisParaCentavos, pctParaBps } from '../format.js';
+import { brl, data, dataHora, rotulo, pct, mascaraFone, mascaraDoc, hojeISO, reaisParaCentavos, pctParaBps, diasUteisAFrente } from '../format.js';
 import { RegistrarPagamento } from './cadastros.jsx';
 import { AcoesPagamento, DecisaoNegociacao } from './financeiro.jsx';
 import { EnviarMensagem, RegistrarResposta, PagamentosAcordo } from '../mensagens.jsx';
@@ -241,11 +241,13 @@ export function CasoDetalhe() {
         { nome: 'resultado', rotulo: 'Resultado', tipo: 'select', opcoes: RESULTADOS },
         { nome: 'mensagem', rotulo: 'Mensagem / resumo do contato', tipo: 'textarea' },
         { nome: 'resposta', rotulo: 'Resposta do devedor', tipo: 'textarea' },
+        { nome: 'promessa_data', rotulo: 'Data prometida para pagar', tipo: 'data', mostrarSe: (v) => v.resultado === 'PROMESSA_PAGAMENTO', ajuda: 'Se não pagar até lá, o devedor volta para "Cobrar hoje".' },
+        { nome: 'promessa_valor_centavos', rotulo: 'Valor prometido', tipo: 'dinheiro', mostrarSe: (v) => v.resultado === 'PROMESSA_PAGAMENTO' },
         { nome: 'proxima_acao', rotulo: 'Próxima ação', full: true },
-        { nome: 'proxima_acao_data', rotulo: 'Data do retorno', tipo: 'data' },
+        { nome: 'proxima_acao_data', rotulo: 'Data do retorno', tipo: 'data', padrao: diasUteisAFrente(2), mostrarSe: (v) => !(v.resultado === 'PROMESSA_PAGAMENTO' && v.promessa_data), ajuda: 'Nessa data o devedor volta para "Cobrar hoje". Apague só se não houver próximo passo.' },
         { nome: 'observacoes', rotulo: 'Observações internas', tipo: 'textarea' },
       ]} aviso={bloqueadoContato ? <div className="aviso critico">Só é possível registrar respostas recebidas e notas internas.</div> : <div className="aviso info">Até 3 tentativas de contato por dia, nos canais e horários autorizados. "Contestou" e "Solicitou interrupção" notificam o credor.</div>}
-        onSubmit={async (v) => { await hs('registrarInteracao', { ...v, caso_id: c.id, resultado: v.resultado || undefined, proxima_acao_data: v.proxima_acao_data || undefined }); toast.ok('Contato registrado'); recarregar(); }} />}
+        onSubmit={async (v) => { const prom = v.resultado === 'PROMESSA_PAGAMENTO' && v.promessa_data; await hs('registrarInteracao', { ...v, caso_id: c.id, resultado: v.resultado || undefined, promessa_data: prom ? v.promessa_data : undefined, promessa_valor_centavos: prom ? v.promessa_valor_centavos || undefined : undefined, proxima_acao_data: !prom && v.proxima_acao_data ? v.proxima_acao_data : undefined }); toast.ok('Contato registrado'); recarregar(); }} />}
       {modal === 'tarefa' && <FormModal titulo="Nova tarefa" onClose={() => setModal(null)} campos={[
         { nome: 'descricao', rotulo: 'Descrição', obrigatorio: true, full: true }, { nome: 'data_prazo', rotulo: 'Prazo', tipo: 'data', obrigatorio: true },
         { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', opcoes: ['URGENTE', 'ALTA', 'NORMAL', 'BAIXA'], padrao: 'NORMAL', semVazio: true },

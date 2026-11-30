@@ -155,7 +155,7 @@ export const ENTITIES = {
       mensagem: s('Mensagem'), resposta: s('Resposta do devedor'), resultado: e(['SEM_RESPOSTA', 'RESPONDEU', 'NUMERO_INVALIDO', 'PROMESSA_PAGAMENTO', 'RECUSA', 'CONTESTOU', 'SOLICITOU_INTERRUPCAO', 'OUTRO'], 'Resultado'),
       proxima_acao: s('Próxima ação'), observacoes: s('Observações'), envio_automatico: b('Enviado por integração oficial'),
       mensagem_externa_id: s('ID da mensagem no WhatsApp'), telefone_destino: s('Telefone de destino (envio pela API)'), status_entrega: s('sent/delivered/read/failed'), recebida_por_integracao: b('Recebida pelo webhook'), envio_assistido: b('WhatsApp aberto com o texto pronto pelo sistema'), cancelada: b('Envio desfeito'), email_destino: s('E-mail de destino'),
-     arquivo_uri: s('Arquivo recebido (privado)'), arquivo_nome: s('Nome do arquivo recebido'), midia_id: s('Mídia recebida no WhatsApp (id na Meta)'), midia_status: e(['PENDENTE', 'OK', 'ERRO', 'GRANDE'], 'Download da mídia'), midia_tipo: s('image, document, audio, video'), midia_tentativas: n('Tentativas de download da mídia'),
+     promessa_data: dt('Data em que o devedor prometeu pagar'), promessa_valor_centavos: c('Valor prometido'), arquivo_uri: s('Arquivo recebido (privado)'), arquivo_nome: s('Nome do arquivo recebido'), midia_id: s('Mídia recebida no WhatsApp (id na Meta)'), midia_status: e(['PENDENTE', 'OK', 'ERRO', 'GRANDE'], 'Download da mídia'), midia_tipo: s('image, document, audio, video'), midia_tentativas: n('Tentativas de download da mídia'),
     },
     required: ['empresa_id', 'caso_id', 'canal', 'tipo_interacao', 'data_hora'],
   },
