@@ -5,6 +5,8 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { hs, sair as sairDoSistema, DEMO, restaurarDemo } from './api.js';
 import { useSessao } from './sessao.jsx';
 import { rotulo, dataHora, data } from './format.js';
+import { Ic } from './icones.jsx';
+import { Bell, Lock, Menu, ExternalLink } from 'lucide-react';
 
 export const MENU_EMPRESA = [
   { secao: 'Visão geral', itens: [{ to: '/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' }, { to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' }] },
@@ -33,7 +35,7 @@ export const MENU_EMPRESA = [
 ];
 
 export const MENU_HS = [
-  { secao: 'Negócio', itens: [{ to: '/hs/negocio', r: 'Indicadores do negócio', p: 'plano.gerenciar' }, { to: '/hs/financeiro', r: 'Financeiro da empresa', p: 'financeiro.hs' }, { to: '/hs/leads', r: 'Diagnósticos e prospecção', p: 'lead.gerenciar', contador: 'leads' }, { to: '/hs/atendimento', r: 'Atendimento WhatsApp', p: 'lead.gerenciar' }, { to: '/hs/conteudo', r: 'Conteúdo e redes sociais', p: 'conteudo.ler' }, { to: 'https://mail.hostinger.com/', externo: true, r: 'E-mail (webmail) ↗', p: 'config.sistema' }] },
+  { secao: 'Negócio', itens: [{ to: '/hs/negocio', r: 'Indicadores do negócio', p: 'plano.gerenciar' }, { to: '/hs/financeiro', r: 'Financeiro da empresa', p: 'financeiro.hs' }, { to: '/hs/leads', r: 'Diagnósticos e prospecção', p: 'lead.gerenciar', contador: 'leads' }, { to: '/hs/atendimento', r: 'Atendimento WhatsApp', p: 'lead.gerenciar' }, { to: '/hs/conteudo', r: 'Conteúdo e redes sociais', p: 'conteudo.ler' }, { to: 'https://mail.hostinger.com/', externo: true, r: 'E-mail (webmail)', p: 'config.sistema' }] },
   { secao: 'Central de operações', itens: [
     { to: '/hs', r: 'Visão geral', p: 'relatorio.hs', fim: true },
     { to: '/hs/empresas', r: 'Empresas', p: 'empresa.gerenciar_todas' },
@@ -93,7 +95,7 @@ function Notificacoes() {
   return (
     <div style={{ position: 'relative' }} ref={ref}>
       <button className="btn icone" aria-label={`Notificações (${naoLidas} não lidas)`} onClick={() => { setAberto(!aberto); if (!aberto) carregar(); }}>
-        🔔{naoLidas > 0 && <span className="contador" style={{ position: 'absolute', top: -4, right: -4 }}>{naoLidas}</span>}
+        <Ic i={Bell} size={18} />{naoLidas > 0 && <span className="contador" style={{ position: 'absolute', top: -4, right: -4 }}>{naoLidas}</span>}
       </button>
       {aberto && (
         <div className="pop">
@@ -181,9 +183,9 @@ export function Layout() {
             const itens = g.itens.filter(permitido);
             if (!itens.length) return null;
             return [<div key={g.secao} className="secao">{g.secao}</div>, ...itens.map((i) => (i.externo
-              ? <a key={i.to} href={i.to} target="_blank" rel="noreferrer noopener" title="contato@acorly.com.br: abre o webmail da Hostinger em outra aba"><span>{i.r}</span></a>
+              ? <a key={i.to} href={i.to} target="_blank" rel="noreferrer noopener" title="contato@acorly.com.br: abre o webmail da Hostinger em outra aba"><span>{i.r}</span><Ic i={ExternalLink} size={13} style={{ marginLeft: 'auto', opacity: 0.7 }} /></a>
               : <NavLink key={i.to} to={i.to} end={i.fim} className={({ isActive }) => (isActive ? 'ativo' : '')}>
-                <span>{i.r}</span>{i.recurso && s.acesso && !s.acesso.recursos?.includes(i.recurso) && <span className="cadeado" title="Disponível em um plano superior">🔒</span>}{i.contador && contadores[i.contador] > 0 && <span className="contador">{contadores[i.contador]}</span>}
+                <span>{i.r}</span>{i.recurso && s.acesso && !s.acesso.recursos?.includes(i.recurso) && <span className="cadeado" title="Disponível em um plano superior"><Ic i={Lock} size={13} /></span>}{i.contador && contadores[i.contador] > 0 && <span className="contador">{contadores[i.contador]}</span>}
               </NavLink>
             ))];
           })}
@@ -197,7 +199,7 @@ export function Layout() {
       <div className="principal">
         <header className="topo">
           <div className="row">
-            <button className="btn icone menu-btn" onClick={() => setAberta(!aberta)} aria-label="Abrir menu">☰</button>
+            <button className="btn icone menu-btn" onClick={() => setAberta(!aberta)} aria-label="Abrir menu"><Ic i={Menu} size={20} /></button>
             <div>
               <div style={{ fontWeight: 600 }}>{s.ehHS ? 'Equipe Acorly' : s.empresa?.nome_fantasia || s.empresa?.razao_social}</div>
               {!s.ehHS && s.empresa?.status !== 'ATIVA' && <div className="small" style={{ color: 'var(--alerta)' }}>Empresa: {rotulo(s.empresa?.status)}</div>}

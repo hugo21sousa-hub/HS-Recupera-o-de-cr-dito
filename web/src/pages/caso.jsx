@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Ic } from '../icones.jsx';
+import { Paperclip } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { hs, abrirLink } from '../api.js';
 import { useSessao } from '../sessao.jsx';
@@ -156,8 +158,8 @@ export function CasoDetalhe() {
               <div className="row small muted"><span>{dataHora(i.data_hora)}</span><Badge status="info">{rotulo(i.canal)}</Badge><span>{rotulo(i.tipo_interacao)}</span>{i.resultado && <Badge status={['RESPONDEU', 'PROMESSA_PAGAMENTO'].includes(i.resultado) ? 'CONFIRMADO' : ['RECUSA', 'CONTESTOU', 'SOLICITOU_INTERRUPCAO', 'NUMERO_INVALIDO'].includes(i.resultado) ? 'REJEITADO' : 'PENDENTE'}>{rotulo(i.resultado)}</Badge>}{i.cancelada && <span>(envio desfeito)</span>}{i.envio_assistido && !i.cancelada && <span>(WhatsApp aberto pelo sistema)</span>}{i.email_destino && <span>(e-mail para {i.email_destino})</span>}{!i.envio_automatico && !i.envio_assistido && ['MENSAGEM_ENVIADA'].includes(i.tipo_interacao) && <span>(registro manual)</span>}{i.envio_automatico && i.canal === 'WHATSAPP' && <span>(WhatsApp Business{i.status_entrega ? ` · ${{ sent: 'enviada', delivered: 'entregue', read: 'lida', failed: 'falhou' }[i.status_entrega] || i.status_entrega}` : ''})</span>}{i.recebida_por_integracao && <span>(recebida automaticamente)</span>}{i.do_caso_anterior && <Badge status="info">cobrança própria do credor</Badge>}</div>
               {i.mensagem && <div style={{ whiteSpace: 'pre-wrap' }}>{i.mensagem}</div>}
               {i.resposta && <div style={{ whiteSpace: 'pre-wrap' }}><strong>Resposta:</strong> {i.resposta}</div>}
-              {i.arquivo_uri ? <div><button className="btn sm" onClick={() => abrirLink(hs('urlArquivoInteracao', { interacao_id: i.id })).catch((e) => toast.erro(e))}>📎 Abrir {i.arquivo_nome || 'arquivo'}</button></div>
-                : i.midia_status && i.midia_status !== 'OK' ? <div className="small muted">📎 {i.arquivo_nome} ({{ PENDENTE: 'baixando o arquivo…', ERRO: 'não foi possível baixar o arquivo', GRANDE: 'arquivo grande demais para baixar' }[i.midia_status]})</div> : null}
+              {i.arquivo_uri ? <div><button className="btn sm" onClick={() => abrirLink(hs('urlArquivoInteracao', { interacao_id: i.id })).catch((e) => toast.erro(e))}><Ic i={Paperclip} /> Abrir {i.arquivo_nome || 'arquivo'}</button></div>
+                : i.midia_status && i.midia_status !== 'OK' ? <div className="small muted ic-txt"><Ic i={Paperclip} size={14} /> {i.arquivo_nome} ({{ PENDENTE: 'baixando o arquivo…', ERRO: 'não foi possível baixar o arquivo', GRANDE: 'arquivo grande demais para baixar' }[i.midia_status]})</div> : null}
               {i.observacoes && <div className="small muted">{i.observacoes}</div>}
               {i.proxima_acao && <div className="small">Próxima ação: {i.proxima_acao}</div>}
             </li>

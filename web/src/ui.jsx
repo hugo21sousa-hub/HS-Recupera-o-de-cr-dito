@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Ic } from './icones.jsx';
+import { ChevronLeft, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { hs } from './api.js';
 import { tom, rotulo, reaisParaCentavos, pctParaBps, centavosParaTexto, cpfValido, cnpjValido } from './format.js';
@@ -78,7 +80,7 @@ export function Cabecalho({ titulo, sub, children, voltar }) {
   return (
     <div className="cabecalho">
       <div>
-        {voltar && <Link to={voltar} className="small">← Voltar</Link>}
+        {voltar && <Link to={voltar} className="small ic-txt" style={{ gap: 2 }}><Ic i={ChevronLeft} size={15} /> Voltar</Link>}
         <h1>{titulo}</h1>
         {sub && <div className="sub">{sub}</div>}
       </div>
@@ -112,7 +114,7 @@ export function Modal({ titulo, onClose, children, rodape, grande }) {
   return (
     <div className="modal-fundo" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={`modal ${grande ? 'grande' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
-        <header><h2 style={{ margin: 0 }}>{titulo}</h2><button className="btn icone" onClick={onClose} aria-label="Fechar">✕</button></header>
+        <header><h2 style={{ margin: 0 }}>{titulo}</h2><button className="btn icone" onClick={onClose} aria-label="Fechar"><Ic i={X} size={18} /></button></header>
         <div className="corpo">{children}</div>
         {rodape && <footer>{rodape}</footer>}
       </div>

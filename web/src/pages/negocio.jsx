@@ -108,7 +108,7 @@ function VisitasSite() {
             Contagem anônima e sem cookies: não guardamos IP nem identificamos ninguém, e robôs são ignorados. Para saber qual post trouxe a visita, use links com etiqueta, por exemplo na bio do Instagram: <span style={{ userSelect: 'all' }}>acorly.com.br/?utm_source=instagram&amp;utm_campaign=bio</span>. Não contam: acessos de quem está logado e de aparelhos da equipe (todo aparelho em que alguém da equipe Acorly entra no sistema passa a ser ignorado, mesmo depois de sair da conta).
           </p>
           <div className="row small" style={{ gap: 8, alignItems: 'center' }}>
-            <span>{ignorado ? '✓ As visitas deste aparelho não contam.' : 'As visitas deste aparelho estão sendo contadas.'}</span>
+            <span>{ignorado ? 'As visitas deste aparelho não contam.' : 'As visitas deste aparelho estão sendo contadas.'}</span>
             <button className="btn sm" onClick={alternarAparelho}>{ignorado ? 'Voltar a contar este aparelho' : 'Não contar este aparelho'}</button>
           </div>
           <span className="small muted">Para o seu celular não contar: entre no sistema uma vez por ele (no mesmo navegador que você usa para abrir o site).</span>

@@ -134,7 +134,7 @@ test('classificação pelo robô: interessado avisa, agora não volta em 60 dias
     { id: 'nao-existe', classificacao: 'INTERESSADO' },
   ]);
   assert.deepEqual(r, { classificadas: 3, ignoradas: 1 });
-  assert.ok((await t.db.Notificacao.filter({})).some((n) => n.titulo === '🔥 Interessado: Escola 1'));
+  assert.ok((await t.db.Notificacao.filter({})).some((n) => n.titulo === 'Interessado: Escola 1'));
   const [l2] = await t.db.Lead.filter({ email: 'contato@escola2.com.br' });
   assert.equal(l2.retomar_em, '2027-01-10');
   const [l3] = await t.db.Lead.filter({ email: 'contato@escola3.com.br' });

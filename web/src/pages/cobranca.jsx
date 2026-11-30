@@ -9,7 +9,7 @@ import { TabelaComissao } from './comissao.jsx';
 const STATUS_CASO = ['AGUARDANDO_VALIDACAO', 'AGUARDANDO_OPERADOR', 'ATRIBUIDO', 'PRIMEIRO_CONTATO_PENDENTE', 'EM_CONTATO', 'DEVEDOR_RESPONDEU', 'EM_NEGOCIACAO', 'ACORDO_AGUARDANDO_PAGAMENTO', 'PAGAMENTO_INFORMADO', 'PAGAMENTO_EM_CONFIRMACAO', 'PARCIALMENTE_RECUPERADO', 'RECUPERADO_INTEGRALMENTE', 'SEM_SUCESSO', 'SUSPENSO', 'CONTESTACAO'];
 
 export const colunasCaso = ({ credor = false, selecao } = {}) => [
-  ...(selecao ? [{ titulo: '✓', render: (c) => <input type="checkbox" aria-label="Selecionar caso" checked={selecao.sel.includes(c.id)} onChange={(e) => selecao.set(e.target.checked ? [...selecao.sel, c.id] : selecao.sel.filter((x) => x !== c.id))} /> }] : []),
+  ...(selecao ? [{ titulo: '', render: (c) => <input type="checkbox" aria-label="Selecionar caso" checked={selecao.sel.includes(c.id)} onChange={(e) => selecao.set(e.target.checked ? [...selecao.sel, c.id] : selecao.sel.filter((x) => x !== c.id))} /> }] : []),
   ...(credor ? [{ titulo: 'Credor', campo: 'credor' }] : []),
   { titulo: 'Devedor', render: (c) => <Link to={`/casos/${c.id}`}>{c.devedor_nome}</Link> },
   { titulo: 'Original', num: true, render: (c) => brl(c.valor_original_centavos) },
@@ -83,7 +83,7 @@ function AdicionarDividas({ carteira_id, onClose, onFeito }) {
     <Modal titulo="Adicionar dívidas" grande onClose={onClose} rodape={<><span className="muted small" style={{ marginRight: 'auto' }}>{sel.length} selecionada(s)</span><button className="btn" onClick={onClose}>Cancelar</button><button className="btn prim" disabled={!sel.length || enviando} onClick={salvar}>Adicionar</button></>}>
       <Tabela acao="listarDividas" payload={{ filtros: { modalidade_cobranca: 'AUTOCONTRATADA' } }} pageSize={10}
         filtros={[{ nome: 'status_financeiro', rotulo: 'Status', opcoes: ['EM_ABERTO', 'PARCIALMENTE_PAGA', 'EM_ACORDO'] }]} colunas={[
-          { titulo: '✓', render: (d) => <input type="checkbox" aria-label="Selecionar" checked={sel.includes(d.id)} onChange={(e) => setSel(e.target.checked ? [...sel, d.id] : sel.filter((x) => x !== d.id))} /> },
+          { titulo: '', render: (d) => <input type="checkbox" aria-label="Selecionar" checked={sel.includes(d.id)} onChange={(e) => setSel(e.target.checked ? [...sel, d.id] : sel.filter((x) => x !== d.id))} /> },
           { titulo: 'Devedor', campo: 'devedor_nome' }, { titulo: 'Referência', render: (d) => d.documento_referencia || d.descricao || '—' },
           { titulo: 'Vencimento', render: (d) => data(d.data_vencimento) }, { titulo: 'Saldo', num: true, render: (d) => brl(d.saldo_atual_centavos) }, { titulo: 'Status', render: (d) => <Badge status={d.status_financeiro} /> },
         ]} />
@@ -195,7 +195,7 @@ export function Encaminhar() {
           )}
           {tipo === 'DIVIDAS' && (
             <Tabela acao="listarDividas" payload={{ filtros: { modalidade_cobranca: 'AUTOCONTRATADA' } }} pageSize={10} colunas={[
-              { titulo: '✓', render: (d) => <input type="checkbox" aria-label="Selecionar" checked={dividas.includes(d.id)} onChange={(e) => setDividas(e.target.checked ? [...dividas, d.id] : dividas.filter((x) => x !== d.id))} /> },
+              { titulo: '', render: (d) => <input type="checkbox" aria-label="Selecionar" checked={dividas.includes(d.id)} onChange={(e) => setDividas(e.target.checked ? [...dividas, d.id] : dividas.filter((x) => x !== d.id))} /> },
               { titulo: 'Devedor', campo: 'devedor_nome' }, { titulo: 'Vencimento', render: (d) => data(d.data_vencimento) }, { titulo: 'Saldo', num: true, render: (d) => brl(d.saldo_atual_centavos) }, { titulo: 'Status', render: (d) => <Badge status={d.status_financeiro} /> },
             ]} vazio={<Vazio titulo="Nenhuma dívida encontrada">Aqui aparecem as dívidas cadastradas que ainda estão com a sua empresa. Cadastre a dívida em <Link to="/dividas">Dívidas</Link> (o devedor sozinho não basta) ou confira se ela já foi encaminhada em <Link to="/cobranca-hs">Cobranças Acorly</Link>.</Vazio>} />
           )}

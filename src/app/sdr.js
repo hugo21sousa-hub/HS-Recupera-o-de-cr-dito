@@ -152,7 +152,7 @@ export async function processarRespostas(ctx, mensagens = []) {
     Object.assign(lead, await ctx.db.Lead.update(lead.id, patch));
     if (naoQuer) { r.nao_quer++; continue; }
     r.respostas++;
-    await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo: `📩 ${lead.empresa} respondeu`, mensagem: texto.slice(0, 180) || base.assunto, link: '/hs/leads' });
+    await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo: `${lead.empresa} respondeu`, mensagem: texto.slice(0, 180) || base.assunto, link: '/hs/leads' });
   }
   return r;
 }
@@ -210,7 +210,7 @@ export async function classificarRespostas(ctx, itens = []) {
       if (classe === 'NAO_QUER') await ctx.db.Lead.update(l.id, { nao_receber_comercial: true, status: 'PERDIDO', cadencia_fim: 'Pediu para não receber' });
       if (classe === 'AGORA_NAO') await ctx.db.Lead.update(l.id, { retomar_em: somaDias(hojeBrasilia(ctx), DIAS_RETOMAR), cadencia_fim: `Agora não: volta em ${DIAS_RETOMAR} dias` });
       if (classe === 'INTERESSADO' || classe === 'PERGUNTA') {
-        await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo: `${classe === 'INTERESSADO' ? '🔥 Interessado' : '❓ Pergunta'}: ${l.empresa}`, mensagem: resumo || x.texto.slice(0, 180), link: '/hs/leads' });
+        await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo: `${classe === 'INTERESSADO' ? 'Interessado' : 'Pergunta'}: ${l.empresa}`, mensagem: resumo || x.texto.slice(0, 180), link: '/hs/leads' });
       }
     }
     r.classificadas++;

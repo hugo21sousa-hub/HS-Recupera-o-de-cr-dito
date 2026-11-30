@@ -1,4 +1,6 @@
 // Envio de mensagens ao devedor (WhatsApp assistido e e-mail) e registro de respostas.
+import { Ic } from './icones.jsx';
+import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { hs, abrirLink, enviarArquivo } from './api.js';
 import { Modal, useApi, useExecutar, Badge } from './ui.jsx';
@@ -184,7 +186,7 @@ export function PagamentosAcordo({ acordo, podeInformar, podeEnviar, emailDispon
           <tr key={p.id}>
             <td>{p.numero === 0 ? 'Entrada' : p.numero}</td><td>{data(p.vencimento)}</td><td className="num">{brl(p.aberta ? p.saldo_centavos : p.valor_original_centavos)}</td>
             <td><Badge status={p.status} /></td>
-            <td className="small">{p.forma ? <>{[p.forma.tem_boleto || p.forma.linha_digitavel ? 'Boleto' : null, p.forma.pix_copia_cola ? (p.forma.automatico ? 'Pix automático' : 'Pix') : null, p.forma.link_pagamento ? 'Link' : null].filter(Boolean).join(' + ')}{p.substituicoes > 0 && !p.forma.automatico && <span className="muted"> (atualizado)</span>}{p.forma.pagina && <div><a href={p.forma.pagina} target="_blank" rel="noreferrer">Página de pagamento ↗</a>{p.forma.txid && <span className="muted"> · {p.forma.txid}</span>}</div>}</> : p.aberta ? <span style={{ color: 'var(--alerta)' }}>Pendente</span> : '—'}</td>
+            <td className="small">{p.forma ? <>{[p.forma.tem_boleto || p.forma.linha_digitavel ? 'Boleto' : null, p.forma.pix_copia_cola ? (p.forma.automatico ? 'Pix automático' : 'Pix') : null, p.forma.link_pagamento ? 'Link' : null].filter(Boolean).join(' + ')}{p.substituicoes > 0 && !p.forma.automatico && <span className="muted"> (atualizado)</span>}{p.forma.pagina && <div><a href={p.forma.pagina} target="_blank" rel="noreferrer">Página de pagamento <Ic i={ExternalLink} size={13} /></a>{p.forma.txid && <span className="muted"> · {p.forma.txid}</span>}</div>}</> : p.aberta ? <span style={{ color: 'var(--alerta)' }}>Pendente</span> : '—'}</td>
             <td className="small">{p.forma?.enviado_ao_devedor_em ? dataHora(p.forma.enviado_ao_devedor_em) : '—'}</td>
             <td className="right"><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
               {p.forma?.tem_boleto && <button className="btn sm" onClick={() => verBoleto(p.forma)}>Ver boleto</button>}

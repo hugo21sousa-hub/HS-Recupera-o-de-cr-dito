@@ -442,3 +442,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 @media (max-width: 860px) { .calc { grid-template-columns: minmax(0, 1fr); } .calc-entradas, .calc-resultado { padding: 20px 16px; } .calc-cta { align-self: stretch; text-align: center; } }
 
 @media (max-width: 760px) { .atendimento-grade { grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* Ícones (flat, traço) */
+.ic { display: inline-block; flex-shrink: 0; vertical-align: -3px; }
+.ic-txt { display: inline-flex; align-items: center; gap: 6px; }
+.ic-chip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; }
+.ic-chip .ic { vertical-align: 0; }
+.ic-chip-azul { background: var(--azul-claro); color: var(--azul); }
+.ic-chip-ok { background: var(--ok-bg); color: var(--ok); }
+.ic-chip-alerta { background: var(--alerta-bg); color: var(--alerta); }
+.ic-chip-critico { background: var(--critico-bg); color: var(--critico); }
+.ic-chip-neutro { background: #eef1f5; color: var(--texto-2); }
+.ic-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.btn.sm .ic { width: 15px; height: 15px; }

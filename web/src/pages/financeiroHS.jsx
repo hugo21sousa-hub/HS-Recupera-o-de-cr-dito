@@ -1,4 +1,6 @@
 // Financeiro da empresa (superadmin): contas a pagar, lançamentos, despesas recorrentes (equipe, sistemas…) e DRE mensal.
+import { Ic } from '../icones.jsx';
+import { Lock } from 'lucide-react';
 import { useState } from 'react';
 import { hs, abrirLink, enviarArquivo, baixarArquivo } from '../api.js';
 import { Cabecalho, Abas, Modal, Badge, Stat, Vazio, Carregando, ErroCarga, useApi, useExecutar, useToast } from '../ui.jsx';
@@ -265,12 +267,12 @@ function DRE({ r, onMudou }) {
               <strong className="small">Últimos 6 meses</strong>
               <table className="small"><thead><tr><th>Mês</th><th className="num">Receita</th><th className="num">Lucro</th><th className="num">Margem</th></tr></thead><tbody>
                 {d.historico.map((h) => (
-                  <tr key={h.mes}><td>{mesAbrev(h.mes)}{h.fechado ? ' ✓' : ''}</td>
+                  <tr key={h.mes}><td className="ic-txt">{mesAbrev(h.mes)}{h.fechado ? <Ic i={Lock} size={13} cor="var(--texto-3)" titulo="Mês fechado" /> : null}</td>
                     <td className="num"><div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end' }}><span style={{ display: 'inline-block', height: 6, borderRadius: 3, background: 'var(--azul)', width: `${Math.round((Math.abs(h.receita_bruta_centavos) / maxHist) * 60)}px` }} />{brl(h.receita_bruta_centavos)}</div></td>
                     <td className="num" style={{ color: h.lucro_centavos < 0 ? 'var(--critico)' : undefined }}>{brl(h.lucro_centavos)}</td><td className="num">{margem(h.margem_bps, h.receita_bruta_centavos)}</td></tr>
                 ))}
               </tbody></table>
-              <span className="small muted">✓ = mês fechado.</span>
+              <span className="small muted ic-txt"><Ic i={Lock} size={13} /> = mês fechado.</span>
             </div>
             {d.impostos_estimados && <div className="aviso info small">Os impostos deste mês foram <strong>estimados</strong> pela alíquota de {(d.aliquota_bps / 100).toFixed(2).replace('.', ',')}%. Quando pagar o DAS, lance-o na categoria "Impostos sobre o faturamento" com a competência do mês: o valor real substitui a estimativa.</div>}
             {!d.aliquota_bps && !d.impostos_estimados && <div className="aviso info small">Configure a alíquota de impostos na aba "Configurações" para o DRE estimar os impostos enquanto o DAS não é lançado.</div>}

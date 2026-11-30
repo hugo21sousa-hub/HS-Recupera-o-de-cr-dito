@@ -1,5 +1,7 @@
 // Atendimento WhatsApp (equipe Acorly): conversas de quem chamou no número da API.
 // A IA qualifica; quando ela passa a conversa (ou a equipe assume), a resposta é feita por aqui.
+import { Ic } from '../icones.jsx';
+import { Bot, UserRound, Paperclip, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Cabecalho, Carregando, Vazio, useApi, useExecutar, useToast } from '../ui.jsx';
@@ -7,7 +9,7 @@ import { hs, enviarArquivo as subirArquivo, abrirLink } from '../api.js';
 import { dataHora, mascaraFone } from '../format.js';
 import { useSessao } from '../sessao.jsx';
 
-const STATUS = { IA: ['🤖 Com a IA', 'info'], HUMANO: ['🙋 Com a equipe', 'PENDENTE'], ENCERRADA: ['Encerrada', 'CANCELADA'] };
+const STATUS = { IA: ['Com a IA', 'info', Bot], HUMANO: ['Com a equipe', 'PENDENTE', UserRound], ENCERRADA: ['Encerrada', 'CANCELADA'] };
 const AUTOR = { CLIENTE: 'Cliente', IA: 'IA', EQUIPE: 'Equipe', SISTEMA: 'Sistema' };
 const FILTROS = [['', 'Todas'], ['HUMANO', 'Com a equipe'], ['IA', 'Com a IA'], ['ENCERRADA', 'Encerradas']];
 
@@ -43,7 +45,7 @@ function Conversa({ id, onMudou }) {
       <div className="card stack" style={{ gap: 6 }}>
         <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
           <div>
-            <strong>{nomeDe(c)}</strong> <Badge status={STATUS[c.status][1]}>{STATUS[c.status][0]}</Badge>
+            <strong>{nomeDe(c)}</strong> <Badge status={STATUS[c.status][1]}>{STATUS[c.status][2] && <Ic i={STATUS[c.status][2]} size={13} />} {STATUS[c.status][0]}</Badge>
             <div className="small muted">+{c.telefone}{c.nome_perfil ? ` · perfil "${c.nome_perfil}"` : ''}{data.lead ? <> · <Link to="/hs/leads">contato em Pedidos e contatos</Link></> : null}</div>
           </div>
           <div className="row" style={{ gap: 4 }}>
@@ -59,8 +61,8 @@ function Conversa({ id, onMudou }) {
       <div className="card" style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {data.mensagens.map((m) => (
           <div key={m.id} style={{ alignSelf: m.de === 'CLIENTE' ? 'flex-start' : m.de === 'SISTEMA' ? 'center' : 'flex-end', maxWidth: '80%' }}>
-            <div style={{ whiteSpace: 'pre-wrap', padding: '8px 12px', borderRadius: 12, background: m.de === 'CLIENTE' ? 'var(--bg)' : m.de === 'SISTEMA' ? 'transparent' : m.de === 'IA' ? '#e8efff' : '#dcf8c6', border: m.de === 'SISTEMA' ? '1px dashed var(--borda)' : 'none', fontSize: 14 }}>{m.arquivo_uri ? <button className="btn sm" style={{ marginBottom: 4 }} onClick={() => abrirLink(hs('urlArquivoConversaWhatsApp', { mensagem_id: m.id })).catch((e) => toast.erro(e))}>Abrir arquivo</button> : m.midia_status && m.midia_status !== 'OK' ? <div className="small muted">📎 {{ PENDENTE: 'baixando o arquivo…', ERRO: 'não foi possível baixar o arquivo', GRANDE: 'arquivo grande demais para baixar' }[m.midia_status]}</div> : null}{m.texto}</div>
-            <div className="small muted" style={{ textAlign: m.de === 'CLIENTE' ? 'left' : 'right' }}>{AUTOR[m.de]} · {dataHora(m.em)}{m.erro ? ` · ⚠️ não enviada: ${m.erro}` : ''}</div>
+            <div style={{ whiteSpace: 'pre-wrap', padding: '8px 12px', borderRadius: 12, background: m.de === 'CLIENTE' ? 'var(--bg)' : m.de === 'SISTEMA' ? 'transparent' : m.de === 'IA' ? '#e8efff' : '#dcf8c6', border: m.de === 'SISTEMA' ? '1px dashed var(--borda)' : 'none', fontSize: 14 }}>{m.arquivo_uri ? <button className="btn sm" style={{ marginBottom: 4 }} onClick={() => abrirLink(hs('urlArquivoConversaWhatsApp', { mensagem_id: m.id })).catch((e) => toast.erro(e))}>Abrir arquivo</button> : m.midia_status && m.midia_status !== 'OK' ? <div className="small muted ic-txt"><Ic i={Paperclip} size={14} /> {{ PENDENTE: 'baixando o arquivo…', ERRO: 'não foi possível baixar o arquivo', GRANDE: 'arquivo grande demais para baixar' }[m.midia_status]}</div> : null}{m.texto}</div>
+            <div className="small muted" style={{ textAlign: m.de === 'CLIENTE' ? 'left' : 'right' }}>{AUTOR[m.de]} · {dataHora(m.em)}{m.erro ? <span style={{ color: 'var(--critico)' }}> · <Ic i={TriangleAlert} size={13} /> não enviada: {m.erro}</span> : ''}</div>
           </div>
         ))}
         <div ref={fim} />
@@ -70,7 +72,7 @@ function Conversa({ id, onMudou }) {
           <textarea rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={c.status === 'IA' ? 'Escreva para assumir a conversa (a IA para de responder)…' : 'Escreva sua resposta…'} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && texto.trim()) enviar(); }} />
           <div className="row between"><span className="small muted">Ctrl+Enter envia. A janela grátis de 24 h fecha em {dataHora(new Date(Date.parse(c.ultima_cliente_em) + 24 * 3600e3).toISOString())}.</span><div className="row" style={{ gap: 6 }}>
             <input ref={inputArq} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.xlsx,.csv,.txt" onChange={(e) => e.target.files[0] && enviarArq({ file: e.target.files[0] })} />
-            <button className="btn" disabled={subindo} title="Enviar um arquivo (PDF, imagem, planilha). O texto da caixa vai como legenda." onClick={() => inputArq.current?.click()}>{subindo ? 'Enviando…' : '📎 Arquivo'}</button>
+            <button className="btn" disabled={subindo} title="Enviar um arquivo (PDF, imagem, planilha). O texto da caixa vai como legenda." onClick={() => inputArq.current?.click()}>{subindo ? 'Enviando…' : <><Ic i={Paperclip} /> Arquivo</>}</button>
             <button className="btn" disabled={subindo} title="Envia o PDF da carta de apresentação da Acorly. O texto da caixa vai como legenda." onClick={() => enviarArq({ material: 'CARTA' })}>Carta de apresentação</button>
             <button className="btn prim" disabled={enviando || subindo || !texto.trim()} onClick={enviar}>Enviar</button>
           </div></div>
@@ -80,7 +82,7 @@ function Conversa({ id, onMudou }) {
   );
 }
 
-const STATUS_NUMERO = { CONNECTED: 'Conectado ✅', PENDING: 'Pendente: falta ativar', DISCONNECTED: 'Desconectado', FLAGGED: 'Sinalizado pela Meta', RESTRICTED: 'Restrito', BANNED: 'Bloqueado', MIGRATED: 'Migrado' };
+const STATUS_NUMERO = { CONNECTED: 'Conectado', PENDING: 'Pendente: falta ativar', DISCONNECTED: 'Desconectado', FLAGGED: 'Sinalizado pela Meta', RESTRICTED: 'Restrito', BANNED: 'Bloqueado', MIGRATED: 'Migrado' };
 
 function NumeroWhatsApp() {
   const sessao = useSessao();
@@ -136,7 +138,7 @@ export function AtendimentoWhatsApp() {
             {data.itens.map((c) => (
               <button key={c.id} onClick={() => setAberta(c.id)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', border: 0, borderBottom: '1px solid var(--borda)', background: aberta === c.id ? 'var(--bg)' : 'transparent', cursor: 'pointer' }}>
                 <div className="row between"><strong style={{ fontWeight: c.nao_lida ? 700 : 500 }}>{c.nao_lida ? '● ' : ''}{nomeDe(c)}</strong><span className="small muted">{dataHora(c.ultima_mensagem_em || c.criada_em)}</span></div>
-                <div className="small"><Badge status={STATUS[c.status][1]}>{STATUS[c.status][0]}</Badge></div>
+                <div className="small"><Badge status={STATUS[c.status][1]}>{STATUS[c.status][2] && <Ic i={STATUS[c.status][2]} size={13} />} {STATUS[c.status][0]}</Badge></div>
                 <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.ultima_de === 'CLIENTE' ? '' : `${AUTOR[c.ultima_de] || ''}: `}{c.ultima}</div>
               </button>
             ))}

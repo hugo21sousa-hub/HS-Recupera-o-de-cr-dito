@@ -177,7 +177,7 @@ test('equipe envia arquivo ou a carta de apresentação pela conversa (com legen
   await t.ok(S, 'enviarArquivoConversaWhatsApp', { id: c.id, file_uri: 'arq_x' });
   assert.deepEqual(enviados.map((e) => [e.para, e.nome, e.legenda]), [[TEL, 'Carta de apresentação - Acorly.pdf', 'Segue nossa carta, Thamires!'], [TEL, 'proposta.pdf', '']]);
   const ms = (await t.db.MensagemWhatsApp.filter({ conversa_id: c.id })).filter((m) => m.de === 'EQUIPE');
-  assert.match(ms[0].texto, /📎 Carta de apresentação/);
+  assert.match(ms[0].texto, /Arquivo: Carta de apresentação/);
   const [c2] = await t.db.ConversaWhatsApp.filter({});
   assert.equal(c2.status, 'HUMANO', 'quem envia assume a conversa (a IA para)');
   const u = await t.ok(S, 'urlArquivoConversaWhatsApp', { mensagem_id: ms[1].id });

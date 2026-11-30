@@ -1,5 +1,7 @@
 // Página pública de pagamento de uma parcela: Pix (QR Code e copia e cola) gerado com a chave do credor.
 // Funciona como um "boleto Pix": pode ser impressa ou salva em PDF. Não mostra dados pessoais do devedor.
+import { Ic } from '../icones.jsx';
+import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -51,7 +53,7 @@ export function PagarPix() {
             </div>
             <div className="pagar-codigo"><code>{d.pix_copia_cola}</code></div>
             <div className="row pagar-acoes">
-              <button className="btn prim" onClick={copiar}>{copiado ? '✓ Código copiado' : 'Copiar código Pix'}</button>
+              <button className="btn prim" onClick={copiar}>{copiado ? <><Ic i={Check} /> Código copiado</> : 'Copiar código Pix'}</button>
               <button className="btn" onClick={() => window.print()}>Imprimir ou salvar em PDF</button>
             </div>
           </>

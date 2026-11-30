@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Ic } from '../icones.jsx';
+import { ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useApi, Cabecalho, Stat, Carregando, ErroCarga, Badge, Vazio } from '../ui.jsx';
 import { useSessao } from '../sessao.jsx';
@@ -106,8 +108,8 @@ function ResumoHoje() {
   const p = h.por_tipo;
   const partes = [[p.PROMESSA, 'promessa', 'promessas'], [p.RESPONDEU, 'resposta esperando', 'respostas esperando'], [p.PARCELA, 'parcela de acordo', 'parcelas de acordo'], [p.RETORNO, 'retorno', 'retornos'], [p.SEM_CONTATO + p.SEM_RETORNO, 'devedor sem contato recente', 'devedores sem contato recente']].filter(([n]) => n > 0).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
   return h.total > 0
-    ? <div className="aviso info row between" style={{ flexWrap: 'wrap', gap: 8 }}><span>📋 <strong>Hoje você tem {h.total} {h.total === 1 ? 'cobrança' : 'cobranças'} para fazer:</strong> {partes.join(', ')}.</span><Link className="btn sm prim" to="/hoje">Cobrar hoje</Link></div>
-    : <div className="aviso info small">📋 Nada pendente em <Link to="/hoje">Cobrar hoje</Link>. Tudo em dia.</div>;
+    ? <div className="aviso info row between" style={{ flexWrap: 'wrap', gap: 8 }}><span className="ic-txt" style={{ flexWrap: 'wrap' }}><Ic i={ClipboardList} cor="var(--azul)" /> <strong>Hoje você tem {h.total} {h.total === 1 ? 'cobrança' : 'cobranças'} para fazer:</strong> {partes.join(', ')}.</span><Link className="btn sm prim" to="/hoje">Cobrar hoje</Link></div>
+    : <div className="aviso info small ic-txt"><Ic i={ClipboardList} cor="var(--azul)" /> Nada pendente em <Link to="/hoje">Cobrar hoje</Link>. Tudo em dia.</div>;
 }
 
 export function PainelEmpresa() {

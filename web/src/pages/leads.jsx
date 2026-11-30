@@ -1,4 +1,6 @@
 // Pedidos de diagnóstico gratuito (leads do site): acompanhamento comercial da equipe.
+import { Ic } from '../icones.jsx';
+import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { hs, abrirLink, baixarArquivo } from '../api.js';
 import { Tabela, Badge, Cabecalho, Modal, Vazio, Abas, Carregando, useApi, useExecutar, useToast } from '../ui.jsx';
@@ -100,7 +102,7 @@ function Abordar({ lead, prospect, onClose, onFeito }) {
           <div className="campo"><label>Empresa *</label><input value={v.empresa} onChange={set('empresa')} placeholder={!travado && v.para && GRATUITOS.test(v.para) ? 'Digite o nome da empresa' : 'Preenchido pelo e-mail'} /></div>
           <div className="campo"><label>Segmento</label><select value={v.segmento} onChange={mudarSegmento}><option value="">—</option>{Object.entries(SEGMENTOS).map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></div>
           {!travado && <div className="campo"><label>WhatsApp (opcional)</label><input value={v.whatsapp} onChange={set('whatsapp')} /></div>}
-          <div className="campo"><label>Modelo</label><select value={v.modelo_id} onChange={(e) => escolher(e.target.value)}>{prospect?.email_sugerido && <option value="">✨ Escrito para esta empresa (busca diária)</option>}{ativos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></div>
+          <div className="campo"><label>Modelo</label><select value={v.modelo_id} onChange={(e) => escolher(e.target.value)}>{prospect?.email_sugerido && <option value="">Escrito para esta empresa (busca diária)</option>}{ativos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></div>
         </div>
         <div className="row between"><span className="small muted">O e-mail sai de contato@acorly.com.br, com a marca Acorly e o link "não quero mais receber". Respostas chegam no webmail.</span><button type="button" className="btn sm" onClick={() => setEditar(!editar)}>{editar ? 'Ver prévia' : 'Ajustar texto deste envio'}</button></div>
         {editar ? (
@@ -399,7 +401,7 @@ function ListaDoDia({ recarregar, onMudou, onEmail }) {
         { titulo: 'Contato', render: (p) => <>{p.contato_nome && <div>{p.contato_nome}{p.contato_cargo ? <span className="small muted"> · {p.contato_cargo}</span> : ''}</div>}{p.email && <div className="small">{p.email}</div>}{(p.whatsapp || p.telefone) && <div className="small">{mascaraFone(p.whatsapp || p.telefone)}{p.whatsapp ? ' (WhatsApp)' : ''}</div>}<div className="small">{p.site && <a href={p.site} target="_blank" rel="noreferrer">site</a>}{p.site && ' · '}<a href={p.fonte_url} target="_blank" rel="noreferrer">fonte</a></div></> },
         { titulo: 'Abordar', render: (p) => (
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {p.email && <button className="btn sm prim" title={p.email_sugerido ? 'Abre com o e-mail escrito para esta empresa' : undefined} onClick={() => onEmail(p)}>{p.email_sugerido ? '✨ E-mail pronto' : 'E-mail'}</button>}
+            {p.email && <button className="btn sm prim" title={p.email_sugerido ? 'Abre com o e-mail escrito para esta empresa' : undefined} onClick={() => onEmail(p)}>{p.email_sugerido ? <><Ic i={Sparkles} /> E-mail pronto</> : 'E-mail'}</button>}
             {(p.whatsapp || p.telefone) && <button className="btn sm" onClick={() => whatsapp(p)}>WhatsApp</button>}
             {p.telefone && <button className="btn sm" onClick={() => setRegistrar({ p, canal: 'TELEFONE' })}>Liguei</button>}
             <button className="btn sm" title="Já abordei por outro meio" onClick={() => setRegistrar({ p })}>Registrar</button>
@@ -500,7 +502,7 @@ const STATUS_CAMPANHA = { AGUARDANDO: ['Aguardando a vez', 'PENDENTE'], ATIVA: [
 const STATUS_DEST = { PENDENTE: ['Na fila', 'PENDENTE'], ENVIADO: ['Enviado', 'ATIVA'], FALHA: ['Falhou', 'CANCELADA'], IGNORADO: ['Não enviado', 'CANCELADA'] };
 
 /** Disparo de e-mail marketing a partir de planilha (fila diária, até 50 por dia). */
-const CLASSE_SDR = { PENDENTE: ['Nova (aguardando leitura)', 'PENDENTE'], INTERESSADO: ['🔥 Interessado', 'ATIVA'], PERGUNTA: ['❓ Pergunta', 'info'], AGORA_NAO: ['⏳ Agora não', 'PENDENTE'], NAO_QUER: ['🚫 Não quer', 'CANCELADA'], OUTRO: ['Outro', 'info'], AUTOMATICA: ['Automática', 'info'] };
+const CLASSE_SDR = { PENDENTE: ['Nova (aguardando leitura)', 'PENDENTE'], INTERESSADO: ['Interessado', 'ATIVA'], PERGUNTA: ['Pergunta', 'info'], AGORA_NAO: ['Agora não', 'PENDENTE'], NAO_QUER: ['Não quer', 'CANCELADA'], OUTRO: ['Outro', 'info'], AUTOMATICA: ['Automática', 'info'] };
 
 function SdrAutomatico() {
   const { data, carregando, recarregar } = useApi('painelSdr', {});

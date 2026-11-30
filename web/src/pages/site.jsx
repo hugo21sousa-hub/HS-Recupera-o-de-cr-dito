@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Ic } from '../icones.jsx';
+import { Menu, Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { publico } from '../api.js';
 import { Marca } from '../layout.jsx';
@@ -110,7 +112,7 @@ export function Site() {
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <Link className="btn" to="/entrar">Entrar</Link>
             <Link className="btn prim site-oculta-cel" to="/cadastro">Criar conta</Link>
-            <button className="btn icone site-menu" aria-label="Abrir menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>☰</button>
+            <button className="btn icone site-menu" aria-label="Abrir menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Ic i={Menu} size={22} /></button>
           </div>
         </div>
       </header>
@@ -133,7 +135,7 @@ export function Site() {
           )} />
         </div>
       </section>
-      <Faixa itens={FAIXA.map((t) => <><b>✓</b> {t}</>)} className="site-faixa" velocidade={45} />
+      <Faixa itens={FAIXA.map((t) => <><Ic i={Check} size={16} cor="var(--azul)" /> {t}</>)} className="site-faixa" velocidade={45} />
 
       <section id="piloto" className="site-secao">
         <div className="site-largura">

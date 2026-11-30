@@ -81,7 +81,7 @@ export async function receberMensagemCliente(ctx, { telefone, texto, quando, nom
   const iaLigada = !!ctx.ia;
   if (!c) {
     c = await ctx.db.ConversaWhatsApp.create({ telefone: tel, nome_perfil: String(nome).slice(0, 80), status: iaLigada ? 'IA' : 'HUMANO', motivo_humano: iaLigada ? null : 'Atendimento automático desligado', respostas_ia: 0, qualificacao: {}, criada_em: agora });
-    if (!iaLigada) await avisar(ctx, `💬 Nova conversa no WhatsApp: ${nome || tel}`, texto);
+    if (!iaLigada) await avisar(ctx, `Nova conversa no WhatsApp: ${nome || tel}`, texto);
   } else if (c.status === 'ENCERRADA') {
     c = await ctx.db.ConversaWhatsApp.update(c.id, { status: iaLigada ? 'IA' : 'HUMANO', motivo_humano: iaLigada ? null : 'Atendimento automático desligado', respostas_ia: 0 });
   }
@@ -92,7 +92,7 @@ export async function receberMensagemCliente(ctx, { telefone, texto, quando, nom
   } else if (c.status === 'IA') {
     patch.pendente_ia = true;
   } else if (c.status === 'HUMANO' && c.lida_em) {
-    await avisar(ctx, `💬 ${c.qualificacao?.empresa || c.nome_perfil || tel} respondeu`, texto);
+    await avisar(ctx, `${c.qualificacao?.empresa || c.nome_perfil || tel} respondeu`, texto);
   }
   await ctx.db.ConversaWhatsApp.update(c.id, patch);
   return c.id;
@@ -157,7 +157,7 @@ export async function aplicarDecisao(ctx, id, d, ate) {
   const novas = ms.some((m) => m.de === 'CLIENTE' && ate && m.em > ate);
   if (!d || d.recusa) {
     await ctx.db.ConversaWhatsApp.update(id, { status: 'HUMANO', motivo_humano: 'A IA não conseguiu responder esta mensagem', passada_em: agoraISO(ctx), pendente_ia: false });
-    await avisar(ctx, `🙋 Atendimento: ${c.qualificacao?.empresa || c.nome_perfil || c.telefone} precisa de você`, 'A IA não conseguiu responder a última mensagem.');
+    await avisar(ctx, `Atendimento: ${c.qualificacao?.empresa || c.nome_perfil || c.telefone} precisa de você`, 'A IA não conseguiu responder a última mensagem.');
     return { texto: null };
   }
   const q = { ...(c.qualificacao || {}) };
@@ -171,7 +171,7 @@ export async function aplicarDecisao(ctx, id, d, ate) {
   else if (d.chamar_equipe || limite) {
     const motivo = String(d.motivo || (limite ? 'Conversa longa: a IA chegou ao limite de respostas' : 'Pediu para falar com a equipe')).slice(0, 300);
     Object.assign(patch, { status: 'HUMANO', motivo_humano: motivo, passada_em: agoraISO(ctx), pendente_ia: false });
-    await avisar(ctx, `🙋 Atendimento: ${q.empresa || c.nome_perfil || c.telefone} quer falar com você`, motivo);
+    await avisar(ctx, `Atendimento: ${q.empresa || c.nome_perfil || c.telefone} quer falar com você`, motivo);
   }
   await ctx.db.ConversaWhatsApp.update(id, patch);
   let texto = String(d.resposta || '').trim().slice(0, 1500);
@@ -184,7 +184,7 @@ export async function registrarEnvio(ctx, id, de, texto, { externo_id = null, er
   const em = agoraISO(ctx);
   await ctx.db.MensagemWhatsApp.create({ conversa_id: id, de, texto, em, externo_id, erro, autor_id });
   await ctx.db.ConversaWhatsApp.update(id, { ultima_mensagem_em: em });
-  if (erro) await avisar(ctx, '⚠️ Falha ao enviar no WhatsApp', erro);
+  if (erro) await avisar(ctx, 'Falha ao enviar no WhatsApp', erro);
 }
 
 async function respostasIAHoje(ctx) {
@@ -246,7 +246,7 @@ export async function processarAtendimentos({ transacao, ctxDe, ia, whatsapp, li
         if (await respostasIAHoje(ctx) >= limiteDiario) {
           const c = await getById(ctx, 'ConversaWhatsApp', id);
           await ctx.db.ConversaWhatsApp.update(id, { status: 'HUMANO', motivo_humano: 'Limite diário de respostas da IA atingido', passada_em: agoraISO(ctx), pendente_ia: false });
-          await avisar(ctx, `🙋 Atendimento: ${c.nome_perfil || c.telefone} está esperando`, 'A IA atingiu o limite de respostas do dia.');
+          await avisar(ctx, `Atendimento: ${c.nome_perfil || c.telefone} está esperando`, 'A IA atingiu o limite de respostas do dia.');
           return 'LIMITE';
         }
         return prepararTurno(ctx, id);
@@ -358,7 +358,7 @@ export const actions = {
       const externo_id = await ctx.whatsapp.enviarArquivo(c.telefone, { ...arq, legenda: cap });
       await ctx.db.ConversaWhatsApp.update(c.id, { status: 'HUMANO', assumida_por: ctx.user.id, pendente_ia: false, lida_em: agoraISO(ctx), ...(c.status === 'IA' ? { motivo_humano: 'Assumida pela equipe', passada_em: agoraISO(ctx) } : {}) });
       const em = agoraISO(ctx);
-      await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'EQUIPE', texto: `📎 ${arq.nome}${cap ? `\n${cap}` : ''}`, em, externo_id, autor_id: ctx.user.id, arquivo_uri: file_uri || null, arquivo_nome: arq.nome });
+      await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'EQUIPE', texto: `Arquivo: ${arq.nome}${cap ? `\n${cap}` : ''}`, em, externo_id, autor_id: ctx.user.id, arquivo_uri: file_uri || null, arquivo_nome: arq.nome });
       await ctx.db.ConversaWhatsApp.update(c.id, { ultima_mensagem_em: em });
       return { ok: true };
     },
