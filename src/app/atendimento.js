@@ -301,6 +301,43 @@ export const actions = {
       return { ok: true };
     },
   },
+  /** Envia um arquivo (enviado antes pelo upload privado) ou um material pronto (carta de apresentação, manual). */
+  enviarArquivoConversaWhatsApp: {
+    perm: 'lead.gerenciar',
+    async run(ctx, { id, file_uri, material, legenda }) {
+      exigirHS(ctx);
+      if (!ctx.whatsapp?.disponivel || !ctx.whatsapp.enviarArquivo) throw new ValidationError('O WhatsApp da API não está configurado no servidor.');
+      const c = await carregar(ctx, id);
+      if (!janelaAberta(c, ctx.now().getTime())) throw new ValidationError('Passaram mais de 24 horas desde a última mensagem do cliente. Pela regra da Meta, só dá para escrever com uma mensagem-modelo aprovada (paga).');
+      let arq;
+      if (material) {
+        arq = ctx.materialComercial ? await ctx.materialComercial(material) : null;
+        exigir(arq, 'Material não encontrado');
+      } else {
+        exigir(file_uri, 'Escolha o arquivo');
+        if (ctx.files?.reivindicar) exigir(await ctx.files.reivindicar(file_uri, ctx.authEmail), 'Arquivo inválido ou já utilizado');
+        arq = ctx.files?.conteudo ? await ctx.files.conteudo(file_uri) : null;
+        exigir(arq, 'Arquivo não encontrado');
+        exigir(['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain'].includes(arq.mime), 'Para o WhatsApp, envie PDF, imagem PNG/JPG, planilha (.xlsx/.csv) ou texto');
+      }
+      const cap = String(legenda || '').trim().slice(0, 1000);
+      const externo_id = await ctx.whatsapp.enviarArquivo(c.telefone, { ...arq, legenda: cap });
+      await ctx.db.ConversaWhatsApp.update(c.id, { status: 'HUMANO', assumida_por: ctx.user.id, pendente_ia: false, lida_em: agoraISO(ctx), ...(c.status === 'IA' ? { motivo_humano: 'Assumida pela equipe', passada_em: agoraISO(ctx) } : {}) });
+      const em = agoraISO(ctx);
+      await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'EQUIPE', texto: `📎 ${arq.nome}${cap ? `\n${cap}` : ''}`, em, externo_id, autor_id: ctx.user.id, arquivo_uri: file_uri || null, arquivo_nome: arq.nome });
+      await ctx.db.ConversaWhatsApp.update(c.id, { ultima_mensagem_em: em });
+      return { ok: true };
+    },
+  },
+  urlArquivoConversaWhatsApp: {
+    perm: 'lead.gerenciar',
+    async run(ctx, { mensagem_id }) {
+      exigirHS(ctx);
+      const m = await getById(ctx, 'MensagemWhatsApp', mensagem_id);
+      exigir(m?.arquivo_uri && ctx.files?.signedUrl, 'Arquivo não disponível');
+      return { url: await ctx.files.signedUrl(m.arquivo_uri, 300) };
+    },
+  },
   statusNumeroWhatsApp: {
     perm: 'lead.gerenciar',
     async run(ctx) {

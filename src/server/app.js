@@ -88,7 +88,10 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   };
   // Manual do cliente (PDF em web/public): anexado ao e-mail de boas-vindas da assinatura
   const manualCliente = async () => { try { return await readFile(join(webDir, 'manual-acorly.pdf')); } catch { return null; } };
-  const integracoes = { email, descadastro, urlBase, manualCliente, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia };
+  // Materiais comerciais que a equipe envia pelo WhatsApp (arquivos públicos do site)
+  const MATERIAIS = { CARTA: ['carta-apresentacao-acorly.pdf', 'Carta de apresentação - Acorly.pdf'], MANUAL: ['manual-acorly.pdf', 'Manual do Cliente - Acorly.pdf'] };
+  const materialComercial = async (id) => { const m = MATERIAIS[id]; if (!m) return null; try { return { buffer: await readFile(join(webDir, m[0])), mime: 'application/pdf', nome: m[1] }; } catch { return null; } };
+  const integracoes = { email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia };
 
   /** Executa em transação; efeitos externos (e-mails) só depois do COMMIT. */
   async function transacao(fn) {

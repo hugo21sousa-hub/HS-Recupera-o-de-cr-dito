@@ -164,3 +164,45 @@ test('ativar o número: registra com PIN, liga a conta ao app e mostra a situaç
   await t.db.UsuarioPlataforma.create({ nome: 'Gestor', email: 'g@hs.com', perfil: 'GESTOR_OPERACOES_HS', empresa_id: null, status: 'ATIVO' });
   await t.falha('g@hs.com', 'ativarNumeroWhatsApp', { pin: '123456', waba_id: '1521292406761701' });
 });
+
+test('equipe envia arquivo ou a carta de apresentação pela conversa (com legenda); fora da janela de 24 h, não', async () => {
+  const t = await base();
+  const enviados = [];
+  t.whats.enviarArquivo = async (para, a) => { enviados.push({ para, nome: a.nome, mime: a.mime, legenda: a.legenda, tam: a.buffer.length }); return 'wamid.arq'; };
+  t.estado.extras.materialComercial = async (id) => (id === 'CARTA' ? { buffer: Buffer.from('%PDF-1.4 carta'), mime: 'application/pdf', nome: 'Carta de apresentação - Acorly.pdf' } : null);
+  t.estado.extras.files = { reivindicar: async () => true, conteudo: async () => ({ buffer: Buffer.from('%PDF proposta'), mime: 'application/pdf', nome: 'proposta.pdf' }), signedUrl: async (u) => `/arquivos/${u}` };
+  await t.recebe('Pode mandar a proposta comercial?');
+  const [c] = await t.db.ConversaWhatsApp.filter({});
+  await t.ok(S, 'enviarArquivoConversaWhatsApp', { id: c.id, material: 'CARTA', legenda: 'Segue nossa carta, Thamires!' });
+  await t.ok(S, 'enviarArquivoConversaWhatsApp', { id: c.id, file_uri: 'arq_x' });
+  assert.deepEqual(enviados.map((e) => [e.para, e.nome, e.legenda]), [[TEL, 'Carta de apresentação - Acorly.pdf', 'Segue nossa carta, Thamires!'], [TEL, 'proposta.pdf', '']]);
+  const ms = (await t.db.MensagemWhatsApp.filter({ conversa_id: c.id })).filter((m) => m.de === 'EQUIPE');
+  assert.match(ms[0].texto, /📎 Carta de apresentação/);
+  const [c2] = await t.db.ConversaWhatsApp.filter({});
+  assert.equal(c2.status, 'HUMANO', 'quem envia assume a conversa (a IA para)');
+  const u = await t.ok(S, 'urlArquivoConversaWhatsApp', { mensagem_id: ms[1].id });
+  assert.match(u.url, /arq_x/);
+  await t.falha(S, 'enviarArquivoConversaWhatsApp', { id: c.id, material: 'NAO_EXISTE' }, 422);
+  t.passa(25 * 60);
+  await t.falha(S, 'enviarArquivoConversaWhatsApp', { id: c.id, material: 'CARTA' }, 422);
+});
+
+test('envio de arquivo na API da Meta: sobe a mídia e manda como documento (PDF) ou imagem (JPG)', async () => {
+  const { criarWhatsApp } = await import('../src/server/whatsapp.js');
+  const chamadas = [];
+  const fetchImpl = async (url, op) => {
+    chamadas.push({ url, op });
+    if (url.endsWith('/media')) return { ok: true, json: async () => ({ id: 'MEDIA1' }) };
+    return { ok: true, json: async () => ({ messages: [{ id: 'wamid.1' }] }) };
+  };
+  const w = criarWhatsApp({ config: { token: 't', phoneId: 'P1', versao: 'v21.0' }, fetchImpl });
+  assert.equal(await w.enviarArquivo('5571988887777', { buffer: Buffer.from('%PDF'), mime: 'application/pdf', nome: 'carta.pdf', legenda: 'Segue' }), 'wamid.1');
+  assert.match(chamadas[0].url, /\/P1\/media$/);
+  assert.ok(chamadas[0].op.body instanceof FormData);
+  assert.equal(chamadas[0].op.body.get('messaging_product'), 'whatsapp');
+  const msg = JSON.parse(chamadas[1].op.body);
+  assert.deepEqual([msg.type, msg.document.id, msg.document.filename, msg.document.caption], ['document', 'MEDIA1', 'carta.pdf', 'Segue']);
+  await w.enviarArquivo('5571988887777', { buffer: Buffer.from('jpg'), mime: 'image/jpeg', nome: 'foto.jpg' });
+  const img = JSON.parse(chamadas[3].op.body);
+  assert.deepEqual([img.type, img.image.id, img.image.caption], ['image', 'MEDIA1', undefined]);
+});

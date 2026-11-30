@@ -2,7 +2,8 @@
 // A IA qualifica; quando ela passa a conversa (ou a equipe assume), a resposta é feita por aqui.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Cabecalho, Carregando, Vazio, useApi, useExecutar } from '../ui.jsx';
+import { Badge, Cabecalho, Carregando, Vazio, useApi, useExecutar, useToast } from '../ui.jsx';
+import { hs, enviarArquivo as subirArquivo, abrirLink } from '../api.js';
 import { dataHora, mascaraFone } from '../format.js';
 import { useSessao } from '../sessao.jsx';
 
@@ -24,6 +25,18 @@ function Conversa({ id, onMudou }) {
   const q = c.qualificacao || {};
   const acao = (a, msg) => executar('alterarConversaWhatsApp', { id, acao: a }, msg).then(() => { recarregar(); onMudou(); }).catch(() => {});
   const enviar = () => executar('responderConversaWhatsApp', { id, texto }, 'Mensagem enviada').then(() => { setTexto(''); recarregar(); onMudou(); }).catch(() => {});
+  const toast = useToast();
+  const inputArq = useRef(null);
+  const [subindo, setSubindo] = useState(false);
+  // Arquivo do computador ou material pronto; o texto da caixa vai como legenda
+  const enviarArq = async ({ file, material }) => {
+    setSubindo(true);
+    try {
+      const extra = file ? { file_uri: (await subirArquivo(file)).file_uri } : { material };
+      await hs('enviarArquivoConversaWhatsApp', { id, ...extra, legenda: texto });
+      toast.ok('Arquivo enviado'); setTexto(''); recarregar(); onMudou();
+    } catch (e) { toast.erro(e); } finally { setSubindo(false); if (inputArq.current) inputArq.current.value = ''; }
+  };
   const dados = [['Nome', q.nome], ['Cargo', q.cargo], ['Empresa', q.empresa], ['Cidade', q.cidade], ['E-mail', q.email], ['Clientes em atraso', q.clientes_em_atraso], ['Valor em atraso', q.valor_em_atraso], ['Tempo de atraso', q.tempo_atraso], ['Interesse', q.interesse]].filter(([, v]) => v);
   return (
     <div className="stack" style={{ minWidth: 0 }}>
@@ -46,7 +59,7 @@ function Conversa({ id, onMudou }) {
       <div className="card" style={{ maxHeight: '55vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {data.mensagens.map((m) => (
           <div key={m.id} style={{ alignSelf: m.de === 'CLIENTE' ? 'flex-start' : m.de === 'SISTEMA' ? 'center' : 'flex-end', maxWidth: '80%' }}>
-            <div style={{ whiteSpace: 'pre-wrap', padding: '8px 12px', borderRadius: 12, background: m.de === 'CLIENTE' ? 'var(--bg)' : m.de === 'SISTEMA' ? 'transparent' : m.de === 'IA' ? '#e8efff' : '#dcf8c6', border: m.de === 'SISTEMA' ? '1px dashed var(--borda)' : 'none', fontSize: 14 }}>{m.texto}</div>
+            <div style={{ whiteSpace: 'pre-wrap', padding: '8px 12px', borderRadius: 12, background: m.de === 'CLIENTE' ? 'var(--bg)' : m.de === 'SISTEMA' ? 'transparent' : m.de === 'IA' ? '#e8efff' : '#dcf8c6', border: m.de === 'SISTEMA' ? '1px dashed var(--borda)' : 'none', fontSize: 14 }}>{m.arquivo_uri ? <button className="btn sm" style={{ marginBottom: 4 }} onClick={() => abrirLink(hs('urlArquivoConversaWhatsApp', { mensagem_id: m.id })).catch((e) => toast.erro(e))}>Abrir arquivo</button> : null}{m.texto}</div>
             <div className="small muted" style={{ textAlign: m.de === 'CLIENTE' ? 'left' : 'right' }}>{AUTOR[m.de]} · {dataHora(m.em)}{m.erro ? ` · ⚠️ não enviada: ${m.erro}` : ''}</div>
           </div>
         ))}
@@ -55,7 +68,12 @@ function Conversa({ id, onMudou }) {
       {c.status !== 'ENCERRADA' && (c.janela_aberta ? (
         <div className="stack" style={{ gap: 6 }}>
           <textarea rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={c.status === 'IA' ? 'Escreva para assumir a conversa (a IA para de responder)…' : 'Escreva sua resposta…'} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && texto.trim()) enviar(); }} />
-          <div className="row between"><span className="small muted">Ctrl+Enter envia. A janela grátis de 24 h fecha em {dataHora(new Date(Date.parse(c.ultima_cliente_em) + 24 * 3600e3).toISOString())}.</span><button className="btn prim" disabled={enviando || !texto.trim()} onClick={enviar}>Enviar</button></div>
+          <div className="row between"><span className="small muted">Ctrl+Enter envia. A janela grátis de 24 h fecha em {dataHora(new Date(Date.parse(c.ultima_cliente_em) + 24 * 3600e3).toISOString())}.</span><div className="row" style={{ gap: 6 }}>
+            <input ref={inputArq} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,.xlsx,.csv,.txt" onChange={(e) => e.target.files[0] && enviarArq({ file: e.target.files[0] })} />
+            <button className="btn" disabled={subindo} title="Enviar um arquivo (PDF, imagem, planilha). O texto da caixa vai como legenda." onClick={() => inputArq.current?.click()}>{subindo ? 'Enviando…' : '📎 Arquivo'}</button>
+            <button className="btn" disabled={subindo} title="Envia o PDF da carta de apresentação da Acorly. O texto da caixa vai como legenda." onClick={() => enviarArq({ material: 'CARTA' })}>Carta de apresentação</button>
+            <button className="btn prim" disabled={enviando || subindo || !texto.trim()} onClick={enviar}>Enviar</button>
+          </div></div>
         </div>
       ) : <div className="aviso alerta">Passaram mais de 24 horas desde a última mensagem do cliente. Pela regra da Meta, só dá para escrever com uma mensagem-modelo aprovada (paga). Quando o cliente escrever de novo, a resposta volta a ser liberada.</div>)}
     </div>

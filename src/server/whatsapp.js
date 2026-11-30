@@ -46,6 +46,29 @@ export function criarWhatsApp({ config, fetchImpl = fetch } = {}) {
   }
   return {
     disponivel: !!config,
+    /**
+     * Envia um arquivo: sobe para a Meta (mídia) e manda como documento (PDF, planilha, texto) ou imagem (PNG/JPG).
+     * Devolve o id da mensagem.
+     */
+    async enviarArquivo(para, { buffer, mime, nome, legenda = '' }) {
+      const form = new FormData();
+      form.append('messaging_product', 'whatsapp');
+      form.append('type', mime);
+      form.append('file', new Blob([buffer], { type: mime }), nome);
+      let r;
+      try {
+        r = await fetchImpl(`${config.base || 'https://graph.facebook.com'}/${config.versao}/${config.phoneId}/media`, { method: 'POST', signal: AbortSignal.timeout(30000), headers: { Authorization: `Bearer ${config.token}` }, body: form });
+      } catch {
+        throw Object.assign(new Error('Não foi possível enviar o arquivo à Meta agora. Tente de novo.'), { status: 502 });
+      }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.id) throw Object.assign(new Error(`A Meta recusou o arquivo: ${j.error?.error_user_msg || j.error?.message || r.status}`), { status: 502 });
+      const imagem = /^image\/(png|jpeg)$/.test(mime);
+      const cap = String(legenda || '').slice(0, 1000);
+      return postar(imagem
+        ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'image', image: { id: j.id, ...(cap ? { caption: cap } : {}) } }
+        : { messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'document', document: { id: j.id, filename: nome, ...(cap ? { caption: cap } : {}) } });
+    },
     /** Situação do número na Meta (conectado, nome aprovado, qualidade). */
     statusNumero: () => graph('GET', `${config.phoneId}?fields=display_phone_number,verified_name,name_status,status,code_verification_status,quality_rating,platform_type`),
     /** Ativa o número na Cloud API com o PIN de 6 dígitos (verificação em duas etapas). */

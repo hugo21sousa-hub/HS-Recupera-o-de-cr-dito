@@ -404,7 +404,7 @@ export const ENTITIES = {
     description: 'Mensagem de uma conversa de atendimento comercial no WhatsApp',
     properties: {
       conversa_id: ref('ConversaWhatsApp'), de: e(['CLIENTE', 'IA', 'EQUIPE', 'SISTEMA'], 'Autor'), texto: s('Texto'), em: ts('Quando'),
-      externo_id: s('ID da mensagem no WhatsApp'), autor_id: ref('Usuário da equipe que respondeu'), erro: s('Falha no envio'),
+      externo_id: s('ID da mensagem no WhatsApp'), autor_id: ref('Usuário da equipe que respondeu'), erro: s('Falha no envio'), arquivo_uri: s('Arquivo enviado (privado)'), arquivo_nome: s('Nome do arquivo enviado'),
     },
     required: ['conversa_id', 'de', 'texto', 'em'],
   },
