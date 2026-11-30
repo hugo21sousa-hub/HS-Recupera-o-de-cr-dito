@@ -67,7 +67,12 @@ async function matrizXlsx(buf) {
       let val = '';
       if (tipo === 's') val = textos[Number(vEl?.textContent)] ?? '';
       else if (tipo === 'inlineStr') val = [...c.getElementsByTagName('t')].map((t) => t.textContent).join('');
-      else val = vEl?.textContent ?? '';
+      else {
+        val = vEl?.textContent ?? '';
+        // número do Excel: tira o ruído de ponto flutuante (99,90 vem como 99.90000000000001) e a notação 5.29E10
+        const n = Number(val);
+        if (val && (!tipo || tipo === 'n') && Number.isFinite(n) && /[.eE]/.test(val)) val = String(Number(n.toPrecision(15)));
+      }
       linha[colIndex(c.getAttribute('r'))] = val;
     }
     linhas.push(Array.from(linha, (x) => String(x ?? '').trim()));

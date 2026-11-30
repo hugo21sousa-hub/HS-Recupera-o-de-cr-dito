@@ -480,8 +480,6 @@ export function Parcelas() {
   );
 }
 
-const MODELO_CSV = 'nome;cpf_cnpj;telefone;whatsapp;email;descricao;documento_referencia;valor;vencimento;multa;juros\nMaria da Silva;52998224725;7133334444;71999990000;maria@email.com;Mensalidade de agosto;NF-1001;1.250,00;10/08/2026;25,00;12,50\nJoão Souza (sem CPF);;;71988887777;;Plano mensal;;99,90;05/09/2026;;\n';
-
 const ROTULO_CAMPO = { nome: 'Nome', cpf_cnpj: 'CPF/CNPJ', valor_original: 'Valor', data_vencimento: 'Vencimento', telefone: 'Telefone', whatsapp: 'WhatsApp', email: 'E-mail', documento_referencia: 'Nº do documento', encargos: 'Multa/juros' };
 
 export function Importar() {
@@ -515,7 +513,7 @@ export function Importar() {
       <div className="card stack">
         <div className="row">
           <input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => ler(e.target.files[0])} style={{ maxWidth: 360 }} />
-          <button className="btn" onClick={() => { try { baixarArquivo('modelo-importacao-acorly.csv', '﻿' + MODELO_CSV, 'text/csv;charset=utf-8'); } catch (e) { toast.erro(e); } }}>Baixar modelo</button>
+          <a className="btn" href="/modelo-devedores-acorly.xlsx" download title="Planilha Excel com as colunas certas, instruções e exemplo">Baixar modelo (Excel)</a>
           {enviando && <Spinner />}
         </div>
         <label className="check small"><input type="checkbox" checked={agrupar} onChange={(e) => mudarAgrupar(e.target.checked)} /> <span><strong>Juntar as linhas do mesmo devedor numa dívida só</strong>, com uma parcela por linha (mensalidades, carnê, aluguéis). Assim você negocia tudo num acordo só. Desmarque se cada linha for um título separado (duplicatas, notas).</span></label>
