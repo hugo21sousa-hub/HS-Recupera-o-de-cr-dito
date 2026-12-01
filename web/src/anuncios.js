@@ -5,6 +5,8 @@ import { aparelhoIgnorado } from './visitas.js';
 
 // Tag do Google Ads da Acorly (instalada direto, sem o Gerenciador de Tags) e as ações de conversão.
 export const ID_GOOGLE_ADS = 'AW-18599699879';
+// Tag do Google gerada pelo Google Ads (contêiner gerenciado no próprio Google Ads): o Ads reconhece a instalação por ela.
+export const TAG_GOOGLE = 'GTM-MRKPSBGQ';
 // Rótulos das ações de conversão criadas no Google Ads (Metas → Conversões). Sem rótulo, a conversão não é enviada.
 const ROTULOS = { DIAGNOSTICO: 'PbcxCILThsMdEKfLg6VF' };
 const CONVERSOES = { DIAGNOSTICO: 'diagnostico', CADASTRO: 'cadastro', WHATSAPP: 'whatsapp' };
@@ -27,6 +29,10 @@ function carregar() {
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${ID_GOOGLE_ADS}`;
   document.head.appendChild(s);
+  const t = document.createElement('script');
+  t.async = true;
+  t.src = `https://www.googletagmanager.com/gtm.js?id=${TAG_GOOGLE}`;
+  document.head.appendChild(t);
   gtag('config', ID_GOOGLE_ADS, { send_page_view: false });
   carregado = true;
   return true;
