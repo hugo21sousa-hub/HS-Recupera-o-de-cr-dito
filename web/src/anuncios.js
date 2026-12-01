@@ -3,8 +3,10 @@
 import { DEMO } from './api.js';
 import { aparelhoIgnorado } from './visitas.js';
 
-// Tag do Google (contêiner) da conta do Google Ads da Acorly.
-export const ID_GOOGLE_ADS = 'GTM-MRKPSBGQ';
+// Tag do Google Ads da Acorly (instalada direto, sem o Gerenciador de Tags) e as ações de conversão.
+export const ID_GOOGLE_ADS = 'AW-18599699879';
+// Rótulos das ações de conversão criadas no Google Ads (Metas → Conversões). Sem rótulo, a conversão não é enviada.
+const ROTULOS = { DIAGNOSTICO: 'PbcxCILThsMdEKfLg6VF' };
 const CONVERSOES = { DIAGNOSTICO: 'diagnostico', CADASTRO: 'cadastro', WHATSAPP: 'whatsapp' };
 
 let carregado = false;
@@ -23,8 +25,9 @@ function carregar() {
   gtag('set', 'allow_ad_personalization_signals', false);
   const s = document.createElement('script');
   s.async = true;
-  s.src = `https://www.googletagmanager.com/gtm.js?id=${ID_GOOGLE_ADS}`;
+  s.src = `https://www.googletagmanager.com/gtag/js?id=${ID_GOOGLE_ADS}`;
   document.head.appendChild(s);
+  gtag('config', ID_GOOGLE_ADS, { send_page_view: false });
   carregado = true;
   return true;
 }
@@ -32,13 +35,11 @@ function carregar() {
 /** Página vista no site público. */
 export function anuncioPaginaVista(pagina) {
   if (!carregar()) return;
-  gtag('event', 'page_view', { page_path: pagina });
+  gtag('event', 'page_view', { page_path: pagina, send_to: ID_GOOGLE_ADS });
 }
 
 /** Conversão (DIAGNOSTICO, CADASTRO, WHATSAPP): só se a tag já foi carregada pelo site público. */
 export function anuncioConversao(evento) {
   if (!carregado || !CONVERSOES[evento] || desligado()) return;
-  gtag('event', evento === 'WHATSAPP' ? 'contact' : evento === 'CADASTRO' ? 'sign_up' : 'generate_lead', { conversao: CONVERSOES[evento] });
-  // Evento no formato do Gerenciador de Tags: acionador "Evento personalizado" = acorly_conversao (variável conversao)
-  window.dataLayer.push({ event: 'acorly_conversao', conversao: CONVERSOES[evento] });
+  if (ROTULOS[evento]) gtag('event', 'conversion', { send_to: `${ID_GOOGLE_ADS}/${ROTULOS[evento]}`, value: 1.0, currency: 'BRL' });
 }
