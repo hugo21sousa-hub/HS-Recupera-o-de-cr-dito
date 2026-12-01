@@ -39,4 +39,6 @@ export function anuncioPaginaVista(pagina) {
 export function anuncioConversao(evento) {
   if (!carregado || !CONVERSOES[evento] || desligado()) return;
   gtag('event', evento === 'WHATSAPP' ? 'contact' : evento === 'CADASTRO' ? 'sign_up' : 'generate_lead', { conversao: CONVERSOES[evento] });
+  // Evento no formato do Gerenciador de Tags: acionador "Evento personalizado" = acorly_conversao (variável conversao)
+  window.dataLayer.push({ event: 'acorly_conversao', conversao: CONVERSOES[evento] });
 }
