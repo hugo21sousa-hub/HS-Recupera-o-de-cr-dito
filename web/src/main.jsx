@@ -88,7 +88,7 @@ function Raiz() {
   if (s.perfil?.seguranca?.exige_2fa && !s.perfil?.seguranca?.dois_fatores_ativo) return <Exigir2FA />;
   if (s.perfil?.precisa_onboarding && !s.ehHS) return <Routes><Route path="*" element={<Onboarding />} /></Routes>;
   if (s.usuario?.status && s.usuario.status !== 'ATIVO') return <Vazio titulo="Acesso bloqueado">Fale com o administrador da sua empresa.</Vazio>;
-  const inicio = s.ehHS ? (s.pode('relatorio.hs') ? '/hs' : s.pode('conteudo.ler') && !s.pode('caso.ler_atribuidos') ? '/hs/conteudo' : '/hs/hoje') : s.pode('relatorio.empresa') ? '/painel' : '/dividas';
+  const inicio = s.ehHS ? (s.pode('relatorio.hs') ? '/hs' : s.pode('conteudo.ler') && !s.pode('caso.ler_atribuidos') ? '/hs/conteudo' : '/hs/hoje') : s.empresa?.somente_acorly ? '/cobranca-hs' : s.pode('relatorio.empresa') ? '/painel' : '/dividas';
   if (publicas.includes(loc.pathname)) return <Navigate to={inicio} replace />;
   const P = (p, el) => <Protegida p={p}>{el}</Protegida>;
   return (

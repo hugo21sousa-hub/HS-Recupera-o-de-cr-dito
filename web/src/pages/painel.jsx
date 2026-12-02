@@ -126,7 +126,7 @@ export function PainelEmpresa() {
         {s.pode('divida.editar') && <Link className="btn prim" to="/dividas?nova=1">Nova dívida</Link>}
       </Cabecalho>
       {s.pode('pagamento.confirmar') && <BoletosPendentes />}
-      {s.pode('interacao.registrar') && <ResumoHoje />}
+      {s.pode('interacao.registrar') && !s.empresa?.somente_acorly && <ResumoHoje />}
       {s.empresa?.status !== 'ATIVA' && <div className="aviso alerta">Sua empresa está como <strong>{rotulo(s.empresa?.status)}</strong>. Você já pode cadastrar e cobrar por conta própria; o encaminhamento ao Acorly é liberado após a validação.</div>}
       <Filtros valores={filtros} set={setFiltros} campos={[
         { nome: 'de', rotulo: 'De', tipo: 'data' }, { nome: 'ate', rotulo: 'Até', tipo: 'data' },

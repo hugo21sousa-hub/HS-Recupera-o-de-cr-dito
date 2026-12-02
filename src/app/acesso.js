@@ -33,6 +33,8 @@ const ESCRITA = new Set([
   'alterarStatusCaso', 'registrarInteracao', 'prepararWhatsApp', 'enviarWhatsApp', 'enviarWhatsAppAssistido', 'enviarEmailDevedor', 'desfazerEnvio', 'enviarPagamentoParcela', 'salvarPagamentoParcela', 'salvarTarefa', 'concluirTarefa', 'adiarTarefa',
   'informarPagamento', 'gerarPrestacaoContas',
 ]);
+// Conta de acompanhamento (sem mensalidade): além das liberadas com contrato, informa pagamentos recebidos e retira dívidas do Acorly
+const LIBERADAS_ACOMPANHAMENTO = new Set(['informarPagamento', 'alterarModalidade', 'gerarPrestacaoContas']);
 // Com contrato de cobrança gerenciada ativo, a empresa continua cadastrando e encaminhando dívidas ao Acorly
 const LIBERADAS_COM_CONTRATO = new Set([
   'salvarDevedor', 'registrarNaoContatar', 'salvarDivida', 'cancelarDivida', 'salvarParcelas', 'importarPlanilha', 'anexarDocumento',
@@ -54,6 +56,12 @@ export async function situacaoAcesso(ctx, empresa_id) {
   const com_contrato = contratos.length > 0;
   const pendente = assinaturas.find((a) => a.status === 'AGUARDANDO_PAGAMENTO');
   let r;
+  if (empresa?.somente_acorly) {
+    // Conta de acompanhamento: sem mensalidade e sem teste; acompanha e aprova a cobrança da Acorly
+    r = { modo: 'ACOMPANHAMENTO', plano: null, limites: { devedores: null, usuarios: null }, recursos: Object.keys(RECURSOS), fatura_url: null, com_contrato };
+    ctx._acesso[empresa_id] = r;
+    return r;
+  }
   const ass = ativa || inadimplente;
   if (ass) {
     const plano = await getById(ctx, 'Plano', ass.plano_id);
@@ -97,6 +105,10 @@ export async function verificarAcessoDaAcao(ctx, empresa_id, action) {
   const recurso = RECURSO_DA_ACAO[action];
   if (!ESCRITA.has(action) && !recurso) return;
   const s = await situacaoAcesso(ctx, empresa_id);
+  if (s.modo === 'ACOMPANHAMENTO') {
+    if (!ESCRITA.has(action) || LIBERADAS_COM_CONTRATO.has(action) || LIBERADAS_ACOMPANHAMENTO.has(action)) return;
+    throw new AccessError('Sua conta acompanha a cobrança feita pela equipe Acorly: a cobrança própria (contatos, propostas e acordos pela sua equipe) não está incluída. Fale com a Acorly para ativar a plataforma completa.', 403);
+  }
   if (s.modo === 'SOMENTE_LEITURA') {
     if (!ESCRITA.has(action)) return; // consultas e exportação continuam liberadas: os dados são da empresa
     if (s.com_contrato && LIBERADAS_COM_CONTRATO.has(action)) return;

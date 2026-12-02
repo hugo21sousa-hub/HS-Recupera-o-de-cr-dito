@@ -5,6 +5,7 @@ import {
   empresaAlvo, paginar, filtrosPermitidos, exigir, notificar,
 } from '../context.js';
 import { situacaoAcesso, resumoAcesso } from '../acesso.js';
+import { actions as comercial } from './comercial.js';
 
 const STATUS_EMPRESA = ['CADASTRO_INCOMPLETO', 'AGUARDANDO_VALIDACAO', 'ATIVA', 'SUSPENSA', 'CANCELADA'];
 const CAMPOS_EMPRESA = ['razao_social', 'nome_fantasia', 'email', 'telefone', 'endereco', 'responsavel_legal', 'contato_nome', 'contato_telefone', 'contato_email'];
@@ -118,6 +119,59 @@ export const actions = {
   },
 
   /** Marca a empresa como conta interna ou de teste (fica fora dos indicadores do negócio e do DRE). */
+  /**
+   * Superadmin cadastra um cliente que só acompanha a cobrança da Acorly (sem mensalidade): cria a empresa já
+   * ativa, o administrador, a proposta de contrato (comissão sobre o que for recebido) e o link de primeiro acesso.
+   */
+  cadastrarClienteAcompanhamento: {
+    perm: 'empresa.gerenciar_todas',
+    async run(ctx, input) {
+      validarEmpresa(input);
+      exigir(String(input.admin_nome || '').trim(), 'Informe o nome de quem vai acessar');
+      exigir(emailValido(input.admin_email), 'E-mail de acesso inválido');
+      const cnpj = somenteDigitos(input.cnpj);
+      if ((await find(ctx, 'Empresa', { cnpj })).length) throw new ValidationError(`${cnpj.length === 11 ? 'CPF' : 'CNPJ'} já cadastrado`);
+      const em = String(input.admin_email).trim().toLowerCase();
+      if ((await find(ctx, 'UsuarioPlataforma', { email: em })).length) throw new ValidationError('Esse e-mail de acesso já é usado por outro usuário da plataforma');
+      const agora = ctx.now().toISOString();
+      const dados = Object.fromEntries(CAMPOS_EMPRESA.map((k) => [k, input[k] ?? '']));
+      const empresa = await criar(ctx, 'Empresa', {
+        ...dados, cnpj, status: 'ATIVA', data_cadastro: agora, modalidade_servico: 'HS_GERENCIADA', somente_acorly: true, cadastrada_por_hs: ctx.user.id,
+        aceite_termos_em: null, aceite_privacidade_em: null, versao_termos: null,
+      }, 'CADASTRAR_CLIENTE_ACOMPANHAMENTO');
+      const usuario = await criar(ctx, 'UsuarioPlataforma', { nome: input.admin_nome.trim(), email: em, perfil: 'ADMIN_EMPRESA', empresa_id: empresa.id, status: 'ATIVO', data_criacao: agora });
+      const contrato = await comercial.salvarContrato.run(ctx, {
+        empresa_id: empresa.id, modalidade: input.modalidade_contrato || 'CARTEIRA_ESPECIFICA', valor_contratado_centavos: 0, forma_cobranca_servico: 'COMISSAO',
+        data_inicio: agora.slice(0, 10), escopo: input.escopo || 'Cobrança extrajudicial administrativa das dívidas encaminhadas pelo CONTRATANTE, sem mensalidade: a remuneração da CONTRATADA é exclusivamente a comissão sobre os valores recebidos e confirmados.',
+        comissao_faixas: Array.isArray(input.comissao_faixas) && input.comissao_faixas.length ? input.comissao_faixas : undefined,
+      });
+      const convite = ctx.invite ? await ctx.invite(em) : null;
+      const base = ctx.urlBase || 'https://acorly.com.br';
+      const mensagem = [
+        `Olá, ${input.admin_nome.trim().split(' ')[0]}! Sua conta na Acorly está pronta.`,
+        '',
+        'Por ela você acompanha, em tempo real, a cobrança que a nossa equipe faz para a sua empresa: contatos, propostas, acordos e pagamentos. Sem mensalidade.',
+        '',
+        `1. Crie sua senha neste link${convite?.expira_em ? ' (vale por tempo limitado)' : ''}: ${convite?.link || `${base}/entrar`}`,
+        `2. Entre com o e-mail ${em}.`,
+        '3. Em Contratos, leia e aceite o contrato de cobrança: a partir daí começamos.',
+      ].join('\n');
+      return { empresa, usuario, contrato, convite_link: convite?.link || null, convite_expira_em: convite?.expira_em || null, enviado_por_email: !!convite?.enviado_por_email, mensagem };
+    },
+  },
+
+  /** Liga ou desliga o modo "só acompanhamento da cobrança Acorly" (sem mensalidade) de uma empresa. */
+  definirContaAcompanhamento: {
+    perm: 'empresa.gerenciar_todas',
+    async run(ctx, { empresa_id, ativo }) {
+      const empresa = await getById(ctx, 'Empresa', empresa_id);
+      if (!empresa) throw new AccessError('Empresa não encontrada', 404);
+      const patch = { somente_acorly: !!ativo };
+      if (ativo && !empresa.modalidade_servico) patch.modalidade_servico = 'HS_GERENCIADA';
+      return alterar(ctx, 'Empresa', empresa, patch, ativo ? 'ATIVAR_CONTA_ACOMPANHAMENTO' : 'DESATIVAR_CONTA_ACOMPANHAMENTO');
+    },
+  },
+
   marcarContaTeste: {
     perm: 'empresa.gerenciar_todas',
     async run(ctx, { empresa_id, conta_teste }) {

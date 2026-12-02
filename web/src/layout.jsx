@@ -117,6 +117,14 @@ function AvisoAssinatura() {
   const s = useSessao();
   const a = s.acesso;
   if (!a || a.modo === 'ATIVO') return null;
+  if (a.modo === 'ACOMPANHAMENTO') {
+    return a.com_contrato ? null : (
+      <div className="aviso info row between aviso-assinatura">
+        <span><strong>Bem-vindo à Acorly.</strong> Sua conta acompanha a cobrança feita pela nossa equipe, sem mensalidade. Para começarmos, leia e aceite o contrato de cobrança.</span>
+        {s.pode('contrato.ler') && <NavLink className="btn sm prim" to="/contratos">Ver contrato</NavLink>}
+      </div>
+    );
+  }
   const podeAssinar = s.pode('assinatura.ler');
   const botao = (texto) => (podeAssinar ? (a.fatura_url && a.modo !== 'TESTE'
     ? <a className="btn sm prim" href={a.fatura_url} target="_blank" rel="noreferrer">{texto}</a>
@@ -157,7 +165,7 @@ export function Layout() {
   useEffect(() => {
     (async () => {
       const c = {};
-      if (s.pode('interacao.registrar')) c.hoje = (await hs('cobrarHoje', { resumo: true }).catch(() => ({ total: 0 }))).total;
+      if (s.pode('interacao.registrar') && !s.empresa?.somente_acorly) c.hoje = (await hs('cobrarHoje', { resumo: true }).catch(() => ({ total: 0 }))).total;
       if (s.ehHS) {
         if (s.pode('lead.gerenciar')) {
           const [a, b] = await Promise.all([hs('listarLeads', { pageSize: 1, filtros: { status: 'NOVO' } }).catch(() => ({ total: 0 })), hs('listarProspects', { pageSize: 1 }).catch(() => ({ total: 0 }))]);
@@ -172,7 +180,9 @@ export function Layout() {
     })();
   }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const menu = s.ehHS ? MENU_HS : MENU_EMPRESA;
-  const permitido = (i) => (Array.isArray(i.p) ? s.podeAlgum(...i.p) : s.pode(i.p)) && !(i.semP && s.pode(i.semP));
+  // Conta de acompanhamento da cobrança Acorly: sem as telas de cobrança própria e de assinatura
+  const SO_PLATAFORMA = new Set(['/hoje', '/cobrancas', '/assinatura']);
+  const permitido = (i) => (Array.isArray(i.p) ? s.podeAlgum(...i.p) : s.pode(i.p)) && !(i.semP && s.pode(i.semP)) && !(s.empresa?.somente_acorly && SO_PLATAFORMA.has(i.to));
   const sair = () => sairDoSistema();
   return (
     <div className="app">

@@ -355,6 +355,8 @@ export const actions = {
         versao_contrato: VERSAO_CONTRATO, texto_aceito: m.texto, contrato_secoes: m.secoes, hash_texto: await hashTexto(m.texto),
         aceite_nome: dadosAceite.nome, aceite_email: dadosAceite.email, aceite_ip: dadosAceite.ip,
       }, 'ACEITAR_CONTRATO');
+      // Cliente cadastrado pela Acorly: os Termos de Uso e a Política de Privacidade são aceitos junto com o contrato
+      if (!empresa.aceite_termos_em) await alterar(ctx, 'Empresa', empresa, { aceite_termos_em: agora, aceite_privacidade_em: agora, versao_termos: 'v1' }, 'ACEITE_TERMOS');
       await notificar(ctx, null, { perfis: ['SUPERADMIN_HS', 'GESTOR_OPERACOES_HS'], tipo: 'CONTRATO_ACEITO', titulo: 'Contrato de cobrança aceito', mensagem: `Contrato ${c.id}` });
       return r;
     },

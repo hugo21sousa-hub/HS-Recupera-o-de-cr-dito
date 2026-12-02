@@ -7,6 +7,8 @@ import { brl, data, dataHora, rotulo, mascaraDoc, pct, hojeISO } from '../format
 import { colunasCaso, ListaCasos } from './cobranca.jsx';
 import { EditorFaixas, TabelaComissao } from './comissao.jsx';
 import { JanelaContrato } from '../contrato.jsx';
+import { Ic } from '../icones.jsx';
+import { UserPlus, Copy, MessageCircle, Eye } from 'lucide-react';
 
 const STATUS_EMPRESA = ['CADASTRO_INCOMPLETO', 'AGUARDANDO_VALIDACAO', 'ATIVA', 'SUSPENSA', 'CANCELADA'];
 const TIPO_PIX = { CNPJ: 'CNPJ', CPF: 'CPF', EMAIL: 'e-mail', TELEFONE: 'celular', ALEATORIA: 'chave aleatória' };
@@ -28,12 +30,19 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
     const r = await confirmar({ titulo: `Alterar empresa para ${rotulo(status)}`, pedirMotivo: true, perigo: status !== 'ATIVA', mensagem: status === 'ATIVA' ? 'A empresa poderá encaminhar cobranças ao Acorly.' : 'Os usuários da empresa terão o acesso limitado.' });
     if (r) { await executar('alterarStatusEmpresa', { empresa_id: e.id, status, motivo: r.motivo }, 'Status atualizado'); onFeito(); onClose(); }
   };
+  const alternarAcompanhamento = async () => {
+    const ok = await confirmar(e.somente_acorly
+      ? { titulo: 'Voltar à plataforma completa', mensagem: 'A empresa volta a ter as ferramentas de cobrança própria e passa a precisar de assinatura (ou do teste grátis, se ainda estiver no prazo).' }
+      : { titulo: 'Tornar conta só de acompanhamento', mensagem: 'A empresa deixa de pagar mensalidade e perde as ferramentas de cobrança própria: só acompanha a cobrança da Acorly, aprova propostas e confirma pagamentos. A Acorly ganha pela comissão do contrato.' });
+    if (ok) { await executar('definirContaAcompanhamento', { empresa_id: e.id, ativo: !e.somente_acorly }, 'Atualizado'); onFeito(); onClose(); }
+  };
   const marcarTeste = async () => {
     const ok = await confirmar({ titulo: e.conta_teste ? 'Voltar a contar esta empresa' : 'Marcar como conta de teste', mensagem: e.conta_teste ? 'A empresa volta a entrar nos indicadores do negócio, nos resultados da cobrança e no DRE.' : 'Use para contas internas ou criadas para testar o sistema. A empresa sai dos indicadores do negócio, dos resultados da cobrança e do DRE. Nada é apagado.' });
     if (ok) { await executar('marcarContaTeste', { empresa_id: e.id, conta_teste: !e.conta_teste }, e.conta_teste ? 'A empresa volta a contar nos indicadores' : 'Marcada como conta de teste'); onFeito(); onClose(); }
   };
   return (
     <Modal titulo={e.razao_social} onClose={onClose} grande rodape={<>
+      <button className="btn" onClick={alternarAcompanhamento}><Ic i={Eye} /> {e.somente_acorly ? 'Voltar à plataforma completa' : 'Só acompanhamento (sem mensalidade)'}</button>
       <button className="btn" onClick={marcarTeste}>{e.conta_teste ? 'Voltar a contar nos indicadores' : 'Marcar como conta de teste'}</button>
       {e.status !== 'ATIVA' && <button className="btn ok" onClick={() => mudar('ATIVA')}>Validar e ativar</button>}
       {e.status === 'ATIVA' && <button className="btn perigo" onClick={() => mudar('SUSPENSA')}>Suspender</button>}
@@ -41,7 +50,7 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
     </>}>
       <div className="stack">
         <div className="aviso info small">Acesso administrativo: consultas a dados desta empresa ficam registradas na auditoria.</div>
-        <Dl itens={[['Nome fantasia', e.nome_fantasia], ['CPF/CNPJ', mascaraDoc(e.cnpj)], ['E-mail', e.email], ['Telefone', e.telefone], ['Endereço', e.endereco], ['Responsável legal', e.responsavel_legal], ['Contato', [e.contato_nome, e.contato_telefone, e.contato_email].filter(Boolean).join(' · ') || '—'], ['Serviço', rotulo(e.modalidade_servico)], ['Cadastro', dataHora(e.data_cadastro)], ['Status', <Badge key="s" status={e.status} />], ['Último motivo', e.motivo_status || '—'], ['Pix automático', pixDaEmpresa(e)], ['Nos indicadores', e.conta_teste ? 'Não (conta de teste)' : 'Sim']]} />
+        <Dl itens={[['Nome fantasia', e.nome_fantasia], ['CPF/CNPJ', mascaraDoc(e.cnpj)], ['E-mail', e.email], ['Telefone', e.telefone], ['Endereço', e.endereco], ['Responsável legal', e.responsavel_legal], ['Contato', [e.contato_nome, e.contato_telefone, e.contato_email].filter(Boolean).join(' · ') || '—'], ['Serviço', rotulo(e.modalidade_servico)], ['Cadastro', dataHora(e.data_cadastro)], ['Status', <Badge key="s" status={e.status} />], ['Último motivo', e.motivo_status || '—'], ['Pix automático', pixDaEmpresa(e)], ['Nos indicadores', e.conta_teste ? 'Não (conta de teste)' : 'Sim'], ['Tipo de conta', e.somente_acorly ? 'Só acompanhamento da cobrança Acorly (sem mensalidade)' : 'Plataforma']]} />
         <h3>Usuários</h3>
         <table><tbody>{(usuarios.data?.itens || []).map((u) => <tr key={u.id}><td>{u.nome}</td><td>{u.email}</td><td>{rotulo(u.perfil)}</td><td><Badge status={u.status} /></td></tr>)}</tbody></table>
         <h3>Assinatura</h3>
@@ -54,19 +63,59 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
 }
 
 export function Empresas() {
+  const s = useSessao();
   const [sel, setSel] = useState(null);
   const [r, setR] = useState(0);
+  const [novo, setNovo] = useState(false);
+  const [criado, setCriado] = useState(null);
   return (
     <div className="stack">
-      <Cabecalho titulo="Empresas" sub="Todas as empresas cadastradas. Valide cadastros novos e gerencie a situação de cada uma." />
+      <Cabecalho titulo="Empresas" sub="Todas as empresas cadastradas. Valide cadastros novos e gerencie a situação de cada uma.">
+        {s.pode('empresa.gerenciar_todas') && <button className="btn prim" onClick={() => setNovo(true)}><Ic i={UserPlus} /> Cadastrar cliente (só acompanhamento)</button>}
+      </Cabecalho>
       <Tabela acao="listarEmpresas" recarregar={r} filtros={[{ nome: 'status', rotulo: 'Status', opcoes: STATUS_EMPRESA }, { nome: 'modalidade_servico', rotulo: 'Serviço', opcoes: ['PLATAFORMA', 'HS_GERENCIADA', 'AMBOS'] }]} colunas={[
-        { titulo: 'Razão social', render: (e) => <><button className="btn link" onClick={() => setSel(e)}>{e.razao_social}</button>{e.conta_teste && <> <Badge status="info">teste</Badge></>}</> },
+        { titulo: 'Razão social', render: (e) => <><button className="btn link" onClick={() => setSel(e)}>{e.razao_social}</button>{e.conta_teste && <> <Badge status="info">teste</Badge></>}{e.somente_acorly && <> <Badge status="ATIVA">só acompanhamento</Badge></>}</> },
         { titulo: 'CPF/CNPJ', render: (e) => mascaraDoc(e.cnpj) }, { titulo: 'Serviço', render: (e) => rotulo(e.modalidade_servico) },
         { titulo: 'Cadastro', render: (e) => data(e.data_cadastro) }, { titulo: 'Status', render: (e) => <Badge status={e.status} /> },
         { titulo: 'Pix automático', render: (e) => (e.pix_chave ? <Badge status="ATIVA">ativo</Badge> : <span className="small muted">não cadastrado</span>) },
       ]} vazio={<Vazio titulo="Nenhuma empresa cadastrada" />} />
       {sel && <DetalheEmpresa empresa={sel} onClose={() => setSel(null)} onFeito={() => setR(r + 1)} />}
+      {novo && <FormModal titulo="Cadastrar cliente (só acompanhamento)" grande botao="Cadastrar e gerar acesso" onClose={() => setNovo(false)} campos={[
+        { nome: 'razao_social', rotulo: 'Razão social (ou nome do profissional)', obrigatorio: true, full: true },
+        { nome: 'nome_fantasia', rotulo: 'Nome fantasia' },
+        { nome: 'cnpj', rotulo: 'CNPJ ou CPF', tipo: 'documento', obrigatorio: true },
+        { nome: 'email', rotulo: 'E-mail da empresa', tipo: 'email', obrigatorio: true },
+        { nome: 'telefone', rotulo: 'Telefone / WhatsApp', tipo: 'telefone', obrigatorio: true },
+        { nome: 'endereco', rotulo: 'Endereço', obrigatorio: true, full: true },
+        { nome: 'responsavel_legal', rotulo: 'Responsável legal', obrigatorio: true },
+        { nome: 'admin_nome', rotulo: 'Nome de quem vai acessar', obrigatorio: true },
+        { nome: 'admin_email', rotulo: 'E-mail de acesso', tipo: 'email', obrigatorio: true, ajuda: 'Recebe o link para criar a senha.' },
+      ]} aviso={<div className="aviso info">O cliente <strong>não paga mensalidade</strong> e <strong>não tem as ferramentas de cobrança própria</strong>: acompanha a cobrança da Acorly (casos, propostas, acordos e pagamentos), aprova propostas, confirma pagamentos e encaminha dívidas. A Acorly ganha a <strong>comissão do contrato</strong> (tabela padrão por faixa de atraso, só sobre o que for recebido). O contrato vai como proposta e o cliente aceita no primeiro acesso.</div>}
+        onSubmit={async (v) => { const x = await hs('cadastrarClienteAcompanhamento', v); setCriado(x); setR(r + 1); }} />}
+      {criado && <AcessoCriado c={criado} onClose={() => setCriado(null)} />}
     </div>
+  );
+}
+
+/** Depois do cadastro: link de acesso e mensagem pronta para mandar ao cliente. */
+function AcessoCriado({ c, onClose }) {
+  const toast = useToast();
+  const copiar = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast.ok(msg); } catch { window.prompt('Copie:', t); } };
+  const fone = String(c.empresa.telefone || '').replace(/\D/g, '');
+  const wa = fone.length >= 10 ? `https://wa.me/${fone.length <= 11 ? `55${fone}` : fone}?text=${encodeURIComponent(c.mensagem)}` : null;
+  return (
+    <Modal titulo={`Acesso criado: ${c.empresa.nome_fantasia || c.empresa.razao_social}`} onClose={onClose} rodape={<button className="btn" onClick={onClose}>Fechar</button>}>
+      <div className="stack">
+        <div className="aviso ok small">Empresa ativa, administrador <strong>{c.usuario.email}</strong> criado e contrato enviado como proposta.{c.enviado_por_email ? ' O link de acesso também foi enviado por e-mail.' : ''}</div>
+        {c.convite_link && <div className="row" style={{ gap: 6 }}><input readOnly value={c.convite_link} onFocus={(e) => e.target.select()} style={{ flex: 1 }} /><button className="btn" onClick={() => copiar(c.convite_link, 'Link copiado')}><Ic i={Copy} /> Copiar link</button></div>}
+        <div className="campo"><label>Mensagem pronta</label><textarea readOnly rows={8} value={c.mensagem} /></div>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {wa && <a className="btn prim" href={wa} target="_blank" rel="noreferrer"><Ic i={MessageCircle} /> Enviar pelo WhatsApp</a>}
+          <button className="btn" onClick={() => copiar(c.mensagem, 'Mensagem copiada')}><Ic i={Copy} /> Copiar mensagem</button>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>O link de primeiro acesso expira{c.convite_expira_em ? ` em ${dataHora(c.convite_expira_em)}` : ''}. Se vencer, gere outro na empresa (Usuários).</p>
+      </div>
+    </Modal>
   );
 }
 

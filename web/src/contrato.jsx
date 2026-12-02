@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import { DEMO } from './api.js';
 import { Modal, useApi, Carregando, ErroCarga, useExecutar, useToast } from './ui.jsx';
 import { dataHora } from './format.js';
+import { useSessao } from './sessao.jsx';
 
 /** Gera o PDF do contrato (texto aceito ou minuta). */
 export function baixarContratoPDF(c) {
@@ -59,6 +60,7 @@ function TextoContrato({ c }) {
  * mostra a caixa "Li e aceito" e o botão de aceite.
  */
 export function JanelaContrato({ contrato, aceitar = false, onClose, onAceito }) {
+  const s = useSessao();
   const { data: c, carregando, erro, recarregar } = useApi('textoContrato', { contrato_id: contrato.id });
   const { executar, enviando } = useExecutar();
   const toast = useToast();
@@ -75,7 +77,7 @@ export function JanelaContrato({ contrato, aceitar = false, onClose, onAceito })
         <button className="btn" onClick={pdf}>Baixar PDF</button>
         {podeAceitar ? (
           <div className="row">
-            <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={li} onChange={(e) => setLi(e.target.checked)} disabled={c.pendencias?.length > 0} /> Li e aceito o contrato em nome da empresa</label>
+            <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={li} onChange={(e) => setLi(e.target.checked)} disabled={c.pendencias?.length > 0} /> Li e aceito o contrato em nome da empresa{s.empresa && !s.empresa.aceite_termos_em ? <>, os <a href="/termos" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a></> : null}</label>
             <button className="btn prim" disabled={!li || enviando || c.pendencias?.length > 0} onClick={aceite}>Aceitar contrato</button>
           </div>
         ) : <button className="btn" onClick={onClose}>Fechar</button>}
