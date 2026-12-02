@@ -1,4 +1,5 @@
 import { simular, verificarAlcada } from '../../core/negotiation.js';
+import { gerarTermo, LIMITE_TERMO_CENTAVOS } from './termo.js';
 import { transicao, casoAtivo, podeTransitar } from '../../core/caseStatus.js';
 import { isHS, can, podeAcessarCasoHS } from '../../core/permissions.js';
 import { parseDataISO } from '../../core/dates.js';
@@ -119,7 +120,7 @@ export const actions = {
         empresa_id: caso.empresa_id, caso_id: caso.id, divida_id: div.id, negociacao_id: neg.id, valor_acordado_centavos: neg.valor_proposto_centavos,
         desconto_centavos: neg.desconto_centavos, entrada_centavos: neg.entrada_centavos, quantidade_parcelas: neg.quantidade_parcelas,
         status: 'ATIVO', data_aceite: input.data_aceite ? parseDataISO(input.data_aceite) : agora.slice(0, 10), meio_aceite: input.meio_aceite || 'WHATSAPP',
-        documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user.id,
+        documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user.id, termo_status: 'NAO_ENVIADO',
       }, 'FORMALIZAR_ACORDO');
       const parcelas = [];
       if (neg.entrada_centavos > 0) parcelas.push({ numero: 0, valor_centavos: neg.entrada_centavos, vencimento: neg.data_entrada || agora.slice(0, 10) });
@@ -139,7 +140,10 @@ export const actions = {
       } else {
         await notificar(ctx, caso.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'ACORDO_FORMALIZADO', titulo: 'Acordo formalizado', mensagem: `Acordo de ${qtd} pagamento(s) registrado. O devedor pagará diretamente à empresa.`, link: `/casos/${caso.id}` });
       }
-      return { acordo, parcelas: parcelas.length };
+      // Termo de acordo para aceite eletrônico (dívidas a partir de R$ 5.000, se quem formalizou escolher enviar)
+      let termo = null;
+      if (input.enviar_termo === true && neg.saldo_base_centavos >= LIMITE_TERMO_CENTAVOS) termo = await gerarTermo(ctx, await getById(ctx, 'Acordo', acordo.id));
+      return { acordo, parcelas: parcelas.length, termo };
     },
   },
 

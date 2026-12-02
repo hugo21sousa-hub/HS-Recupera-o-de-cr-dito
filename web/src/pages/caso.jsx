@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Ic } from '../icones.jsx';
-import { Paperclip } from 'lucide-react';
+import { Paperclip, FileSignature, Download } from 'lucide-react';
+import { EnviarTermo, baixarTermoPdf, LIMITE_TERMO_CENTAVOS } from '../termo.jsx';
 import { Link, useParams } from 'react-router-dom';
 import { hs, abrirLink } from '../api.js';
 import { useSessao } from '../sessao.jsx';
@@ -190,11 +191,12 @@ export function CasoDetalhe() {
         )}
 
         {aba === 'acordos' && (d.acordos.length ? (
-          <table><thead><tr><th>Aceite</th><th className="num">Valor acordado</th><th className="num">Desconto</th><th>Pagamentos</th><th>Status</th><th></th></tr></thead><tbody>
+          <table><thead><tr><th>Aceite</th><th className="num">Valor acordado</th><th className="num">Desconto</th><th>Pagamentos</th><th>Status</th><th>Termo</th><th></th></tr></thead><tbody>
             {d.acordos.map((a) => {
               const ps = d.parcelas.filter((p) => p.acordo_id === a.id);
               return <tr key={a.id}><td>{data(a.data_aceite)} · {rotulo(a.meio_aceite)}</td><td className="num">{brl(a.valor_acordado_centavos)}</td><td className="num">{brl(a.desconto_centavos)}</td>
                 <td>{ps.filter((p) => p.status === 'PAGA').length}/{ps.length} pagas</td><td><Badge status={a.status} /></td>
+                <td><TermoDoAcordo acordo={a} base={d.negociacoes.find((n) => n.id === a.negociacao_id)?.saldo_base_centavos} podeEnviar={s.pode('negociacao.propor') && (s.ehHS ? operavel : c.modalidade_cobranca === 'AUTOCONTRATADA')} abrir={(termo) => setModal({ tipo: 'termo', termo })} /></td>
                 <td className="right">{a.status === 'ATIVO' && (s.ehHS ? operavel : s.pode('negociacao.aprovar_empresa')) && <button className="btn sm perigo" onClick={async () => { const r = await confirmar({ titulo: 'Marcar acordo como rompido', perigo: true, pedirMotivo: true }); if (r) { await executar('encerrarAcordo', { acordo_id: a.id, status: 'ROMPIDO', motivo: r.motivo }, 'Acordo encerrado'); recarregar(); } }}>Rompido</button>}</td></tr>;
             })}
           </tbody></table>
@@ -259,8 +261,24 @@ export function CasoDetalhe() {
         { nome: 'aceite_devedor', tipo: 'checkbox', obrigatorio: true, textoCheck: 'O devedor aceitou expressamente estas condições', full: true },
         { nome: 'data_aceite', rotulo: 'Data do aceite', tipo: 'data', obrigatorio: true, padrao: hojeISO() },
         { nome: 'meio_aceite', rotulo: 'Meio do aceite', tipo: 'select', opcoes: ['WHATSAPP', 'TELEFONE', 'EMAIL', 'PRESENCIAL', 'DOCUMENTO_ASSINADO'], padrao: 'WHATSAPP', semVazio: true },
+        ...(modal.neg.saldo_base_centavos >= LIMITE_TERMO_CENTAVOS ? [{ nome: 'enviar_termo', tipo: 'checkbox', padrao: true, full: true, textoCheck: 'Enviar o termo de acordo para o devedor aceitar pelo link (dívida a partir de R$ 5.000)', ajuda: 'O sistema gera o termo de acordo e confissão de dívida; o devedor lê e confirma digitando o nome. Desmarque se não quiser enviar.' }] : []),
       ]} aviso={<div className="aviso info">Valor acordado: <strong>{brl(modal.neg.valor_proposto_centavos)}</strong> ({modal.neg.entrada_centavos ? `entrada de ${brl(modal.neg.entrada_centavos)} + ` : ''}{modal.neg.quantidade_parcelas ? `${modal.neg.quantidade_parcelas}x de ${brl(modal.neg.valor_parcela_centavos)}` : 'à vista'}). Acordo não é dinheiro recuperado: o saldo só cai quando o credor confirmar os pagamentos.</div>}
-        onSubmit={async (v) => { await hs('formalizarAcordo', { ...v, negociacao_id: modal.neg.id }); toast.ok('Acordo formalizado'); recarregar(); }} />}
+        onSubmit={async (v) => { const r = await hs('formalizarAcordo', { ...v, enviar_termo: v.enviar_termo === true, negociacao_id: modal.neg.id }); toast.ok('Acordo formalizado'); recarregar(); if (r?.termo) setTimeout(() => setModal({ tipo: 'termo', termo: r.termo }), 0); }} />}
+      {modal?.tipo === 'termo' && <EnviarTermo termo={modal.termo} casoId={c.id} apiWhatsApp={d.integracao_whatsapp === 'API'} emailDisponivel={d.email_cobranca} onClose={() => { setModal(null); recarregar(); }} />}
     </div>
   );
 }
+
+/** Situação do termo de acordo na tabela de acordos: enviar, reenviar ou baixar o PDF. */
+function TermoDoAcordo({ acordo: a, base, podeEnviar, abrir }) {
+  const toast = useToast();
+  const [ocupado, setOcupado] = useState(false);
+  const elegivel = (base ?? 0) >= LIMITE_TERMO_CENTAVOS;
+  const enviar = async () => { setOcupado(true); try { abrir(await hs('termoAcordo', { acordo_id: a.id })); } catch (e) { toast.erro(e); } finally { setOcupado(false); } };
+  const pdf = async () => { try { baixarTermoPdf(await hs('verTermoAcordo', { acordo_id: a.id }), `termo-acordo-${a.id.slice(-6)}.pdf`); } catch (e) { toast.erro(e); } };
+  if (a.termo_status === 'ACEITO') return <div className="stack" style={{ gap: 4 }}><Badge status="CONFIRMADO">Aceito</Badge><button className="btn sm" onClick={pdf}><Ic i={Download} /> PDF</button></div>;
+  if (a.termo_status === 'AGUARDANDO_ACEITE') return <div className="stack" style={{ gap: 4 }}><Badge status="PENDENTE">Aguardando aceite</Badge><div className="row" style={{ gap: 4 }}>{podeEnviar && a.status === 'ATIVO' && <button className="btn sm" disabled={ocupado} onClick={enviar}>Reenviar</button>}<button className="btn sm" onClick={pdf}><Ic i={Download} /></button></div></div>;
+  if (elegivel && podeEnviar && a.status === 'ATIVO') return <button className="btn sm" disabled={ocupado} onClick={enviar}><Ic i={FileSignature} /> Enviar termo</button>;
+  return <span className="small muted">—</span>;
+}
+

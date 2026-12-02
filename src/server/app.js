@@ -37,6 +37,7 @@ import { PERFIS_HS } from '../core/permissions.js';
 import { TABELA_PADRAO, TABELA_DUAS_FAIXAS, rotuloFaixa } from '../core/comissao.js';
 import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
+import { termoPublico, aceitarTermo } from '../app/actions/termo.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
 
 // WhatsApp oficial da Acorly (botão flutuante do site e assinatura dos e-mails); CONTATO_WHATSAPP no Render substitui.
@@ -356,6 +357,32 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         }
       });
       return json(res, r.status, r.body);
+    }
+    if (url.pathname.startsWith('/api/publico/acordo/')) {
+      // Termo de acordo para o devedor ler e aceitar (sem login; o token do link é a chave)
+      const partes = url.pathname.split('/');
+      const token = partes[4];
+      const extra = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      if (req.method === 'GET' && partes.length === 5) {
+        const r = await transacao(async (pos) => termoPublico(ctxSistema(pos), token));
+        return r ? json(res, 200, { ok: true, data: r }, extra) : json(res, 404, { ok: false, error: 'Link do termo inválido.' });
+      }
+      if (req.method === 'POST' && partes[5] === 'aceitar') {
+        const agoraMs = Date.now();
+        const envios = (enviosDiagnostico.get(`termo:${ip}`) || []).filter((t) => agoraMs - t < 3600e3);
+        if (envios.length >= 20) return json(res, 429, { ok: false, error: 'Muitas tentativas. Tente de novo mais tarde.' });
+        enviosDiagnostico.set(`termo:${ip}`, [...envios, agoraMs]);
+        let d = {};
+        try { d = JSON.parse(((await lerCorpo(req, 16 * 1024)).toString('utf8')) || '{}'); } catch { return json(res, 400, { ok: false, error: 'Envio inválido' }); }
+        const r = await transacao(async (pos) => {
+          try { return { status: 200, body: { ok: true, data: await aceitarTermo(ctxSistema(pos), token, { nome: d.nome, ip, aparelho: req.headers['user-agent'] || '' }) } }; } catch (e) {
+            if (e.status && e.status < 500) return { status: e.status, body: { ok: false, error: e.message }, __rollback: true };
+            throw e;
+          }
+        });
+        return json(res, r.status, r.body, extra);
+      }
+      return json(res, 404, { ok: false, error: 'Não encontrado' });
     }
     if (req.method === 'GET' && url.pathname.startsWith('/api/publico/pagar/')) {
       // Página pública de pagamento de uma parcela (Pix gerado com a chave do credor); sem dados do devedor

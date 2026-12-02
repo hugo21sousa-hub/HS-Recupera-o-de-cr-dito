@@ -12,12 +12,12 @@ const RESULTADOS_RESPOSTA = ['RESPONDEU', 'PROMESSA_PAGAMENTO', 'RECUSA', 'CONTE
  * Janela de envio. WhatsApp: abre o WhatsApp com o texto pronto e registra no histórico (com opção de desfazer).
  * E-mail: envia pelo sistema (remetente do domínio; respostas vão para quem enviou).
  */
-export function EnviarMensagem({ casoId, canalInicial = 'WHATSAPP', emailDisponivel = false, apiWhatsApp = false, onClose, onEnviado }) {
+export function EnviarMensagem({ casoId, canalInicial = 'WHATSAPP', emailDisponivel = false, apiWhatsApp = false, textoInicial = '', assuntoInicial = '', onClose, onEnviado }) {
   const [canal, setCanal] = useState(canalInicial);
   const modelos = useApi('listarModelosMensagem', { caso_id: casoId });
   const [modelo, setModelo] = useState('');
-  const [texto, setTexto] = useState('');
-  const [assunto, setAssunto] = useState('');
+  const [texto, setTexto] = useState(textoInicial);
+  const [assunto, setAssunto] = useState(assuntoInicial);
   const [previa, setPrevia] = useState(null);
   const [erroPrevia, setErroPrevia] = useState(null);
   const [feito, setFeito] = useState(null);
