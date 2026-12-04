@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CapaPainel, AgendaAdmin } from './agendaAdmin.jsx';
 import { Ic } from '../icones.jsx';
 import { ClipboardList } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -182,8 +183,12 @@ export function PainelHS() {
   const empresas = useApi(s.pode('empresa.gerenciar_todas') ? 'listarEmpresas' : 'listarEmpresasAtendidas', { pageSize: 200 });
   const ops = useApi(s.pode('caso.distribuir') ? 'listarOperadores' : null);
   const listaEmp = Array.isArray(empresas.data) ? empresas.data : empresas.data?.itens || [];
+  const [reunioes, setReunioes] = useState([]);
+  const proxima = reunioes.find((r) => Date.parse(r.inicio) + r.duracao_min * 60e3 >= Date.now());
   return (
     <div className="stack">
+      <CapaPainel proxima={proxima} />
+      {s.pode('config.sistema') && <AgendaAdmin onReunioes={setReunioes} />}
       <Cabecalho titulo="Visão geral Acorly" sub="Indicadores calculados a partir dos registros reais. Recuperado = pagamentos confirmados pelos credores." />
       <Filtros valores={filtros} set={setFiltros} campos={[
         { nome: 'de', rotulo: 'De', tipo: 'data' }, { nome: 'ate', rotulo: 'Até', tipo: 'data' },

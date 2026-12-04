@@ -33,7 +33,8 @@ import { getById, alterar, notificar } from '../app/context.js';
 import { processarWebhookWhatsApp } from '../app/actions/whatsapp.js';
 import { processarWebhookAsaas } from '../app/actions/comercial.js';
 import { executarRetencao } from '../app/retencao.js';
-import { PERFIS_HS } from '../core/permissions.js';
+import { PERFIS_HS, can } from '../core/permissions.js';
+import { criarGoogleAgenda } from './googleAgenda.js';
 import { TABELA_PADRAO, TABELA_DUAS_FAIXAS, rotuloFaixa } from '../core/comissao.js';
 import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
@@ -72,6 +73,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   const arquivos = criarArquivos({ db, dir: join(dataDir, 'arquivos'), segredo, armazenamento });
   const whatsCfg = configWhatsApp(env);
   const whatsapp = criarWhatsApp({ config: whatsCfg, fetchImpl: fetchImpl || fetch });
+  const googleAgenda = criarGoogleAgenda({ clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, urlBase, segredo, fetchImpl: fetchImpl || fetch });
   const asaas = criarAsaas({ config: configAsaas(env), fetchImpl: fetchImpl || fetch });
   const descadastro = criarDescadastro({ segredo, urlBase });
   const enviosDiagnostico = new Map();
@@ -92,7 +94,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   // Materiais comerciais que a equipe envia pelo WhatsApp (arquivos públicos do site)
   const MATERIAIS = { CARTA: ['carta-apresentacao-acorly.pdf', 'Carta de apresentação - Acorly.pdf'], MANUAL: ['manual-acorly.pdf', 'Manual do Cliente - Acorly.pdf'] };
   const materialComercial = async (id) => { const m = MATERIAIS[id]; if (!m) return null; try { return { buffer: await readFile(join(webDir, m[0])), mime: 'application/pdf', nome: m[1] }; } catch { return null; } };
-  const integracoes = { email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia };
+  const integracoes = { email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia, googleAgenda };
 
   /** Executa em transação; efeitos externos (e-mails) só depois do COMMIT. */
   async function transacao(fn) {
@@ -357,6 +359,27 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         }
       });
       return json(res, r.status, r.body);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/integracao/google/conectar') {
+      // Superadmin conecta a Google Agenda: vai para o consentimento do Google com um "state" assinado
+      const ctx = await exclusivo(() => contexto(req));
+      if (!ctx?.user || !can(ctx.user, 'config.sistema')) { res.writeHead(302, { Location: '/entrar' }); return res.end(); }
+      if (!googleAgenda.disponivel) { res.writeHead(302, { Location: '/hs?google=nao_configurado' }); return res.end(); }
+      res.writeHead(302, { Location: googleAgenda.urlAutorizacao(googleAgenda.estado(ctx.user.id)), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (req.method === 'GET' && url.pathname === '/api/integracao/google/callback') {
+      const volta = (r) => { res.writeHead(302, { Location: `/hs?google=${r}`, 'Cache-Control': 'no-store' }); res.end(); };
+      const usuario_id = googleAgenda.validarEstado(url.searchParams.get('state'));
+      if (!usuario_id || !url.searchParams.get('code')) return volta(url.searchParams.get('error') === 'access_denied' ? 'recusado' : 'erro');
+      try {
+        const t = await googleAgenda.trocarCodigo(url.searchParams.get('code'));
+        await transacao(async () => {
+          for (const c of await db.GoogleConexao.filter({ usuario_id })) await db.GoogleConexao.delete(c.id);
+          await db.GoogleConexao.create({ usuario_id, email_google: t.email, refresh_cifrado: t.refresh_cifrado, conectado_em: new Date().toISOString() });
+        });
+        return volta('conectado');
+      } catch (e) { console.error('[google] conectar', e.message); return volta('erro'); }
     }
     if (url.pathname.startsWith('/api/publico/acordo/')) {
       // Termo de acordo para o devedor ler e aceitar (sem login; o token do link é a chave)

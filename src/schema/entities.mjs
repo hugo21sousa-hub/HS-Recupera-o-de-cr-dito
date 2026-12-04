@@ -382,8 +382,23 @@ export const ENTITIES = {
   },
   ConfiguracaoHS: {
     description: 'Configurações gerais do Acorly (registro único), como a tabela padrão de comissão',
-    properties: { comissao_faixas: arr('Faixas de comissão [{ate_dias, bps}]', { type: 'object' }), atualizado_por: s('Usuário'), atualizado_em: ts('Atualização'), redes_sociais: { type: 'object', description: 'Links das redes sociais (instagram, linkedin, facebook, youtube, tiktok)' }, conteudo_inicio: dt('Início da agenda de posts'), conteudo_proximo: n('Próximo tema do banco de posts'), conteudo_aviso_fim: b('Aviso de fim do banco enviado'), aviso_followup_em: dt('Último aviso diário de follow-ups'), financeiro_aliquota_bps: n('Alíquota efetiva de impostos sobre o faturamento (bps), para estimar o DRE'), aviso_contas_em: dt('Último aviso diário de contas a pagar'), sdr_pausado: b('SDR automático pausado'), sdr_inicio: dt('Primeiro dia de envio do SDR automático (aumenta o volume aos poucos)'), sdr_remetente_id: ref('Usuário que assina os e-mails do SDR'), sdr_imap_uid: n('Último e-mail lido da caixa de entrada'), sdr_imap_validade: s('UIDVALIDITY da caixa de entrada'), sdr_imap_erro: s('Último erro ao ler a caixa de entrada'), sdr_imap_lido_em: ts('Última leitura da caixa de entrada'), },
+    properties: { capa_uri: s('Imagem de capa do painel do superadmin (arquivo privado)'), capa_atualizada_em: ts('Capa trocada em'), comissao_faixas: arr('Faixas de comissão [{ate_dias, bps}]', { type: 'object' }), atualizado_por: s('Usuário'), atualizado_em: ts('Atualização'), redes_sociais: { type: 'object', description: 'Links das redes sociais (instagram, linkedin, facebook, youtube, tiktok)' }, conteudo_inicio: dt('Início da agenda de posts'), conteudo_proximo: n('Próximo tema do banco de posts'), conteudo_aviso_fim: b('Aviso de fim do banco enviado'), aviso_followup_em: dt('Último aviso diário de follow-ups'), financeiro_aliquota_bps: n('Alíquota efetiva de impostos sobre o faturamento (bps), para estimar o DRE'), aviso_contas_em: dt('Último aviso diário de contas a pagar'), sdr_pausado: b('SDR automático pausado'), sdr_inicio: dt('Primeiro dia de envio do SDR automático (aumenta o volume aos poucos)'), sdr_remetente_id: ref('Usuário que assina os e-mails do SDR'), sdr_imap_uid: n('Último e-mail lido da caixa de entrada'), sdr_imap_validade: s('UIDVALIDITY da caixa de entrada'), sdr_imap_erro: s('Último erro ao ler a caixa de entrada'), sdr_imap_lido_em: ts('Última leitura da caixa de entrada'), },
     required: [],
+  },
+  GoogleConexao: {
+    description: 'Conta Google (Agenda/Meet) conectada por um usuário da Acorly. O token fica cifrado.',
+    properties: { usuario_id: ref('UsuarioPlataforma'), email_google: s('E-mail da conta Google'), refresh_cifrado: s('Token de atualização (cifrado)'), conectado_em: ts('Conectado em') },
+    required: ['usuario_id', 'refresh_cifrado'],
+  },
+  Reuniao: {
+    description: 'Reunião da agenda do administrador, com evento na Google Agenda e link do Meet',
+    properties: {
+      usuario_id: ref('Dono da agenda'), titulo: s('Título'), descricao: s('Pauta / observações'), inicio: ts('Início (UTC)'), duracao_min: n('Duração em minutos'),
+      convidado_nome: s('Convidado'), convidado_email: s('E-mail do convidado'), convidado_whatsapp: s('WhatsApp do convidado'), lead_id: ref('Lead (opcional)'),
+      link_meet: s('Link do Google Meet'), link_evento: s('Link do evento na Google Agenda'), google_evento_id: s('ID do evento no Google'),
+      status: e(['AGENDADA', 'CANCELADA', 'REALIZADA'], 'Situação', 'AGENDADA'), cancelada_em: ts('Cancelada em'),
+    },
+    required: ['usuario_id', 'titulo', 'inicio'],
   },
   RespostaComercial: {
     description: 'Resposta recebida a um e-mail comercial (lida da caixa de entrada pelo SDR automático)',
