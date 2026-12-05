@@ -30,7 +30,7 @@ export async function formalizarNegociacao(ctx, neg, caso, input = {}) {
     empresa_id: caso.empresa_id, caso_id: caso.id, divida_id: div.id, negociacao_id: neg.id, valor_acordado_centavos: neg.valor_proposto_centavos,
     desconto_centavos: neg.desconto_centavos, entrada_centavos: neg.entrada_centavos, quantidade_parcelas: neg.quantidade_parcelas,
     status: 'ATIVO', data_aceite: input.data_aceite ? parseDataISO(input.data_aceite) : agora.slice(0, 10), meio_aceite: input.meio_aceite || 'WHATSAPP',
-    documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user?.id || null, termo_status: 'NAO_ENVIADO',
+    documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user?.id || null, termo_status: 'NAO_ENVIADO', origem: input.origem === 'PORTAL' ? 'PORTAL' : 'EQUIPE',
   }, 'FORMALIZAR_ACORDO');
   const parcelas = [];
   if (neg.entrada_centavos > 0) parcelas.push({ numero: 0, valor_centavos: neg.entrada_centavos, vencimento: neg.data_entrada || agora.slice(0, 10) });

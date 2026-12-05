@@ -18,7 +18,90 @@ async function configDaEmpresa(ctx, empresa_id) {
   return (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id }))[0] || await ctx.db.ConfiguracaoEmpresa.create({ empresa_id });
 }
 
+const DIA_MS = 864e5;
+const diaBR = (ms) => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10);
+/** Acordos fechados pelo próprio devedor (os anteriores ao campo "origem" são reconhecidos pelo aceite sem usuário). */
+const diaAcordo = (a) => (a.termo_aceito_em ? diaBR(Date.parse(a.termo_aceito_em)) : a.data_aceite || '');
+const doPortal = (a) => a.origem === 'PORTAL' || (!a.origem && !a.formalizado_por && !a.termo_gerado_por && !!a.termo_aceite_nome);
+
 export const actions = {
+  /** Painel do superadmin: uso do portal do devedor em todas as empresas (links, buscas no site, acessos e acordos). */
+  painelPortal: {
+    perm: 'config.sistema',
+    async run(ctx, { dias = 30 } = {}) {
+      exigir(isHS(ctx.user), 'Somente a equipe Acorly');
+      dias = [7, 30, 90, 365].includes(Number(dias)) ? Number(dias) : 30;
+      const agoraMs = ctx.now().getTime();
+      const desde = diaBR(agoraMs - (dias - 1) * DIA_MS);
+      const empresas = (await find(ctx, 'Empresa', {})).filter((e) => !e.conta_teste);
+      const empNome = new Map(empresas.map((e) => [e.id, e.nome_fantasia || e.razao_social]));
+      const valida = (empresa_id) => !empresa_id || empNome.has(empresa_id);
+      const eventos = (await find(ctx, 'EventoPortal', {})).filter((ev) => ev.dia >= desde && valida(ev.empresa_id));
+      const acordosTodos = (await find(ctx, 'Acordo', {})).filter((a) => empNome.has(a.empresa_id) && diaAcordo(a) >= desde);
+      const acordos = acordosTodos.filter(doPortal);
+      const ids = new Set(acordos.map((a) => a.id));
+      const recebidoPor = new Map();
+      for (const pg of await find(ctx, 'Pagamento', { status_confirmacao: 'CONFIRMADO' })) {
+        if (pg.acordo_id && ids.has(pg.acordo_id)) recebidoPor.set(pg.acordo_id, (recebidoPor.get(pg.acordo_id) || 0) + (pg.valor_centavos || 0));
+      }
+      const origemAcordo = new Map(eventos.filter((ev) => ev.tipo === 'ACORDO' && ev.acordo_id).map((ev) => [ev.acordo_id, ev.origem]));
+      const conta = (f) => eventos.filter(f).length;
+      const acessos = eventos.filter((ev) => ev.tipo === 'ACESSO');
+      const devedoresAcesso = new Set(acessos.map((ev) => ev.devedor_id).filter(Boolean));
+      const valor = acordos.reduce((t, a) => t + (a.valor_acordado_centavos || 0), 0);
+      const recebido = [...recebidoPor.values()].reduce((t, v) => t + v, 0);
+
+      // série diária
+      const serie = [];
+      for (let i = dias - 1; i >= 0; i--) {
+        const dia = diaBR(agoraMs - i * DIA_MS);
+        serie.push({ dia, acessos: acessos.filter((ev) => ev.dia === dia).length, acordos: acordos.filter((a) => diaAcordo(a) === dia).length });
+      }
+
+      // por empresa
+      const cfgs = new Map((await find(ctx, 'ConfiguracaoEmpresa', {})).map((c) => [c.empresa_id, c]));
+      const porEmpresa = new Map();
+      const linha = (id) => {
+        if (!porEmpresa.has(id)) porEmpresa.set(id, { empresa_id: id, empresa: empNome.get(id) || '—', portal_ativo: cfgs.get(id)?.portal_ativo !== false, links: 0, acessos: 0, acordos: 0, valor_centavos: 0, recebido_centavos: 0 });
+        return porEmpresa.get(id);
+      };
+      for (const ev of eventos) {
+        if (!ev.empresa_id) continue;
+        if (ev.tipo === 'LINK_GERADO') linha(ev.empresa_id).links++;
+        if (ev.tipo === 'ACESSO') linha(ev.empresa_id).acessos++;
+      }
+      for (const a of acordos) { const l = linha(a.empresa_id); l.acordos++; l.valor_centavos += a.valor_acordado_centavos || 0; l.recebido_centavos += recebidoPor.get(a.id) || 0; }
+
+      const ultimos = [];
+      for (const a of [...acordos].sort((x, y) => ((x.termo_aceito_em || x.data_aceite || '') < (y.termo_aceito_em || y.data_aceite || '') ? 1 : -1)).slice(0, 20)) {
+        const caso = await getById(ctx, 'CasoCobranca', a.caso_id);
+        const dev = caso ? await getById(ctx, 'Devedor', caso.devedor_id) : null;
+        ultimos.push({
+          acordo_id: a.id, caso_id: a.caso_id, quando: a.termo_aceito_em || a.data_aceite, empresa: empNome.get(a.empresa_id) || '—', devedor: dev?.status === 'ANONIMIZADO' ? 'Titular anonimizado' : dev?.nome || '—',
+          modalidade: caso?.modalidade_cobranca || null, pagamentos: (a.quantidade_parcelas || 0) + (a.entrada_centavos > 0 ? 1 : 0), valor_centavos: a.valor_acordado_centavos, recebido_centavos: recebidoPor.get(a.id) || 0,
+          status: a.status, origem: origemAcordo.get(a.id) || 'LINK',
+        });
+      }
+
+      return {
+        dias, desde, gerado_em: new Date(agoraMs).toISOString(),
+        links_gerados: conta((ev) => ev.tipo === 'LINK_GERADO'),
+        buscas_site: conta((ev) => ev.tipo === 'BUSCA_SITE'), buscas_encontradas: conta((ev) => ev.tipo === 'BUSCA_SITE' && ev.encontrou),
+        acessos: acessos.length, acessos_link: acessos.filter((ev) => ev.origem === 'LINK').length, acessos_site: acessos.filter((ev) => ev.origem === 'SITE').length,
+        devedores_acessaram: devedoresAcesso.size,
+        acordos: acordos.length, acordos_site: acordos.filter((a) => origemAcordo.get(a.id) === 'SITE').length, valor_acordado_centavos: valor, recebido_centavos: recebido,
+        acordos_total_periodo: acordosTodos.length,
+        participacao_bps: acordosTodos.length ? Math.round((acordos.length / acordosTodos.length) * 10000) : null,
+        conversao_bps: devedoresAcesso.size ? Math.round((Math.min(acordos.length, devedoresAcesso.size) / devedoresAcesso.size) * 10000) : null,
+        ticket_medio_centavos: acordos.length ? Math.round(valor / acordos.length) : null,
+        serie,
+        por_empresa: [...porEmpresa.values()].sort((a, b) => b.acordos - a.acordos || b.acessos - a.acessos),
+        portal_desligado: empresas.filter((e) => cfgs.get(e.id)?.portal_ativo === false).map((e) => e.nome_fantasia || e.razao_social),
+        ultimos,
+      };
+    },
+  },
+
   /** Link do portal para o devedor + mensagem pronta (WhatsApp ou e-mail). */
   portalDoDevedor: {
     perm: 'interacao.registrar',

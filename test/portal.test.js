@@ -98,4 +98,18 @@ test('negociar pelo site: CPF completo + 4 últimos do celular levam ao portal; 
   assert.deepEqual(await buscarPorDocumento(sys(t), { documento: doc, final_celular: '0000' }), [], 'celular errado');
   assert.deepEqual(await buscarPorDocumento(sys(t), { documento: cpf(778), final_celular: '4321' }), [], 'outro CPF');
   await assert.rejects(buscarPorDocumento(sys(t), { documento: '123', final_celular: '4321' }), /CPF ou CNPJ completo/);
+
+  // painel do superadmin: consulta pelo site + acordo fechado sozinho
+  const caso = (await dadosPortal(sys(t), r[0].token)).dividas[0];
+  await aceitarOferta(sys(t), r[0].token, { caso_id: caso.caso_id, oferta_id: 'P2', nome: 'Lia Barros' });
+  const painel = await t.ok('super@hs.com', 'painelPortal', { dias: 30 });
+  assert.deepEqual([painel.buscas_site, painel.buscas_encontradas, painel.acessos_site, painel.devedores_acessaram], [4, 1, 1, 1]);
+  assert.deepEqual([painel.acordos, painel.acordos_site, painel.valor_acordado_centavos, painel.conversao_bps], [1, 1, 50000, 10000]);
+  assert.equal(painel.ultimos[0].devedor, 'Lia Barros');
+  assert.equal(painel.ultimos[0].origem, 'SITE');
+  assert.equal(painel.por_empresa[0].empresa, 'Loja A');
+  assert.equal(painel.serie.length, 30);
+  const ev = await t.db.EventoPortal.filter({ tipo: 'BUSCA_SITE' });
+  assert.ok(ev.every((e) => !('documento' in e) && !e.devedor_id), 'busca não guarda dados pessoais');
+  await t.falha(A.adm, 'painelPortal', {});
 });

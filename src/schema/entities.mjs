@@ -183,7 +183,7 @@ export const ENTITIES = {
       ...EMP, caso_id: ref('CasoCobranca'), divida_id: ref('Divida'), negociacao_id: ref('Negociacao'), valor_acordado_centavos: c('Valor acordado'), desconto_centavos: c('Desconto'),
       entrada_centavos: c('Entrada'), quantidade_parcelas: n('Parcelas'), status: e(['ATIVO', 'CUMPRIDO', 'ROMPIDO', 'CANCELADO'], 'Status', 'ATIVO'), data_aceite: dt('Aceite do devedor'),
       meio_aceite: s('Meio do aceite'), documento: s('file_uri do termo'), responsavel_aprovacao: ref('Aprovador'), formalizado_por: ref('Quem formalizou'), data_cumprimento: ts('Cumprimento'), motivo_encerramento: s('Motivo'),
-      termo_status: e(['NAO_ENVIADO', 'AGUARDANDO_ACEITE', 'ACEITO'], 'Termo de acordo para aceite eletrônico', 'NAO_ENVIADO'), termo_token: s('Token do link público do termo'),
+      origem: e(['EQUIPE', 'PORTAL'], 'Quem fechou (equipe ou o próprio devedor no portal)', 'EQUIPE'), termo_status: e(['NAO_ENVIADO', 'AGUARDANDO_ACEITE', 'ACEITO'], 'Termo de acordo para aceite eletrônico', 'NAO_ENVIADO'), termo_token: s('Token do link público do termo'),
       termo_texto: s('Texto do termo (fixado na geração)'), termo_hash: s('SHA-256 do texto do termo'), termo_gerado_em: ts('Termo gerado'), termo_gerado_por: ref('Quem gerou o termo'),
       termo_aceito_em: ts('Aceite eletrônico'), termo_aceite_ip: s('IP do aceite'), termo_aceite_aparelho: s('Navegador/aparelho do aceite'), termo_aceite_nome: s('Nome digitado pelo devedor no aceite'),
     },
@@ -388,8 +388,17 @@ export const ENTITIES = {
   },
   PortalDevedor: {
     description: 'Link do portal do devedor (autoatendimento): ver dívidas, fechar acordo dentro das regras do credor e pagar com Pix',
-    properties: { ...EMP, devedor_id: ref('Devedor'), token: s('Token do link'), criado_por: ref('Quem gerou'), criado_em: ts('Gerado em'), expira_em: ts('Expira em'), ultimo_acesso_em: ts('Último acesso'), falhas: n('Tentativas de verificação erradas seguidas'), bloqueado_ate: ts('Bloqueado até') },
+    properties: { ...EMP, devedor_id: ref('Devedor'), token: s('Token do link'), criado_por: ref('Quem gerou'), criado_em: ts('Gerado em'), expira_em: ts('Expira em'), ultimo_acesso_em: ts('Último acesso'), acessos: n('Acessos confirmados'), falhas: n('Tentativas de verificação erradas seguidas'), bloqueado_ate: ts('Bloqueado até') },
     required: ['empresa_id', 'devedor_id', 'token'],
+  },
+  EventoPortal: {
+    description: 'Evento anônimo do portal do devedor para o painel do superadmin (sem CPF, sem telefone, sem IP)',
+    properties: {
+      empresa_id: ref('Empresa (vazio em busca sem resultado)'), devedor_id: ref('Devedor'), portal_id: ref('PortalDevedor'), acordo_id: ref('Acordo'),
+      tipo: e(['LINK_GERADO', 'BUSCA_SITE', 'ACESSO', 'ACORDO'], 'Evento'), origem: e(['LINK', 'SITE'], 'Como chegou'), encontrou: b('Busca no site achou débito'),
+      valor_centavos: c('Valor do acordo'), em: ts('Quando'), dia: dt('Dia (Brasília)'),
+    },
+    required: ['tipo', 'em'],
   },
   GoogleConexao: {
     description: 'Conta Google (Agenda/Meet) conectada por um usuário da Acorly. O token fica cifrado.',

@@ -24,6 +24,7 @@ import { MensagensPublicas } from './pages/mensagensPublicas.jsx';
 import { PagarPix } from './pages/pagar.jsx';
 import { TermoPublico } from './termo.jsx';
 import { PortalDevedor } from './pages/portalDevedor.jsx';
+import { PainelPortal } from './pages/painelPortal.jsx';
 import { Negociar } from './pages/negociar.jsx';
 import { CalculadoraPagina } from './pages/calculadoraPagina.jsx';
 import { Leads } from './pages/leads.jsx';
@@ -156,6 +157,7 @@ function Raiz() {
           <Route path="/hs/planos" element={P('plano.gerenciar', <Planos />)} />
           <Route path="/hs/modelos" element={P('config.sistema', <Modelos global />)} />
           <Route path="/hs/comissoes" element={P('config.sistema', <Comissoes />)} />
+          <Route path="/hs/portal" element={P('config.sistema', <PainelPortal />)} />
           <Route path="/hs/whatsapp" element={P('caso.distribuir', <TriagemWhatsApp />)} />
           <Route path="/hs/auditoria" element={P('auditoria.ler', <Auditoria />)} />
         </>}

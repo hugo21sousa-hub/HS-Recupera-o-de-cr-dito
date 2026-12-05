@@ -57,16 +57,24 @@ export function ofertasPortal(saldo, pol, hoje) {
   return ofertas;
 }
 
+// ---------- eventos para o painel do superadmin (sem dados pessoais) ----------
+const diaBR = (d) => new Date(d.getTime() - 3 * 3600e3).toISOString().slice(0, 10);
+export async function registrarEventoPortal(ctx, dados) {
+  const agora = ctx.now();
+  try { await ctx.db.EventoPortal.create({ empresa_id: null, devedor_id: null, portal_id: null, ...dados, em: agora.toISOString(), dia: diaBR(agora) }); } catch { /* o painel não pode travar o devedor */ }
+}
+
 // ---------- link e verificação ----------
-export async function linkDoPortal(ctx, devedor) {
+export async function linkDoPortal(ctx, devedor, { origem = 'LINK' } = {}) {
   const agora = ctx.now();
   let p = (await find(ctx, 'PortalDevedor', { devedor_id: devedor.id })).find((x) => Date.parse(x.expira_em) > agora.getTime() + 7 * 864e5);
   if (!p) {
     p = await criar(ctx, 'PortalDevedor', {
       empresa_id: devedor.empresa_id, devedor_id: devedor.id, token: novoToken(), criado_por: ctx.user?.id || null,
-      criado_em: agora.toISOString(), expira_em: new Date(agora.getTime() + DIAS_LINK_PORTAL * 864e5).toISOString(), falhas: 0, bloqueado_ate: null,
+      criado_em: agora.toISOString(), expira_em: new Date(agora.getTime() + DIAS_LINK_PORTAL * 864e5).toISOString(), acessos: 0, falhas: 0, bloqueado_ate: null,
     }, 'GERAR_PORTAL_DEVEDOR');
   }
+  if (origem === 'LINK') await registrarEventoPortal(ctx, { tipo: 'LINK_GERADO', origem: 'LINK', empresa_id: devedor.empresa_id, devedor_id: devedor.id, portal_id: p.id });
   return p;
 }
 
@@ -108,7 +116,8 @@ export async function conferirCodigo(ctx, token, codigo) {
     await ctx.db.PortalDevedor.update(x.p.id, falhas >= MAX_FALHAS ? { falhas: 0, bloqueado_ate: new Date(agora.getTime() + MIN_BLOQUEIO * 60e3).toISOString() } : { falhas });
     exigir(false, falhas >= MAX_FALHAS ? `Muitas tentativas erradas. Tente de novo em ${MIN_BLOQUEIO} minutos.` : 'Número não confere. Confira e tente de novo.');
   }
-  await ctx.db.PortalDevedor.update(x.p.id, { falhas: 0, bloqueado_ate: null, ultimo_acesso_em: agora.toISOString() });
+  await ctx.db.PortalDevedor.update(x.p.id, { falhas: 0, bloqueado_ate: null, ultimo_acesso_em: agora.toISOString(), acessos: (x.p.acessos || 0) + 1 });
+  await registrarEventoPortal(ctx, { tipo: 'ACESSO', origem: 'LINK', empresa_id: x.p.empresa_id, devedor_id: x.p.devedor_id, portal_id: x.p.id });
   return { ok: true };
 }
 
@@ -197,6 +206,8 @@ export async function aceitarOferta(ctx, token, { caso_id, oferta_id, nome, ip, 
     mensagem: `Acordo fechado pelo próprio devedor no portal: ${of.rotulo} (total ${formatBRL(of.valor_proposto_centavos)}). Termo aceito por "${nomeLimpo}".`,
     resposta: '', resultado: null, proxima_acao: '', observacoes: `Aceite em ${agora} · IP ${ip || '—'}`, envio_automatico: false, recebida_por_integracao: true,
   });
+  const ultimoAcesso = (await find(ctx, 'EventoPortal', { portal_id: x.p.id, tipo: 'ACESSO' }).catch(() => [])).sort((a, b) => (a.em < b.em ? 1 : -1))[0];
+  await registrarEventoPortal(ctx, { tipo: 'ACORDO', origem: ultimoAcesso?.origem || 'LINK', empresa_id: caso.empresa_id, devedor_id: x.devedor.id, portal_id: x.p.id, acordo_id: acordo.id, valor_centavos: of.valor_proposto_centavos });
   if (caso.operador_id) await ctx.db.Notificacao.create({ empresa_id: null, usuario_id: caso.operador_id, tipo: 'ACORDO_PORTAL', titulo: 'Devedor fechou acordo pelo portal', mensagem: `${x.devedor.nome}: ${of.rotulo}`, link: `/casos/${caso.id}`, lida: false, data_criacao: agora });
   const final = await situacaoCaso(ctx, await getById(ctx, 'CasoCobranca', caso.id), hoje);
   return { acordo_id: acordo.id, situacao: final };
@@ -223,9 +234,12 @@ export async function buscarPorDocumento(ctx, { documento, final_celular }) {
     if (!casos.length) continue;
     const empresa = await getById(ctx, 'Empresa', d.empresa_id);
     if (!empresa || empresa.status === 'CANCELADA') continue;
-    const p = await linkDoPortal(ctx, d);
+    const p = await linkDoPortal(ctx, d, { origem: 'SITE' });
+    await ctx.db.PortalDevedor.update(p.id, { ultimo_acesso_em: ctx.now().toISOString(), acessos: (p.acessos || 0) + 1 });
+    await registrarEventoPortal(ctx, { tipo: 'ACESSO', origem: 'SITE', empresa_id: d.empresa_id, devedor_id: d.id, portal_id: p.id });
     achados.push({ token: p.token, credor: empresa.nome_fantasia || empresa.razao_social });
   }
+  await registrarEventoPortal(ctx, { tipo: 'BUSCA_SITE', origem: 'SITE', encontrou: achados.length > 0 });
   return achados;
 }
 
