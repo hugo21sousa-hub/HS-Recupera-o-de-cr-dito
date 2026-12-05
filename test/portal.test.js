@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cenario, casosHS, cpf } from './helpers.js';
+import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, ofertasPortal, politicaPortal } from '../src/app/portal.js';
+
+const sys = (t) => ({ db: t.db, now: () => t.estado.agora, user: { id: 'sistema', email: 'sistema', perfil: 'SISTEMA' }, urlBase: 'https://acorly.com.br' });
+const tokenDe = (link) => link.split('/').pop();
+
+test('ofertas do portal: à vista com desconto e parcelados respeitando entrada e parcela mínimas', () => {
+  const pol = politicaPortal({ portal_desconto_avista_bps: 1000, portal_max_parcelas: 4, portal_entrada_min_bps: 3000, portal_parcela_min_centavos: 25000 });
+  const of = ofertasPortal(100000, pol, '2026-11-11');
+  assert.deepEqual(of.map((o) => o.id), ['AVISTA', 'P2', 'P3']); // 4x daria parcelas de R$ 233,33 (< R$ 250)
+  assert.deepEqual([of[0].valor_proposto_centavos, of[0].entrada_centavos, of[0].quantidade_parcelas, of[0].data_entrada], [90000, 90000, 0, '2026-11-13']);
+  assert.deepEqual([of[1].entrada_centavos, of[1].valor_parcela_centavos, of[1].parcelas[0].vencimento], [50000, 50000, '2026-12-11']);
+  assert.equal(of[2].entrada_centavos, 33333, 'entrada igual às parcelas quando passa do mínimo');
+  // autorização da Acorly limita: o mais restrito vale
+  const lim = politicaPortal({ portal_desconto_avista_bps: 2000, portal_max_parcelas: 12 }, { status: 'ATIVA', limite_desconto_bps: 500, limite_parcelamento: 3, entrada_minima_bps: 1000 });
+  assert.deepEqual([lim.desconto_bps, lim.max_pagamentos, lim.entrada_min_bps], [500, 3, 2000]);
+  assert.equal(politicaPortal({}, { status: 'ATIVA', exige_aprovacao_sempre: true }).ativo, false);
+});
+
+test('portal do devedor: link, identidade (com bloqueio), escolha à vista, acordo formalizado com termo aceito e Pix', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  await t.db.Empresa.update(A.empresa.id, { pix_chave: 'financeiro@loja-a.com.br', pix_tipo: 'EMAIL', pix_nome: 'Loja A', pix_cidade: 'Salvador' });
+  const dev = await t.ok(A.adm, 'salvarDevedor', { nome: 'Pedro Lima Souza', tipo_pessoa: 'PF', cpf_cnpj: cpf(321), whatsapp: '71988880000' });
+  const div = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Mensalidades', valor_original_centavos: 120000, data_vencimento: '2026-09-05' });
+  const caso = await t.ok(A.adm, 'abrirCobrancaPropria', { divida_id: div.id });
+  const p = await t.ok(A.adm, 'portalDoDevedor', { devedor_id: dev.id });
+  assert.match(p.link, /\/portal\/[a-f0-9]{36}$/);
+  assert.match(p.mensagem, /Olá, Pedro!/);
+  assert.equal(p.telefone, '5571988880000');
+  await t.falha(t.empresas.B.adm, 'portalDoDevedor', { devedor_id: dev.id });
+  const token = tokenDe(p.link);
+  assert.equal((await t.ok(A.adm, 'portalDoDevedor', { devedor_id: dev.id })).link, p.link, 'mesmo link enquanto vale');
+
+  const ini = await inicioPortal(sys(t), token);
+  assert.deepEqual([ini.credor, ini.nome, ini.tamanho], ['Loja A', 'Pedro', 3]);
+  assert.match(ini.pergunta, /3 primeiros números do seu CPF/);
+  for (let i = 0; i < 4; i++) await assert.rejects(conferirCodigo(sys(t), token, '000'), /não confere/);
+  await assert.rejects(conferirCodigo(sys(t), token, '000'), /Muitas tentativas/);
+  await assert.rejects(conferirCodigo(sys(t), token, cpf(321).slice(0, 3)), /Muitas tentativas/, 'bloqueado mesmo com o código certo');
+  t.estado.agora = new Date(t.estado.agora.getTime() + 31 * 60e3);
+  assert.deepEqual(await conferirCodigo(sys(t), token, cpf(321).slice(0, 3)), { ok: true });
+
+  const dados = await dadosPortal(sys(t), token);
+  assert.equal(dados.dividas.length, 1);
+  const d = dados.dividas[0];
+  assert.equal(d.tipo, 'OFERTAS');
+  assert.deepEqual(d.ofertas.map((o) => o.id), ['AVISTA', 'P2', 'P3', 'P4', 'P5', 'P6']);
+  assert.equal(d.ofertas[0].valor_proposto_centavos, 108000, '10% à vista (padrão)');
+  await assert.rejects(aceitarOferta(sys(t), token, { caso_id: d.caso_id, oferta_id: 'AVISTA', nome: 'Pedro' }), /nome completo/);
+  const r = await aceitarOferta(sys(t), token, { caso_id: d.caso_id, oferta_id: 'AVISTA', nome: 'Pedro Lima Souza', ip: '177.1.2.3', aparelho: 'Android' });
+  assert.equal(r.situacao.tipo, 'ACORDO');
+  assert.equal(r.situacao.parcelas.length, 1);
+  assert.match(r.situacao.parcelas[0].pagar_token, /^[a-z0-9]{12,40}$/, 'Pix da entrada gerado com a chave do credor');
+  const ac = (await t.db.Acordo.filter({ caso_id: caso.id }))[0];
+  assert.deepEqual([ac.valor_acordado_centavos, ac.meio_aceite, ac.termo_status, ac.termo_aceite_ip, ac.termo_aceite_nome], [108000, 'DOCUMENTO_ASSINADO', 'ACEITO', '177.1.2.3', 'Pedro Lima Souza']);
+  assert.equal((await t.db.CasoCobranca.filter({ id: caso.id }))[0].status_operacional, 'ACORDO_AGUARDANDO_PAGAMENTO');
+  assert.ok((await t.db.Notificacao.filter({})).some((n) => n.titulo === 'Devedor fechou acordo pelo portal'));
+  // voltando ao link: mostra o acordo e as parcelas para pagar
+  assert.equal((await dadosPortal(sys(t), token)).dividas[0].tipo, 'ACORDO');
+  await assert.rejects(aceitarOferta(sys(t), token, { caso_id: d.caso_id, oferta_id: 'AVISTA', nome: 'Pedro Lima Souza' }), /não pode ser negociada/);
+});
+
+test('portal nos casos Acorly usa os limites da autorização; regras do credor e portal desligado', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const [caso] = await casosHS(t, 'A', [0]);
+  const p = await t.ok('op1@hs.com', 'portalDoDevedor', { devedor_id: caso.devedor_id });
+  const token = tokenDe(p.link);
+  const d = (await dadosPortal(sys(t), token)).dividas.find((x) => x.caso_id === caso.id);
+  assert.equal(d.tipo, 'OFERTAS');
+  const r = await aceitarOferta(sys(t), token, { caso_id: caso.id, oferta_id: 'P3', nome: 'Devedor da Silva' });
+  assert.equal(r.situacao.tipo, 'ACORDO');
+  assert.equal((await t.db.Negociacao.filter({ caso_id: caso.id }))[0].status, 'CONVERTIDA_EM_ACORDO');
+  // regras do credor
+  const regras = await t.ok(A.adm, 'salvarRegrasPortal', { ativo: true, desconto_bps: 1500, max_pagamentos: 3, entrada_min_bps: 2500, parcela_min_centavos: 10000 });
+  assert.deepEqual([regras.desconto_bps, regras.max_pagamentos], [1500, 3]);
+  assert.equal(regras.exemplo.length, 3);
+  await t.falha(A.vis, 'salvarRegrasPortal', { desconto_bps: 0, max_pagamentos: 1, entrada_min_bps: 0, parcela_min_centavos: 0 }, 403);
+  await t.ok(A.adm, 'salvarRegrasPortal', { ativo: false, desconto_bps: 0, max_pagamentos: 1, entrada_min_bps: 0, parcela_min_centavos: 0 });
+  await t.falha(A.adm, 'portalDoDevedor', { devedor_id: A.devedores[1].id }, 422);
+});

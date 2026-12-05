@@ -23,6 +23,7 @@ import { Diagnostico } from './pages/diagnostico.jsx';
 import { MensagensPublicas } from './pages/mensagensPublicas.jsx';
 import { PagarPix } from './pages/pagar.jsx';
 import { TermoPublico } from './termo.jsx';
+import { PortalDevedor } from './pages/portalDevedor.jsx';
 import { CalculadoraPagina } from './pages/calculadoraPagina.jsx';
 import { Leads } from './pages/leads.jsx';
 import { AtendimentoWhatsApp } from './pages/atendimento.jsx';
@@ -45,7 +46,7 @@ function Protegida({ p, children }) {
 /** Conta a página vista (só no site público, para quem não está logado). */
 function ContadorVisitas() {
   const { pathname } = useLocation();
-  useEffect(() => { if (!pathname.startsWith('/convite/') && !pathname.startsWith('/pagar/') && !pathname.startsWith('/acordo/')) { registrarVisita('VISITA', pathname); anuncioPaginaVista(pathname); } }, [pathname]);
+  useEffect(() => { if (!pathname.startsWith('/convite/') && !pathname.startsWith('/pagar/') && !pathname.startsWith('/acordo/') && !pathname.startsWith('/portal/')) { registrarVisita('VISITA', pathname); anuncioPaginaVista(pathname); } }, [pathname]);
   return null;
 }
 
@@ -71,6 +72,7 @@ function Raiz() {
         <Route path="/mensagens" element={<MensagensPublicas />} />
         <Route path="/pagar/:token" element={<PagarPix />} />
         <Route path="/acordo/:token" element={<TermoPublico />} />
+        <Route path="/portal/:token" element={<PortalDevedor />} />
         <Route path="/calculadora" element={<CalculadoraPagina />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -83,6 +85,7 @@ function Raiz() {
   if (loc.pathname === '/calculadora') return <CalculadoraPagina />;
   if (loc.pathname.startsWith('/pagar/')) return <Routes><Route path="/pagar/:token" element={<PagarPix />} /></Routes>;
   if (loc.pathname.startsWith('/acordo/')) return <Routes><Route path="/acordo/:token" element={<TermoPublico />} /></Routes>;
+  if (loc.pathname.startsWith('/portal/')) return <Routes><Route path="/portal/:token" element={<PortalDevedor />} /></Routes>;
   // /mensagens é a página pública de exemplos; para quem cobra pelo sistema, é a Central de mensagens
   if (loc.pathname === '/mensagens' && !s.pode('interacao.registrar')) return <MensagensPublicas />;
   if (s.perfil?.seguranca?.exige_2fa && !s.perfil?.seguranca?.dois_fatores_ativo) return <Exigir2FA />;

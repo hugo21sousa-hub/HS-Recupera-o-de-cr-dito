@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 // Servidor HTTP (sem framework): API, autenticação, arquivos e frontend estático.
 import { createServer } from 'node:http';
 import { DIAS_TESTE } from '../app/acesso.js';
@@ -39,6 +40,7 @@ import { TABELA_PADRAO, TABELA_DUAS_FAIXAS, rotuloFaixa } from '../core/comissao
 import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
 import { termoPublico, aceitarTermo } from '../app/actions/termo.js';
+import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta } from '../app/portal.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
 
 // WhatsApp oficial da Acorly (botão flutuante do site e assinatura dos e-mails); CONTATO_WHATSAPP no Render substitui.
@@ -380,6 +382,41 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         });
         return volta('conectado');
       } catch (e) { console.error('[google] conectar', e.message); return volta('erro'); }
+    }
+    if (url.pathname.startsWith('/api/publico/portal/')) {
+      // Portal do devedor: o token do link identifica o devedor; depois de confirmar a identidade, uma sessão
+      // assinada (2 h) libera os dados e o aceite
+      const partes = url.pathname.split('/');
+      const token = partes[4], acao = partes[5] || '';
+      const extra = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+      const assinarPortal = (t, exp) => createHmac('sha256', `${segredo}:portal`).update(`${t}.${exp}`).digest('base64url');
+      const sessaoValida = () => {
+        const [exp, sig] = String(req.headers['x-portal-sessao'] || '').split('.');
+        return Number(exp) > Date.now() && sig === assinarPortal(token, exp);
+      };
+      const corpoJSON = async () => { try { return JSON.parse(((await lerCorpo(req, 16 * 1024)).toString('utf8')) || '{}'); } catch { return null; } };
+      const rodar = async (fn) => transacao(async (pos) => {
+        try { const data = await fn(ctxSistema(pos)); return data ? { status: 200, body: { ok: true, data } } : { status: 404, body: { ok: false, error: 'Link inválido ou vencido. Peça um novo a quem enviou.' } }; } catch (e) {
+          if (e.status && e.status < 500) return { status: e.status, body: { ok: false, error: e.message }, __rollback: true };
+          throw e;
+        }
+      });
+      let r;
+      if (req.method === 'GET' && !acao) r = await rodar((ctx) => inicioPortal(ctx, token));
+      else if (req.method === 'POST' && acao === 'entrar') {
+        const d = await corpoJSON();
+        if (!d) return json(res, 400, { ok: false, error: 'Envio inválido' });
+        r = await rodar(async (ctx) => { await conferirCodigo(ctx, token, d.codigo); const exp = Date.now() + 2 * 3600e3; return { sessao: `${exp}.${assinarPortal(token, exp)}` }; });
+      } else if (req.method === 'GET' && acao === 'dados') {
+        if (!sessaoValida()) return json(res, 401, { ok: false, error: 'Confirme sua identidade de novo.' }, extra);
+        r = await rodar((ctx) => dadosPortal(ctx, token));
+      } else if (req.method === 'POST' && acao === 'aceitar') {
+        if (!sessaoValida()) return json(res, 401, { ok: false, error: 'Confirme sua identidade de novo.' }, extra);
+        const d = await corpoJSON();
+        if (!d) return json(res, 400, { ok: false, error: 'Envio inválido' });
+        r = await rodar((ctx) => aceitarOferta(ctx, token, { caso_id: d.caso_id, oferta_id: d.oferta_id, nome: d.nome, ip, aparelho: req.headers['user-agent'] || '' }));
+      } else return json(res, 404, { ok: false, error: 'Não encontrado' });
+      return json(res, r.status, r.body, extra);
     }
     if (url.pathname.startsWith('/api/publico/acordo/')) {
       // Termo de acordo para o devedor ler e aceitar (sem login; o token do link é a chave)

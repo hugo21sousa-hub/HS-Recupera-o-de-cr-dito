@@ -372,7 +372,8 @@ export const ENTITIES = {
   },
   ConfiguracaoEmpresa: {
     description: 'Configurações da empresa (retenção, DPO, regras)',
-    properties: { ...EMP, retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO') },
+    properties: { ...EMP, retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO'),
+      portal_ativo: b('Portal do devedor ativo', true), portal_desconto_avista_bps: n('Desconto à vista que o devedor pode aceitar sozinho (bps)'), portal_max_parcelas: n('Máximo de pagamentos no parcelamento pelo portal (entrada + parcelas)'), portal_entrada_min_bps: n('Entrada mínima no parcelamento pelo portal (bps)'), portal_parcela_min_centavos: c('Valor mínimo de cada parcela no portal') },
     required: ['empresa_id'],
   },
   LogIntegracao: {
@@ -384,6 +385,11 @@ export const ENTITIES = {
     description: 'Configurações gerais do Acorly (registro único), como a tabela padrão de comissão',
     properties: { capa_uri: s('Imagem de capa do painel do superadmin (arquivo privado)'), capa_atualizada_em: ts('Capa trocada em'), comissao_faixas: arr('Faixas de comissão [{ate_dias, bps}]', { type: 'object' }), atualizado_por: s('Usuário'), atualizado_em: ts('Atualização'), redes_sociais: { type: 'object', description: 'Links das redes sociais (instagram, linkedin, facebook, youtube, tiktok)' }, conteudo_inicio: dt('Início da agenda de posts'), conteudo_proximo: n('Próximo tema do banco de posts'), conteudo_aviso_fim: b('Aviso de fim do banco enviado'), aviso_followup_em: dt('Último aviso diário de follow-ups'), financeiro_aliquota_bps: n('Alíquota efetiva de impostos sobre o faturamento (bps), para estimar o DRE'), aviso_contas_em: dt('Último aviso diário de contas a pagar'), sdr_pausado: b('SDR automático pausado'), sdr_inicio: dt('Primeiro dia de envio do SDR automático (aumenta o volume aos poucos)'), sdr_remetente_id: ref('Usuário que assina os e-mails do SDR'), sdr_imap_uid: n('Último e-mail lido da caixa de entrada'), sdr_imap_validade: s('UIDVALIDITY da caixa de entrada'), sdr_imap_erro: s('Último erro ao ler a caixa de entrada'), sdr_imap_lido_em: ts('Última leitura da caixa de entrada'), },
     required: [],
+  },
+  PortalDevedor: {
+    description: 'Link do portal do devedor (autoatendimento): ver dívidas, fechar acordo dentro das regras do credor e pagar com Pix',
+    properties: { ...EMP, devedor_id: ref('Devedor'), token: s('Token do link'), criado_por: ref('Quem gerou'), criado_em: ts('Gerado em'), expira_em: ts('Expira em'), ultimo_acesso_em: ts('Último acesso'), falhas: n('Tentativas de verificação erradas seguidas'), bloqueado_ate: ts('Bloqueado até') },
+    required: ['empresa_id', 'devedor_id', 'token'],
   },
   GoogleConexao: {
     description: 'Conta Google (Agenda/Meet) conectada por um usuário da Acorly. O token fica cifrado.',

@@ -17,6 +17,42 @@ async function levarCasoPara(ctx, caso, status, motivo, { obrigatorio = false } 
   return alterar(ctx, 'CasoCobranca', caso, transicao(caso, status, { motivo, agora: ctx.now().toISOString() }), 'ALTERAR_STATUS_CASO');
 }
 
+/**
+ * Formaliza uma proposta aprovada: cria o acordo e as parcelas, atualiza dívida e caso, gera o Pix das parcelas
+ * (com a chave do credor) e avisa o credor. Usada pela tela do caso e pelo portal do devedor.
+ */
+export async function formalizarNegociacao(ctx, neg, caso, input = {}) {
+  const div = await getById(ctx, 'Divida', caso.divida_id);
+  exigir(div.saldo_atual_centavos === neg.saldo_base_centavos, 'O saldo da dívida mudou desde a proposta; refaça a simulação');
+  exigir(caso.status_operacional === 'ACORDO_AGUARDANDO_PAGAMENTO' || podeTransitar(caso.status_operacional, 'ACORDO_AGUARDANDO_PAGAMENTO'), `Caso em ${caso.status_operacional} não permite formalizar acordo`);
+  const agora = ctx.now().toISOString();
+  const acordo = await criar(ctx, 'Acordo', {
+    empresa_id: caso.empresa_id, caso_id: caso.id, divida_id: div.id, negociacao_id: neg.id, valor_acordado_centavos: neg.valor_proposto_centavos,
+    desconto_centavos: neg.desconto_centavos, entrada_centavos: neg.entrada_centavos, quantidade_parcelas: neg.quantidade_parcelas,
+    status: 'ATIVO', data_aceite: input.data_aceite ? parseDataISO(input.data_aceite) : agora.slice(0, 10), meio_aceite: input.meio_aceite || 'WHATSAPP',
+    documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user?.id || null, termo_status: 'NAO_ENVIADO',
+  }, 'FORMALIZAR_ACORDO');
+  const parcelas = [];
+  if (neg.entrada_centavos > 0) parcelas.push({ numero: 0, valor_centavos: neg.entrada_centavos, vencimento: neg.data_entrada || agora.slice(0, 10) });
+  parcelas.push(...JSON.parse(neg.plano_parcelas || '[]'));
+  for (const p of parcelas) {
+    await ctx.db.Parcela.create({ empresa_id: caso.empresa_id, divida_id: div.id, acordo_id: acordo.id, numero: p.numero, valor_original_centavos: p.valor_centavos, vencimento: p.vencimento, saldo_centavos: p.valor_centavos, status: 'EM_ABERTO' });
+  }
+  await alterar(ctx, 'Negociacao', neg, { status: 'CONVERTIDA_EM_ACORDO' }, 'CONVERTER_NEGOCIACAO');
+  await alterar(ctx, 'Divida', div, { status_financeiro: 'EM_ACORDO' }, 'DIVIDA_EM_ACORDO');
+  await levarCasoPara(ctx, await getById(ctx, 'CasoCobranca', caso.id), 'ACORDO_AGUARDANDO_PAGAMENTO', null, { obrigatorio: true });
+  const qtd = neg.quantidade_parcelas + (neg.entrada_centavos > 0 ? 1 : 0);
+  // Com a chave Pix cadastrada, o Pix de cada parcela é gerado na hora (direto na conta do credor)
+  const pixGerados = await garantirPixAcordo(ctx, acordo);
+  if (caso.modalidade_cobranca === 'HS_GERENCIADA' && !pixGerados) {
+    const devedor = await getById(ctx, 'Devedor', caso.devedor_id);
+    await notificar(ctx, caso.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'BOLETOS_PENDENTES', titulo: `Acordo com ${devedor?.nome || 'o devedor'}: envie os boletos ou o Pix`, mensagem: `Acordo de ${qtd} pagamento(s) ${input.origem === 'PORTAL' ? 'fechado pelo devedor no portal' : 'formalizado pela equipe Acorly'}. O devedor paga diretamente à empresa: informe o boleto (PDF ou linha digitável) ou o Pix de cada parcela para enviarmos ao devedor.`, link: `/casos/${caso.id}` });
+  } else {
+    await notificar(ctx, caso.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'ACORDO_FORMALIZADO', titulo: input.origem === 'PORTAL' ? 'Devedor fechou acordo pelo portal' : 'Acordo formalizado', mensagem: `Acordo de ${qtd} pagamento(s) ${input.origem === 'PORTAL' ? 'fechado pelo próprio devedor no portal' : 'registrado'}. O devedor pagará diretamente à empresa.`, link: `/casos/${caso.id}` });
+  }
+  return { acordo, parcelas: parcelas.length, pix_gerados: pixGerados };
+}
+
 export const actions = {
   /** Simulação sem persistência; já informa se está dentro da alçada. */
   simularNegociacao: {
@@ -112,38 +148,11 @@ export const actions = {
       const caso = await carregarCaso(ctx, neg.caso_id);
       exigir(['APROVADA_ALCADA', 'APROVADA_CREDOR'].includes(neg.status), 'A proposta precisa estar aprovada (alçada ou credor)');
       exigir(input.aceite_devedor === true, 'Registre o aceite do devedor');
-      const div = await getById(ctx, 'Divida', caso.divida_id);
-      exigir(div.saldo_atual_centavos === neg.saldo_base_centavos, 'O saldo da dívida mudou desde a proposta; refaça a simulação');
-      exigir(caso.status_operacional === 'ACORDO_AGUARDANDO_PAGAMENTO' || podeTransitar(caso.status_operacional, 'ACORDO_AGUARDANDO_PAGAMENTO'), `Caso em ${caso.status_operacional} não permite formalizar acordo`);
-      const agora = ctx.now().toISOString();
-      const acordo = await criar(ctx, 'Acordo', {
-        empresa_id: caso.empresa_id, caso_id: caso.id, divida_id: div.id, negociacao_id: neg.id, valor_acordado_centavos: neg.valor_proposto_centavos,
-        desconto_centavos: neg.desconto_centavos, entrada_centavos: neg.entrada_centavos, quantidade_parcelas: neg.quantidade_parcelas,
-        status: 'ATIVO', data_aceite: input.data_aceite ? parseDataISO(input.data_aceite) : agora.slice(0, 10), meio_aceite: input.meio_aceite || 'WHATSAPP',
-        documento: input.documento || null, responsavel_aprovacao: neg.aprovado_por || neg.criado_por, formalizado_por: ctx.user.id, termo_status: 'NAO_ENVIADO',
-      }, 'FORMALIZAR_ACORDO');
-      const parcelas = [];
-      if (neg.entrada_centavos > 0) parcelas.push({ numero: 0, valor_centavos: neg.entrada_centavos, vencimento: neg.data_entrada || agora.slice(0, 10) });
-      parcelas.push(...JSON.parse(neg.plano_parcelas || '[]'));
-      for (const p of parcelas) {
-        await ctx.db.Parcela.create({ empresa_id: caso.empresa_id, divida_id: div.id, acordo_id: acordo.id, numero: p.numero, valor_original_centavos: p.valor_centavos, vencimento: p.vencimento, saldo_centavos: p.valor_centavos, status: 'EM_ABERTO' });
-      }
-      await alterar(ctx, 'Negociacao', neg, { status: 'CONVERTIDA_EM_ACORDO' }, 'CONVERTER_NEGOCIACAO');
-      await alterar(ctx, 'Divida', div, { status_financeiro: 'EM_ACORDO' }, 'DIVIDA_EM_ACORDO');
-      await levarCasoPara(ctx, await getById(ctx, 'CasoCobranca', caso.id), 'ACORDO_AGUARDANDO_PAGAMENTO', null, { obrigatorio: true });
-      const qtd = neg.quantidade_parcelas + (neg.entrada_centavos > 0 ? 1 : 0);
-      // Com a chave Pix cadastrada, o Pix de cada parcela é gerado na hora (direto na conta do credor)
-      const pixGerados = await garantirPixAcordo(ctx, acordo);
-      if (caso.modalidade_cobranca === 'HS_GERENCIADA' && !pixGerados) {
-        const devedor = await getById(ctx, 'Devedor', caso.devedor_id);
-        await notificar(ctx, caso.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'BOLETOS_PENDENTES', titulo: `Acordo com ${devedor?.nome || 'o devedor'}: envie os boletos ou o Pix`, mensagem: `Acordo de ${qtd} pagamento(s) formalizado pela equipe Acorly. O devedor paga diretamente à empresa: informe o boleto (PDF ou linha digitável) ou o Pix de cada parcela para enviarmos ao devedor.`, link: `/casos/${caso.id}` });
-      } else {
-        await notificar(ctx, caso.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'ACORDO_FORMALIZADO', titulo: 'Acordo formalizado', mensagem: `Acordo de ${qtd} pagamento(s) registrado. O devedor pagará diretamente à empresa.`, link: `/casos/${caso.id}` });
-      }
+      const { acordo, parcelas } = await formalizarNegociacao(ctx, neg, caso, input);
       // Termo de acordo para aceite eletrônico (dívidas a partir de R$ 5.000, se quem formalizou escolher enviar)
       let termo = null;
       if (input.enviar_termo === true && neg.saldo_base_centavos >= LIMITE_TERMO_CENTAVOS) termo = await gerarTermo(ctx, await getById(ctx, 'Acordo', acordo.id));
-      return { acordo, parcelas: parcelas.length, termo };
+      return { acordo, parcelas, termo };
     },
   },
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EnviarPortal } from '../portalLink.jsx';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { hs, enviarArquivo, abrirLink, baixarArquivo } from '../api.js';
 import { useSessao } from '../sessao.jsx';
@@ -81,6 +82,7 @@ export function DevedorDetalhe() {
   const [novaDivida, setNovaDivida] = useState(false);
   const [juntar, setJuntar] = useState(false);
   const [encaminhar, setEncaminhar] = useState(false);
+  const [portal, setPortal] = useState(false);
   const nav = useNavigate();
   if (erro) return <ErroCarga erro={erro} onRetry={recarregar} />;
   if (carregando && !det) return <Carregando />;
@@ -104,6 +106,7 @@ export function DevedorDetalhe() {
       <Cabecalho titulo={d.nome} sub={`${rotulo(d.tipo_pessoa)} · ${mascaraDoc(d.cpf_cnpj)}`} voltar="/devedores">
         {s.pode('devedor.editar') && d.status !== 'ANONIMIZADO' && <button className="btn" onClick={() => setEditar(true)}>Editar</button>}
         {s.pode('divida.editar') && d.status !== 'ANONIMIZADO' && abertasProprias.length >= 2 && <button className="btn" onClick={() => setJuntar(true)}>Juntar dívidas</button>}
+        {s.pode('interacao.registrar') && d.status !== 'ANONIMIZADO' && !d.nao_contatar && det.totais.saldo_centavos > 0 && <button className="btn" onClick={() => setPortal(true)}>Portal do devedor</button>}
         {s.pode('carteira.encaminhar_hs') && d.status !== 'ANONIMIZADO' && abertasProprias.length > 0 && <button className="btn" onClick={() => setEncaminhar(true)}>Encaminhar para a Acorly</button>}
         {s.pode('divida.editar') && d.status !== 'ANONIMIZADO' && <button className="btn prim" onClick={() => setNovaDivida(true)}>Nova dívida</button>}
       </Cabecalho>
@@ -142,6 +145,7 @@ export function DevedorDetalhe() {
       {editar && <FormModal titulo="Editar devedor" campos={CAMPOS_DEVEDOR} inicial={d} onClose={() => setEditar(false)} onSubmit={async (v) => { await hs('salvarDevedor', { ...v, id: d.id }); toast.ok('Devedor atualizado'); recarregar(); }} />}
       {novaDivida && <FormModal titulo="Nova dívida" campos={CAMPOS_DIVIDA} onClose={() => setNovaDivida(false)} onSubmit={async (v) => { await hs('salvarDivida', { ...v, devedor_id: d.id }); toast.ok('Dívida cadastrada'); recarregar(); }} />}
       {juntar && <JuntarDividas devedor={d} onClose={() => setJuntar(false)} onFeito={(r) => { setJuntar(false); nav(`/dividas/${r.divida.id}`); }} />}
+      {portal && <EnviarPortal devedorId={d.id} onClose={() => setPortal(false)} />}
       {encaminhar && <EncaminharAcorly payload={{ devedor_id: d.id }} onClose={() => setEncaminhar(false)} onFeito={() => { setEncaminhar(false); recarregar(); }} />}
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Ic } from '../icones.jsx';
-import { Paperclip, FileSignature, Download } from 'lucide-react';
+import { Paperclip, FileSignature, Download, Globe } from 'lucide-react';
+import { EnviarPortal } from '../portalLink.jsx';
 import { EnviarTermo, baixarTermoPdf, LIMITE_TERMO_CENTAVOS } from '../termo.jsx';
 import { Link, useParams } from 'react-router-dom';
 import { hs, abrirLink } from '../api.js';
@@ -115,6 +116,7 @@ export function CasoDetalhe() {
 
       <div className="card row">
         {operavel && <button className="btn prim" disabled={bloqueadoContato} onClick={() => setModal('mensagem')}>Enviar mensagem</button>}
+        {operavel && !bloqueadoContato && <button className="btn" onClick={() => setModal('portal')}><Ic i={Globe} /> Portal do devedor</button>}
         {operavel && <button className="btn" onClick={() => setModal('resposta')}>Registrar resposta</button>}
         {operavel && <button className="btn" onClick={() => setModal('contato')}>Registrar contato</button>}
         {operavel && <button className="btn" onClick={() => setModal('tarefa')}>Nova tarefa</button>}
@@ -238,6 +240,7 @@ export function CasoDetalhe() {
       </div>
 
       {modal === 'mensagem' && <EnviarMensagem casoId={c.id} apiWhatsApp={d.integracao_whatsapp === 'API'} emailDisponivel={d.email_cobranca} onClose={() => setModal(null)} onEnviado={recarregar} />}
+      {modal === 'portal' && <EnviarPortal devedorId={c.devedor_id} casoId={c.id} apiWhatsApp={d.integracao_whatsapp === 'API'} emailDisponivel={d.email_cobranca} onClose={() => { setModal(null); recarregar(); }} />}
       {modal === 'resposta' && <RegistrarResposta casoId={c.id} onClose={() => setModal(null)} onFeito={recarregar} />}
       {modal === 'contato' && <FormModal titulo="Registrar contato" onClose={() => setModal(null)} campos={[
         { nome: 'canal', rotulo: 'Canal', tipo: 'select', opcoes: CANAIS, obrigatorio: true, padrao: 'TELEFONE', semVazio: true },

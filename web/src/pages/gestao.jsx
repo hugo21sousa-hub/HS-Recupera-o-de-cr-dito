@@ -331,6 +331,37 @@ export function Integracoes() {
   return <div className="grid g2">{itens.map(([n, st, desc]) => <div key={n} className="card stack"><div className="row between"><strong>{n}</strong><Badge status={String(st).startsWith('ATIVA') ? 'ATIVA' : 'INATIVO'}>{String(st).startsWith('ATIVA') ? 'Ativa' : 'Indisponível'}</Badge></div><span className="small muted">{desc}</span></div>)}</div>;
 }
 
+function RegrasPortal() {
+  const s = useSessao();
+  const toast = useToast();
+  const { data: r, carregando, recarregar } = useApi('regrasPortal', {});
+  const [v, setV] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  if (carregando && !r) return <Carregando />;
+  const val = v || { ativo: r.ativo, desconto: String(r.desconto_bps / 100).replace('.', ','), max: r.max_pagamentos, entrada: String(r.entrada_min_bps / 100).replace('.', ','), parcela: String(r.parcela_min_centavos / 100).replace('.', ',') };
+  const set = (k) => (e) => setV({ ...val, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const num = (t) => Number(String(t).replace(/\./g, '').replace(',', '.')) || 0;
+  const podeEditar = s.pode('empresa.editar');
+  const salvar = async () => {
+    setSalvando(true);
+    try { await hs('salvarRegrasPortal', { ativo: val.ativo, desconto_bps: Math.round(num(val.desconto) * 100), max_pagamentos: Number(val.max), entrada_min_bps: Math.round(num(val.entrada) * 100), parcela_min_centavos: Math.round(num(val.parcela) * 100) }); toast.ok('Regras do portal salvas'); setV(null); recarregar(); } catch (e) { toast.erro(e); } finally { setSalvando(false); }
+  };
+  return (
+    <div className="stack">
+      <p className="muted" style={{ margin: 0 }}>No <strong>portal do devedor</strong>, o próprio devedor vê o débito, escolhe uma condição e fecha o acordo sozinho, pagando com Pix. Aqui você define até onde ele pode ir sem falar com ninguém. Nas cobranças da Acorly, também valem os limites da sua autorização (o que for mais restrito).</p>
+      <label className="check"><input type="checkbox" checked={!!val.ativo} disabled={!podeEditar} onChange={set('ativo')} /> Portal do devedor ativo</label>
+      <div className="form-grid">
+        <div className="campo"><label>Desconto à vista (%)</label><input inputMode="decimal" value={val.desconto} disabled={!podeEditar} onChange={set('desconto')} /><span className="ajuda">0 = sem desconto à vista</span></div>
+        <div className="campo"><label>Máximo de pagamentos</label><select value={val.max} disabled={!podeEditar} onChange={set('max')}>{Array.from({ length: 24 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? 'Só à vista' : `até ${n}x (entrada + ${n - 1})`}</option>)}</select></div>
+        <div className="campo"><label>Entrada mínima no parcelado (%)</label><input inputMode="decimal" value={val.entrada} disabled={!podeEditar} onChange={set('entrada')} /></div>
+        <div className="campo"><label>Parcela mínima (R$)</label><input inputMode="decimal" value={val.parcela} disabled={!podeEditar} onChange={set('parcela')} /></div>
+      </div>
+      {r.exemplo?.length > 0 && !v && <div className="aviso info small"><strong>Exemplo para uma dívida de R$ 1.000:</strong><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.exemplo.map((x) => <li key={x}>{x}</li>)}</ul></div>}
+      {podeEditar && <div><button className="btn prim" disabled={salvando || !v} onClick={salvar}>Salvar regras</button></div>}
+    </div>
+  );
+}
+
 export function Configuracoes() {
   const s = useSessao();
   const [aba, setAba] = useState('empresa');
@@ -341,9 +372,10 @@ export function Configuracoes() {
         <Abas ativa={aba} onChange={setAba} abas={[
           { id: 'empresa', rotulo: 'Dados da empresa' }, { id: 'servico', rotulo: 'Serviço' }, { id: 'privacidade', rotulo: 'Privacidade e retenção' },
           ...(s.pode('lgpd.atender') ? [{ id: 'titulares', rotulo: 'Solicitações de titulares' }] : []),
-          { id: 'pix', rotulo: 'Recebimento (Pix)' }, { id: 'modelos', rotulo: 'Modelos de mensagem' }, { id: 'integracoes', rotulo: 'Integrações' },
+          { id: 'pix', rotulo: 'Recebimento (Pix)' }, { id: 'portal', rotulo: 'Portal do devedor' }, { id: 'modelos', rotulo: 'Modelos de mensagem' }, { id: 'integracoes', rotulo: 'Integrações' },
         ]} />
         {aba === 'pix' && <RecebimentoPix />}
+        {aba === 'portal' && <RegrasPortal />}
         {aba === 'empresa' && <DadosEmpresa />}
         {aba === 'servico' && <Servico />}
         {aba === 'privacidade' && <Privacidade />}
