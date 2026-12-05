@@ -40,7 +40,7 @@ import { TABELA_PADRAO, TABELA_DUAS_FAIXAS, rotuloFaixa } from '../core/comissao
 import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
 import { termoPublico, aceitarTermo } from '../app/actions/termo.js';
-import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta } from '../app/portal.js';
+import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, buscarPorDocumento } from '../app/portal.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
 
 // WhatsApp oficial da Acorly (botão flutuante do site e assinatura dos e-mails); CONTATO_WHATSAPP no Render substitui.
@@ -382,6 +382,27 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         });
         return volta('conectado');
       } catch (e) { console.error('[google] conectar', e.message); return volta('erro'); }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/publico/negociar') {
+      // Devedor que chega pelo site: CPF/CNPJ + 4 últimos do celular; limite de tentativas por IP
+      const agoraMs = Date.now();
+      const tentativas = (enviosDiagnostico.get(`negociar:${ip}`) || []).filter((t) => agoraMs - t < 3600e3);
+      if (tentativas.length >= 10) return json(res, 429, { ok: false, error: 'Muitas tentativas. Tente de novo em uma hora ou fale com quem fez a cobrança.' });
+      enviosDiagnostico.set(`negociar:${ip}`, [...tentativas, agoraMs]);
+      let d;
+      try { d = JSON.parse(((await lerCorpo(req, 4096)).toString('utf8')) || '{}'); } catch { return json(res, 400, { ok: false, error: 'Envio inválido' }); }
+      const r = await transacao(async (pos) => {
+        try { return { status: 200, body: { ok: true, data: await buscarPorDocumento(ctxSistema(pos), d) } }; } catch (e) {
+          if (e.status && e.status < 500) return { status: e.status, body: { ok: false, error: e.message }, __rollback: true };
+          throw e;
+        }
+      });
+      if (r.status !== 200) return json(res, r.status, r.body);
+      if (!r.body.data.length) return json(res, 404, { ok: false, error: 'Não encontramos débito em aberto com esses dados. Confira o CPF/CNPJ e o celular ou fale com quem fez a cobrança.' }, { 'Cache-Control': 'no-store' });
+      // Já confirmou a identidade (documento completo + celular): entra direto no portal de cada credor
+      const exp = Date.now() + 2 * 3600e3;
+      const assinar = (t) => createHmac('sha256', `${segredo}:portal`).update(`${t}.${exp}`).digest('base64url');
+      return json(res, 200, { ok: true, data: r.body.data.map((x) => ({ ...x, sessao: `${exp}.${assinar(x.token)}` })) }, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     }
     if (url.pathname.startsWith('/api/publico/portal/')) {
       // Portal do devedor: o token do link identifica o devedor; depois de confirmar a identidade, uma sessão

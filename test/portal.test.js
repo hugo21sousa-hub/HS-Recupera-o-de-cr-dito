@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cenario, casosHS, cpf } from './helpers.js';
-import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, ofertasPortal, politicaPortal } from '../src/app/portal.js';
+import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, ofertasPortal, politicaPortal, buscarPorDocumento } from '../src/app/portal.js';
 
 const sys = (t) => ({ db: t.db, now: () => t.estado.agora, user: { id: 'sistema', email: 'sistema', perfil: 'SISTEMA' }, urlBase: 'https://acorly.com.br' });
 const tokenDe = (link) => link.split('/').pop();
@@ -81,4 +81,21 @@ test('portal nos casos Acorly usa os limites da autorização; regras do credor 
   await t.falha(A.vis, 'salvarRegrasPortal', { desconto_bps: 0, max_pagamentos: 1, entrada_min_bps: 0, parcela_min_centavos: 0 }, 403);
   await t.ok(A.adm, 'salvarRegrasPortal', { ativo: false, desconto_bps: 0, max_pagamentos: 1, entrada_min_bps: 0, parcela_min_centavos: 0 });
   await t.falha(A.adm, 'portalDoDevedor', { devedor_id: A.devedores[1].id }, 422);
+});
+
+test('negociar pelo site: CPF completo + 4 últimos do celular levam ao portal; dados errados não revelam nada', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const doc = cpf(777);
+  const dev = await t.ok(A.adm, 'salvarDevedor', { nome: 'Lia Barros', tipo_pessoa: 'PF', cpf_cnpj: doc, whatsapp: '71987654321' });
+  const div = await t.ok(A.adm, 'salvarDivida', { devedor_id: dev.id, descricao: 'Plano', valor_original_centavos: 50000, data_vencimento: '2026-09-05' });
+  assert.deepEqual(await buscarPorDocumento(sys(t), { documento: doc, final_celular: '4321' }), [], 'sem cobrança aberta, nada aparece');
+  await t.ok(A.adm, 'abrirCobrancaPropria', { divida_id: div.id });
+  const r = await buscarPorDocumento(sys(t), { documento: doc.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'), final_celular: '4321' });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].credor, 'Loja A');
+  assert.equal((await dadosPortal(sys(t), r[0].token)).dividas[0].tipo, 'OFERTAS');
+  assert.deepEqual(await buscarPorDocumento(sys(t), { documento: doc, final_celular: '0000' }), [], 'celular errado');
+  assert.deepEqual(await buscarPorDocumento(sys(t), { documento: cpf(778), final_celular: '4321' }), [], 'outro CPF');
+  await assert.rejects(buscarPorDocumento(sys(t), { documento: '123', final_celular: '4321' }), /CPF ou CNPJ completo/);
 });

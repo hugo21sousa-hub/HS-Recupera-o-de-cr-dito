@@ -482,3 +482,4 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .portal-resumo { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .portal-resumo .ic { color: var(--azul); }
 .portal-parcela { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.site-negociar { font-size: 14px; font-weight: 600; color: var(--azul); white-space: nowrap; margin-right: 4px; }

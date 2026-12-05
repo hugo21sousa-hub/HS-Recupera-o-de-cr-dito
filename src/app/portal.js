@@ -202,6 +202,33 @@ export async function aceitarOferta(ctx, token, { caso_id, oferta_id, nome, ip, 
   return { acordo_id: acordo.id, situacao: final };
 }
 
+/**
+ * Acesso pelo site (acorly.com.br/negociar): o devedor informa o CPF/CNPJ completo e os 4 últimos números do
+ * celular cadastrado. Se baterem, devolve os credores com débito em aberto e o link do portal de cada um.
+ * Sem correspondência, não revela se o documento existe.
+ */
+export async function buscarPorDocumento(ctx, { documento, final_celular }) {
+  const doc = somenteDigitos(documento);
+  const fim = somenteDigitos(final_celular);
+  exigir([11, 14].includes(doc.length), 'Digite o CPF ou CNPJ completo');
+  exigir(fim.length === 4, 'Digite os 4 últimos números do celular');
+  const achados = [];
+  for (const d of await find(ctx, 'Devedor', { cpf_cnpj: doc })) {
+    if (d.status === 'ANONIMIZADO' || d.nao_contatar) continue;
+    const fones = [telefoneBR(d.whatsapp), telefoneBR(d.telefone)].filter(Boolean);
+    if (!fones.some((f) => f.endsWith(fim))) continue;
+    const cfg = (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id: d.empresa_id }))[0];
+    if (cfg?.portal_ativo === false) continue;
+    const casos = await casosDoDevedor(ctx, d);
+    if (!casos.length) continue;
+    const empresa = await getById(ctx, 'Empresa', d.empresa_id);
+    if (!empresa || empresa.status === 'CANCELADA') continue;
+    const p = await linkDoPortal(ctx, d);
+    achados.push({ token: p.token, credor: empresa.nome_fantasia || empresa.razao_social });
+  }
+  return achados;
+}
+
 /** Mensagem pronta para mandar o link ao devedor. */
 export function mensagemPortal({ nome, credor, link }) {
   return `Olá, ${String(nome || '').split(' ')[0]}! Aqui é da ${credor}. Preparamos um link para você ver o seu débito, escolher a melhor forma de pagamento (à vista com desconto ou parcelado) e pagar com Pix, sem precisar falar com ninguém:\n\n${link}\n\nSe preferir conversar, é só responder esta mensagem.`;

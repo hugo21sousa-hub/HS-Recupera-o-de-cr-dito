@@ -110,6 +110,7 @@ export function Site() {
             {links.map(([id, r]) => <a key={id} href={`#${id}`} onClick={ir(id)}>{r}</a>)}
           </nav>
           <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <Link className="site-negociar site-oculta-cel" to="/negociar">Tem um débito? Negocie aqui</Link>
             <Link className="btn" to="/entrar">Entrar</Link>
             <Link className="btn prim site-oculta-cel" to="/cadastro">Criar conta</Link>
             <button className="btn icone site-menu" aria-label="Abrir menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Ic i={Menu} size={22} /></button>
@@ -284,6 +285,7 @@ export function Site() {
             <span className="small muted">© {ano} Acorly · uma plataforma da HS Recuperação de Crédito</span>
           </div>
           <div className="stack small" style={{ gap: 6 }}>
+            <Link to="/negociar"><strong>Negociar meu débito</strong></Link>
             <Link to="/termos">Termos de Uso</Link>
             <Link to="/privacidade">Política de Privacidade</Link>
           </div>
