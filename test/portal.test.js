@@ -102,6 +102,20 @@ test('negociar pelo site: CPF completo + 4 últimos do celular levam ao portal; 
   // painel do superadmin: consulta pelo site + acordo fechado sozinho
   const caso = (await dadosPortal(sys(t), r[0].token)).dividas[0];
   await aceitarOferta(sys(t), r[0].token, { caso_id: caso.caso_id, oferta_id: 'P2', nome: 'Lia Barros' });
+  // voltando pelo site depois do acordo: parcelas, o que foi pago, o que falta e como pagar cada uma
+  let ac = (await dadosPortal(sys(t), r[0].token)).dividas[0];
+  assert.equal(ac.tipo, 'ACORDO');
+  assert.deepEqual([ac.resumo.total_centavos, ac.resumo.pago_centavos, ac.resumo.falta_centavos, ac.resumo.pagas, ac.resumo.quantidade, ac.resumo.proxima_numero], [50000, 0, 50000, 0, 2, 0]);
+  assert.equal(ac.parcelas[0].forma, null, 'Loja A sem chave Pix: aguarda o credor informar');
+  const parc = (await t.db.Parcela.filter({})).filter((p) => p.acordo_id && p.divida_id === div.id).sort((x, y) => x.numero - y.numero);
+  const linha = '2379'.padEnd(47, '1');
+  await t.ok(A.adm, 'salvarPagamentoParcela', { parcela_id: parc[1].id, linha_digitavel: linha, arquivo_uri: null });
+  await t.db.Parcela.update(parc[0].id, { saldo_centavos: 0, status: 'PAGA' });
+  ac = (await dadosPortal(sys(t), r[0].token)).dividas[0];
+  assert.deepEqual([ac.resumo.pago_centavos, ac.resumo.falta_centavos, ac.resumo.pagas, ac.resumo.proxima_numero], [25000, 25000, 1, 1]);
+  assert.deepEqual([ac.parcelas[0].paga, ac.parcelas[0].valor_centavos], [true, 25000], 'parcela paga mostra o valor original');
+  assert.equal(ac.parcelas[1].forma.linha_digitavel, linha, 'boleto informado pelo credor aparece para o devedor');
+
   const painel = await t.ok('super@hs.com', 'painelPortal', { dias: 30 });
   assert.deepEqual([painel.buscas_site, painel.buscas_encontradas, painel.acessos_site, painel.devedores_acessaram], [4, 1, 1, 1]);
   assert.deepEqual([painel.acordos, painel.acordos_site, painel.valor_acordado_centavos, painel.conversao_bps], [1, 1, 50000, 10000]);

@@ -2,7 +2,7 @@
 // (à vista com desconto ou parcelado) e pagar com Pix. Sem dados do devedor antes da confirmação.
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ShieldCheck, Check, QrCode, FileSignature, CalendarClock, MessageCircle } from 'lucide-react';
+import { ShieldCheck, Check, QrCode, FileSignature, CalendarClock, MessageCircle, FileDown, Copy, ExternalLink, AlertTriangle, Clock } from 'lucide-react';
 import { brl, data } from '../format.js';
 import { Ic } from '../icones.jsx';
 
@@ -36,6 +36,83 @@ function Oferta({ o, sel, onSel, saldo }) {
         {economia === 0 && saldo === o.valor_proposto_centavos && <span className="small muted" style={{ display: 'block' }}>sem juros</span>}
       </span>
     </button>
+  );
+}
+
+function Copiar({ texto, rotulo }) {
+  const [ok, setOk] = useState(false);
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto); } catch {
+      const t = document.createElement('textarea'); t.value = texto; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* sem cópia */ } t.remove();
+    }
+    setOk(true); setTimeout(() => setOk(false), 2500);
+  };
+  return <button type="button" className="btn sm" onClick={copiar}><Ic i={ok ? Check : Copy} /> {ok ? 'Copiado!' : rotulo}</button>;
+}
+
+function FormasPagamento({ p, credor }) {
+  const f = p.forma;
+  if (!f) return <p className="small muted" style={{ margin: 0 }}>A {credor} ainda vai enviar o boleto ou o Pix desta parcela. Você recebe pelo WhatsApp ou e-mail, e ele também aparece aqui.</p>;
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        {f.pix && p.pagar_token && <a className="btn sm prim" href={`/pagar/${p.pagar_token}`} target="_blank" rel="noreferrer"><Ic i={QrCode} /> Pagar com Pix</a>}
+        {f.pix && !p.pagar_token && f.pix_copia_cola && <Copiar texto={f.pix_copia_cola} rotulo="Copiar Pix copia e cola" />}
+        {f.boleto_url && <a className="btn sm" href={f.boleto_url} target="_blank" rel="noreferrer"><Ic i={FileDown} /> Baixar boleto (PDF)</a>}
+        {f.linha_digitavel && <Copiar texto={f.linha_digitavel} rotulo="Copiar código do boleto" />}
+        {f.link_pagamento && <a className="btn sm" href={f.link_pagamento} target="_blank" rel="noreferrer nofollow"><Ic i={ExternalLink} /> Pagar pelo link</a>}
+      </div>
+      {f.linha_digitavel && <code className="small" style={{ wordBreak: 'break-all', color: 'var(--texto-2, #4b5563)' }}>{f.linha_digitavel}</code>}
+    </div>
+  );
+}
+
+function AcordoParcelas({ d, credor }) {
+  const r = d.resumo;
+  const [abertas, setAbertas] = useState(() => new Set(d.parcelas.filter((p) => !p.paga && (p.vencida || p.numero === r.proxima_numero)).map((p) => p.numero)));
+  const alternar = (n) => setAbertas((s) => { const x = new Set(s); if (x.has(n)) x.delete(n); else x.add(n); return x; });
+  const pctPago = r.total_centavos ? Math.round((r.pago_centavos / r.total_centavos) * 100) : 0;
+  const quitado = r.falta_centavos <= 0;
+  return (
+    <>
+      <div className={`aviso ${quitado ? 'ok' : r.vencidas ? 'critico' : 'ok'} small`}>
+        {quitado ? <><strong className="ic-txt"><Ic i={Check} size={15} /> Acordo quitado.</strong> Obrigado! Todas as parcelas foram pagas.</>
+          : r.vencidas ? <><strong className="ic-txt"><Ic i={AlertTriangle} size={15} /> {r.vencidas === 1 ? '1 parcela vencida.' : `${r.vencidas} parcelas vencidas.`}</strong> Pague o quanto antes para manter o acordo em dia.</>
+            : <><strong className="ic-txt"><Ic i={Check} size={15} /> Acordo em dia.</strong> Você pode voltar aqui quando quiser para pagar as próximas parcelas.</>}
+      </div>
+
+      <div className="portal-resumo-acordo">
+        <div className="row between small"><span>Já pago</span><span>Falta pagar</span></div>
+        <div className="row between"><strong style={{ color: 'var(--ok)', fontSize: 20 }}>{brl(r.pago_centavos)}</strong><strong style={{ fontSize: 20 }}>{brl(r.falta_centavos)}</strong></div>
+        <div className="portal-barra" role="progressbar" aria-valuenow={pctPago} aria-valuemin={0} aria-valuemax={100} aria-label="Quanto do acordo já foi pago"><div style={{ width: `${pctPago}%` }} /></div>
+        <div className="small muted">{r.pagas} de {r.quantidade} {r.quantidade === 1 ? 'pagamento feito' : 'pagamentos feitos'} · total do acordo {brl(r.total_centavos)}</div>
+      </div>
+
+      <div className="stack" style={{ gap: 6 }}>
+        {d.parcelas.map((p) => {
+          const proxima = p.numero === r.proxima_numero;
+          const aberta = abertas.has(p.numero);
+          return (
+            <div key={p.numero} className={`portal-parcela-acordo ${p.paga ? 'paga' : p.vencida ? 'vencida' : proxima ? 'proxima' : ''}`}>
+              <div className="portal-parcela">
+                <span><strong>{p.numero === 0 ? (d.parcelas.length === 1 ? 'Pagamento único' : 'Entrada') : `Parcela ${p.numero}`}</strong><span className="small muted" style={{ display: 'block' }}>{p.paga ? 'paga' : `vence ${data(p.vencimento)}`}{proxima && !p.vencida ? ' · próxima' : ''}</span></span>
+                <strong>{brl(p.valor_centavos)}</strong>
+                {p.paga ? <span className="small ic-txt" style={{ color: 'var(--ok)', fontWeight: 700 }}><Ic i={Check} size={14} /> Paga</span>
+                  : p.em_confirmacao ? <span className="small ic-txt" style={{ color: 'var(--alerta)', fontWeight: 700 }}><Ic i={Clock} size={14} /> Em confirmação</span>
+                    : p.vencida ? <span className="small" style={{ color: 'var(--critico)', fontWeight: 700 }}>Vencida</span>
+                      : <span className="small muted">a pagar</span>}
+              </div>
+              {!p.paga && (aberta ? <div style={{ padding: '0 12px 12px' }}>
+                {p.em_confirmacao && <p className="small muted" style={{ margin: '0 0 8px' }}>Recebemos o aviso do seu pagamento. A {credor} está conferindo.</p>}
+                {p.saldo_centavos < p.valor_centavos && <p className="small muted" style={{ margin: '0 0 8px' }}>Você já pagou {brl(p.pago_centavos)} desta parcela. Falta {brl(p.saldo_centavos)}.</p>}
+                <FormasPagamento p={p} credor={credor} />
+              </div> : <button type="button" className="btn-link small" style={{ padding: '0 12px 10px', textAlign: 'left' }} onClick={() => alternar(p.numero)}>Ver como pagar</button>)}
+            </div>
+          );
+        })}
+      </div>
+      {d.acordo.termo_token && <a className="small" href={`/acordo/${d.acordo.termo_token}`} target="_blank" rel="noreferrer">Ver o termo do acordo</a>}
+    </>
   );
 }
 
@@ -75,23 +152,7 @@ function Divida({ d, token, sessao, onAtualizar, credor, pix }) {
         </>
       )}
 
-      {d.tipo === 'ACORDO' && (
-        <>
-          <div className="aviso ok small"><strong className="ic-txt"><Ic i={Check} size={15} /> Acordo fechado.</strong> {pix ? 'Pague cada parcela com Pix pelo botão ao lado. Você pode voltar a este link quando quiser.' : `A ${credor} vai te enviar a forma de pagamento.`}</div>
-          <div className="stack" style={{ gap: 6 }}>
-            {d.parcelas.map((p) => (
-              <div key={p.numero} className="portal-parcela">
-                <span><strong>{p.numero === 0 ? 'Entrada' : `Parcela ${p.numero}`}</strong><span className="small muted" style={{ display: 'block' }}>vence {data(p.vencimento)}</span></span>
-                <strong>{brl(p.valor_centavos)}</strong>
-                {p.paga ? <span className="small" style={{ color: 'var(--ok)', fontWeight: 700 }}>Paga</span>
-                  : p.pagar_token ? <a className="btn sm prim" href={`/pagar/${p.pagar_token}`} target="_blank" rel="noreferrer"><Ic i={QrCode} /> Pagar com Pix</a>
-                    : <span className="small muted">aguardando</span>}
-              </div>
-            ))}
-          </div>
-          {d.acordo.termo_token && <a className="small" href={`/acordo/${d.acordo.termo_token}`} target="_blank" rel="noreferrer">Ver o termo do acordo</a>}
-        </>
-      )}
+      {d.tipo === 'ACORDO' && <AcordoParcelas d={d} credor={credor} />}
       {d.tipo === 'EM_ANALISE' && <div className="aviso info small">Há uma proposta sua em análise pela {credor}. Você recebe a resposta pelo mesmo contato.</div>}
       {d.tipo === 'CONTATO' && <div className="aviso info small">Para negociar esta dívida, fale com a {credor} pelo contato abaixo.</div>}
     </div>
@@ -122,7 +183,7 @@ export function PortalDevedor() {
   return (
     <div className="pagar">
       <div className="pagar-cartao">
-        <div className="pagar-topo"><div><span className="pagar-rotulo">Seu débito com</span><strong className="pagar-credor">{credor}</strong></div><span className="pagar-selo">Pix</span></div>
+        <div className="pagar-topo"><div><span className="pagar-rotulo">Seu débito com</span><strong className="pagar-credor">{credor}</strong></div>{dados?.pix_disponivel && <span className="pagar-selo">Pix</span>}</div>
         {!sessao ? (
           <form className="stack" style={{ gap: 10 }} onSubmit={entrar}>
             <p style={{ margin: 0 }}>Olá, <strong>{inicio.nome}</strong>! Aqui você vê o seu débito, escolhe a melhor forma de pagar (à vista com desconto ou parcelado) e paga com Pix.</p>

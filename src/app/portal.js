@@ -10,7 +10,7 @@ import { hashTexto } from '../core/contrato.js';
 import { getById, find, criar, alterar, exigir, AccessError } from './context.js';
 import { formalizarNegociacao } from './actions/negociacao.js';
 import { textoTermo } from './actions/termo.js';
-import { garantirPixAcordo } from './actions/boletos.js';
+import { garantirPixAcordo, linkBoleto } from './actions/boletos.js';
 
 export const PADRAO_PORTAL = { desconto_bps: 1000, max_pagamentos: 6, entrada_min_bps: 2000, parcela_min_centavos: 5000 };
 export const DIAS_LINK_PORTAL = 90;
@@ -132,9 +132,26 @@ async function situacaoCaso(ctx, caso, hoje) {
   if (acordo) {
     await garantirPixAcordo(ctx, acordo);
     const formas = (await find(ctx, 'PagamentoParcela', { acordo_id: acordo.id })).filter((f) => f.status === 'ATIVO');
-    const parcelas = (await find(ctx, 'Parcela', { acordo_id: acordo.id })).filter((p) => p.status !== 'SUBSTITUIDA').sort((a, b) => a.numero - b.numero)
-      .map((p) => ({ numero: p.numero, valor_centavos: p.saldo_centavos ?? p.valor_original_centavos, vencimento: p.vencimento, paga: p.status === 'PAGA' || (p.saldo_centavos ?? 1) <= 0, pagar_token: formas.filter((f) => f.parcela_id === p.id).pop()?.token_publico || null }));
-    return { ...base, tipo: 'ACORDO', acordo: { valor_centavos: acordo.valor_acordado_centavos, termo_token: acordo.termo_token || null }, parcelas };
+    const informados = (await find(ctx, 'Pagamento', { acordo_id: acordo.id })).filter((pg) => ['INFORMADO', 'EM_CONFIRMACAO'].includes(pg.status_confirmacao));
+    const parcelas = [];
+    for (const p of (await find(ctx, 'Parcela', { acordo_id: acordo.id })).filter((x) => !['SUBSTITUIDA', 'CANCELADA'].includes(x.status) && x.valor_original_centavos > 0).sort((a, b) => a.numero - b.numero)) {
+      const saldo = Math.max(0, p.saldo_centavos ?? p.valor_original_centavos);
+      const paga = p.status === 'PAGA' || saldo <= 0;
+      const f = paga ? null : formas.filter((x) => x.parcela_id === p.id).pop();
+      let boleto_url = null;
+      if (f?.arquivo_uri) { try { boleto_url = await linkBoleto(ctx, f, p); } catch { boleto_url = null; } }
+      parcelas.push({
+        numero: p.numero, valor_centavos: p.valor_original_centavos, saldo_centavos: saldo, pago_centavos: p.valor_original_centavos - saldo, vencimento: p.vencimento,
+        paga, vencida: !paga && p.vencimento < hoje, em_confirmacao: !paga && informados.some((pg) => pg.parcela_id === p.id),
+        pagar_token: f?.token_publico || null,
+        forma: f ? { pix: !!f.pix_copia_cola, pix_copia_cola: f.pix_copia_cola || null, linha_digitavel: f.linha_digitavel || null, boleto_url, link_pagamento: f.link_pagamento || null } : null,
+      });
+    }
+    const total = parcelas.reduce((t, p) => t + p.valor_centavos, 0);
+    const pago = parcelas.reduce((t, p) => t + p.pago_centavos, 0);
+    const proxima = parcelas.find((p) => !p.paga);
+    const resumo = { total_centavos: total, pago_centavos: pago, falta_centavos: total - pago, pagas: parcelas.filter((p) => p.paga).length, quantidade: parcelas.length, vencidas: parcelas.filter((p) => p.vencida).length, proxima_numero: proxima?.numero ?? null };
+    return { ...base, tipo: 'ACORDO', acordo: { valor_centavos: acordo.valor_acordado_centavos, termo_token: acordo.termo_token || null }, parcelas, resumo };
   }
   if (div.saldo_atual_centavos <= 0) return null;
   const negs = await find(ctx, 'Negociacao', { caso_id: caso.id });

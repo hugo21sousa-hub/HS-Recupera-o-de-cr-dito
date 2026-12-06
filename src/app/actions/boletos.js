@@ -101,7 +101,7 @@ async function formasVigentes(ctx, acordo_id) {
   return { vig, todas };
 }
 
-async function linkBoleto(ctx, forma, parcela) {
+export async function linkBoleto(ctx, forma, parcela) {
   if (!forma.arquivo_uri || !ctx.files?.signedUrl) return null;
   const ate = Date.parse(`${parcela.vencimento}T23:59:59Z`) + DIAS_LINK_APOS_VENCIMENTO * 864e5;
   const segundos = Math.max(3 * 86400, Math.round((ate - ctx.now().getTime()) / 1000));

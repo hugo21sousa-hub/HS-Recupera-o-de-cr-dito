@@ -482,4 +482,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .portal-resumo { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
 .portal-resumo .ic { color: var(--azul); }
 .portal-parcela { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.portal-resumo-acordo { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--fundo, #f4f6fb); font-variant-numeric: tabular-nums; }
+.portal-barra { height: 10px; border-radius: 6px; background: #e3e8f2; overflow: hidden; }
+.portal-barra > div { height: 100%; background: var(--ok); border-radius: 6px; transition: width .4s; }
+.portal-parcela-acordo { border: 1px solid var(--borda); border-radius: 10px; display: grid; }
+.portal-parcela-acordo .portal-parcela { border: 0; }
+.portal-parcela-acordo.paga { background: var(--ok-bg); border-color: transparent; }
+.portal-parcela-acordo.vencida { border-color: var(--critico); }
+.portal-parcela-acordo.proxima { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul) inset; }
+.btn-link { background: none; border: 0; color: var(--azul); cursor: pointer; font-weight: 600; }
 .site-negociar { font-size: 14px; font-weight: 600; color: var(--azul); white-space: nowrap; margin-right: 4px; }
