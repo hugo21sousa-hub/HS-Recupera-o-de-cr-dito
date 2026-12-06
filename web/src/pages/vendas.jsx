@@ -103,7 +103,12 @@ function Registrar({ item, onFeito, sugestao }) {
   const [meet, setMeet] = useState(null);
   useEffect(() => { setRes(null); setMeet(null); setF({ decisor_nome: item.decisor_nome, decisor_cargo: item.decisor_cargo, decisor_telefone: item.decisor_telefone, melhor_horario: item.melhor_horario, email: item.email, retorno_em: amanha(), observacao: '' }); }, [item.tipo, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // O copiloto terminou a ligação: abre o resultado sugerido já com a anotação (você confere e salva)
-  useEffect(() => { if (sugestao) { setRes(sugestao.resultado); setF((x) => ({ ...x, observacao: [sugestao.observacao, x.observacao].filter(Boolean).join(' ') })); } }, [sugestao]);
+  useEffect(() => {
+    if (!sugestao) return;
+    const campos = Object.fromEntries(Object.entries(sugestao.campos || {}).filter(([, val]) => val));
+    setRes(sugestao.resultado);
+    setF((x) => ({ ...x, ...campos, observacao: [sugestao.observacao, x.observacao].filter(Boolean).join(' ') }));
+  }, [sugestao]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const enviar = async (resultado, canal = 'LIGACAO') => {
     setEnviando(true);

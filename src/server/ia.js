@@ -55,5 +55,18 @@ export function criarIA(env = process.env, { Cliente = Anthropic } = {}) {
       if (r.stop_reason === 'max_tokens') throw new Error('Resposta da IA cortada (max_tokens)');
       return { ...JSON.parse(texto), uso: r.usage };
     },
+    /** Resposta estruturada com um esquema qualquer (copiloto da ligação). */
+    async gerar({ sistema, mensagens, esquema, maxTokens = 2000 }) {
+      const r = await client.messages.create({
+        model: MODELO_IA,
+        max_tokens: maxTokens,
+        system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
+        messages: mensagens,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: esquema } },
+      });
+      if (r.stop_reason === 'refusal') return { recusa: true, uso: r.usage };
+      if (r.stop_reason === 'max_tokens') throw new Error('Resposta da IA cortada (max_tokens)');
+      return { ...JSON.parse(r.content.filter((b) => b.type === 'text').map((b) => b.text).join('')), uso: r.usage };
+    },
   };
 }

@@ -407,6 +407,15 @@ export const ENTITIES = {
     },
     required: ['canal', 'resultado', 'em'],
   },
+  UsoIA: {
+    description: 'Cada chamada à IA (Claude Haiku) com tokens e custo estimado, para o contador de gasto',
+    properties: {
+      usuario_id: ref('Quem usou (vazio = automático)'), recurso: e(['COPILOTO_SUGESTAO', 'COPILOTO_RESUMO', 'ATENDIMENTO_WHATSAPP'], 'Onde a IA foi usada'),
+      entrada: n('Tokens de entrada'), saida: n('Tokens de saída'), cache_lido: n('Tokens lidos do cache'), cache_criado: n('Tokens gravados no cache'),
+      custo_usd: { type: 'number', description: 'Custo estimado em US$' }, em: ts('Quando'), mes: s('Mês (AAAA-MM, Brasília)'), dia: dt('Dia (Brasília)'),
+    },
+    required: ['recurso', 'em'],
+  },
   EventoPortal: {
     description: 'Evento anônimo do portal do devedor para o painel do superadmin (sem CPF, sem telefone, sem IP)',
     properties: {

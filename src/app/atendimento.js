@@ -4,6 +4,7 @@
 import { somenteDigitos, emailValido } from '../core/documento.js';
 import { AccessError, ValidationError, find, getById, notificar, exigir } from './context.js';
 import { horariosLivres, listaHorarios, marcarHorario, quandoTexto } from './agendamento.js';
+import { registrarUsoIA } from './usoIA.js';
 
 export const MAX_RESPOSTAS_IA = 15;
 export const LIMITE_DIARIO_PADRAO = 300;
@@ -291,6 +292,7 @@ export async function processarAtendimentos({ transacao, ctxDe, ia, whatsapp, li
         falhas.delete(id);
         d = null;
       }
+      if (d?.uso) await transacao((pos) => registrarUsoIA(ctxDe(pos), 'ATENDIMENTO_WHATSAPP', d.uso)).catch(() => {});
       const out = await transacao((pos) => aplicarDecisao(ctxDe(pos), id, d, turno.ate, { horarios: turno.horarios }));
       if (out.texto) {
         let externo_id = null, erro = null;
