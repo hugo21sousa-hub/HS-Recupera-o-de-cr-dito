@@ -33,7 +33,7 @@ function normalizar(p) {
 }
 
 /** Chaves para não repetir empresas já conhecidas (e-mail, telefones e domínio do site). */
-function chaves(x) {
+export function chaves(x) {
   const c = [];
   if (x.email) c.push(`e:${x.email}`);
   for (const f of [x.telefone, x.whatsapp]) if (f) c.push(`t:${f.slice(-10)}`);
