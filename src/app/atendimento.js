@@ -83,6 +83,8 @@ async function avisar(ctx, titulo, mensagem) {
   await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo, mensagem: String(mensagem || '').slice(0, 200), link: '/hs/atendimento' });
 }
 
+const VOLTA_IA_H = 48;
+
 /** Mensagem recebida de quem não é devedor: guarda na conversa e marca para a IA (ou avisa a equipe). */
 export async function receberMensagemCliente(ctx, { telefone, texto, quando, nome = '', externo_id = null, midia = null }) {
   const tel = somenteDigitos(telefone);
@@ -94,6 +96,13 @@ export async function receberMensagemCliente(ctx, { telefone, texto, quando, nom
     if (!iaLigada) await avisar(ctx, `Nova conversa no WhatsApp: ${nome || tel}`, texto);
   } else if (c.status === 'ENCERRADA') {
     c = await ctx.db.ConversaWhatsApp.update(c.id, { status: iaLigada ? 'IA' : 'HUMANO', motivo_humano: iaLigada ? null : 'Atendimento automático desligado', respostas_ia: 0 });
+  }
+  // Conversa assumida pela equipe e parada há mais de 48 h: quem volta a escrever é atendido pela IA de novo
+  // (senão o cliente fica sem resposta até alguém abrir o painel)
+  else if (c.status === 'HUMANO' && iaLigada && c.motivo_humano !== 'Pediu para parar' && Date.parse(agora) - Date.parse(c.ultima_mensagem_em || c.criada_em) > VOLTA_IA_H * 3600e3) {
+    c = await ctx.db.ConversaWhatsApp.update(c.id, { status: 'IA', motivo_humano: null, respostas_ia: 0, assumida_por: null });
+    await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'SISTEMA', texto: `Conversa voltou para a IA: o cliente escreveu depois de mais de ${VOLTA_IA_H} h sem movimento.`, em: agora });
+    await avisar(ctx, `${c.qualificacao?.empresa || c.nome_perfil || tel} voltou a escrever (IA respondendo)`, texto);
   }
   await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'CLIENTE', texto: String(texto).slice(0, 4000), em: agora, externo_id, ...(midia || {}) });
   const patch = { ultima_cliente_em: agora, ultima_mensagem_em: agora, lida_em: null, ...(nome && !c.nome_perfil ? { nome_perfil: String(nome).slice(0, 80) } : {}) };
@@ -435,8 +444,11 @@ export const actions = {
       if (acao === 'assumir') await ctx.db.ConversaWhatsApp.update(c.id, { status: 'HUMANO', assumida_por: ctx.user.id, pendente_ia: false, motivo_humano: c.motivo_humano || 'Assumida pela equipe', passada_em: c.passada_em || agora });
       else if (acao === 'devolver') {
         exigir(ctx.ia, 'O atendimento automático (IA) não está configurado no servidor.');
-        await ctx.db.ConversaWhatsApp.update(c.id, { status: 'IA', motivo_humano: null, respostas_ia: 0, pendente_ia: false });
-        await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'SISTEMA', texto: 'Conversa devolvida para a IA. Ela responde quando o cliente escrever de novo.', em: agora, autor_id: ctx.user.id });
+        // Se a última mensagem é do cliente (ninguém respondeu), a IA responde já na próxima rodada
+        const ultima = (await mensagens(ctx, c.id)).filter((m) => m.de !== 'SISTEMA').at(-1);
+        const responder = ultima?.de === 'CLIENTE';
+        await ctx.db.ConversaWhatsApp.update(c.id, { status: 'IA', motivo_humano: null, respostas_ia: 0, pendente_ia: responder });
+        await ctx.db.MensagemWhatsApp.create({ conversa_id: c.id, de: 'SISTEMA', texto: responder ? 'Conversa devolvida para a IA. Ela já vai responder a última mensagem do cliente.' : 'Conversa devolvida para a IA. Ela responde quando o cliente escrever de novo.', em: agora, autor_id: ctx.user.id });
       } else if (acao === 'encerrar') await ctx.db.ConversaWhatsApp.update(c.id, { status: 'ENCERRADA', pendente_ia: false });
       else throw new ValidationError('Ação inválida');
       return { ok: true };

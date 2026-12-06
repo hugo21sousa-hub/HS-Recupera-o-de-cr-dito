@@ -206,3 +206,21 @@ test('envio de arquivo na API da Meta: sobe a mídia e manda como documento (PDF
   const img = JSON.parse(chamadas[3].op.body);
   assert.deepEqual([img.type, img.image.id, img.image.caption], ['image', 'MEDIA1', undefined]);
 });
+
+test('conversa assumida pela equipe e parada há mais de 48 h volta para a IA quando o cliente escreve', async () => {
+  const t = await base();
+  await t.recebe('Olá, quero saber mais');
+  const c = (await t.db.ConversaWhatsApp.filter({ telefone: TEL }))[0];
+  await t.db.ConversaWhatsApp.update(c.id, { status: 'HUMANO', motivo_humano: 'Assumida pela equipe', lida_em: t.estado.agora.toISOString(), pendente_ia: false });
+  t.passa(60);
+  await t.recebe('Ainda está aí?');
+  assert.equal((await t.db.ConversaWhatsApp.filter({ id: c.id }))[0].status, 'HUMANO', 'dentro de 48 h continua com a equipe');
+  t.passa(49 * 60);
+  await t.recebe('Olá! Vim pelo site da Acorly e gostaria de saber mais.');
+  const c2 = (await t.db.ConversaWhatsApp.filter({ id: c.id }))[0];
+  assert.equal(c2.status, 'IA');
+  assert.equal(c2.pendente_ia, true);
+  t.decisoes.push(D({ resposta: 'Olá de novo! Como posso ajudar?' }));
+  assert.equal((await t.rodar()).respondidas, 1);
+  assert.match(t.enviadas.at(-1).texto, /Olá de novo/);
+});
