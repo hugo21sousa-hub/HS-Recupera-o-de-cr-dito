@@ -514,3 +514,15 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .agendar-horas .btn { justify-content: center; height: 42px; }
 .agendar-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .agendar-semana { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* Copiloto da ligação (sala de vendas) */
+.copiloto { border: 1px dashed var(--borda-forte); border-radius: var(--raio); padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+.copiloto.ativo { border: 2px solid var(--azul); background: #fff; }
+.copiloto-ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--critico); display: inline-block; animation: copiloto-pisca 1.2s infinite; }
+@keyframes copiloto-pisca { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .copiloto-ponto { animation: none; } }
+.copiloto-objecao { border-left: 4px solid var(--alerta); background: var(--alerta-bg); border-radius: 8px; padding: 8px 10px; }
+.copiloto-objecao p { margin: 4px 0 0; font-size: 16px; line-height: 1.5; font-weight: 600; color: var(--texto); }
+.copiloto-fala { border-left: 4px solid var(--azul); background: var(--azul-claro); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.copiloto-texto { margin: 0; font-size: 17px; line-height: 1.55; color: var(--navy); }
+.copiloto-transcricao { max-height: 72px; overflow: hidden; font-style: italic; }

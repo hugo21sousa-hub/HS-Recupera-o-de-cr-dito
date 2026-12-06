@@ -174,7 +174,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     res.setHeader('Content-Security-Policy', CSP);
     if (producao) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   };

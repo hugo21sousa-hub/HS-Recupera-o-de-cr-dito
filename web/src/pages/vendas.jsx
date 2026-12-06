@@ -7,6 +7,7 @@ import { useSessao } from '../sessao.jsx';
 import { brl, data, dataHora } from '../format.js';
 import { Ic } from '../icones.jsx';
 import { ROTEIROS, NOME_SEGMENTO, preencher } from '../vendas/roteiros.js';
+import { CopilotoLigacao } from '../vendas/CopilotoLigacao.jsx';
 
 const ETAPA = { NOVO: ['info', 'Nunca contatado'], TENTANDO: ['PENDENTE', 'Tentando contato'], RECEPCAO: ['PENDENTE', 'Falou com a secretaria'], DECISOR: ['ATIVA', 'Falou com quem decide'], REUNIAO: ['ATIVA', 'Reunião marcada'], PILOTO: ['ATIVA', 'Piloto fechado'], PERDIDO: ['CANCELADA', 'Não seguiu'] };
 const RESULTADO = {
@@ -94,13 +95,15 @@ function Roteiro({ segmento, item, vendedor }) {
 }
 
 /** Formulário do resultado: pede só o que cada resultado precisa. */
-function Registrar({ item, onFeito }) {
+function Registrar({ item, onFeito, sugestao }) {
   const toast = useToast();
   const [res, setRes] = useState(null);
   const [f, setF] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [meet, setMeet] = useState(null);
   useEffect(() => { setRes(null); setMeet(null); setF({ decisor_nome: item.decisor_nome, decisor_cargo: item.decisor_cargo, decisor_telefone: item.decisor_telefone, melhor_horario: item.melhor_horario, email: item.email, retorno_em: amanha(), observacao: '' }); }, [item.tipo, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // O copiloto terminou a ligação: abre o resultado sugerido já com a anotação (você confere e salva)
+  useEffect(() => { if (sugestao) { setRes(sugestao.resultado); setF((x) => ({ ...x, observacao: [sugestao.observacao, x.observacao].filter(Boolean).join(' ') })); } }, [sugestao]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const enviar = async (resultado, canal = 'LIGACAO') => {
     setEnviando(true);
@@ -185,8 +188,9 @@ function Historico({ item }) {
   return <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{h.map((a) => <li key={a.id}><strong>{dataHora(a.em)}</strong> · {RESULTADO[a.resultado] || a.resultado}{a.observacao ? ` — ${a.observacao}` : ''} <span className="muted">({a.usuario})</span></li>)}</ul>;
 }
 
-function Contato({ item, onFeito }) {
+function Contato({ item, onFeito, vendedor }) {
   const [hist, setHist] = useState(false);
+  const [sugestao, setSugestao] = useState(null);
   const fones = [...new Set([item.decisor_telefone, item.telefone, item.whatsapp].filter(Boolean))];
   const [tomE, txtE] = ETAPA[item.etapa] || ETAPA.NOVO;
   return (
@@ -210,7 +214,8 @@ function Contato({ item, onFeito }) {
         {fones.map((n) => <a key={n} className="btn prim" href={`tel:+55${String(n).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')}`}><Ic i={Phone} /> {foneBR(n)}</a>)}
         {item.site && <a className="btn" href={item.site} target="_blank" rel="noreferrer">Site</a>}
       </div>
-      <Registrar item={item} onFeito={onFeito} />
+      <CopilotoLigacao item={item} vendedor={vendedor} onRegistrar={setSugestao} />
+      <Registrar item={item} onFeito={onFeito} sugestao={sugestao} />
       <button type="button" className="btn-link small" style={{ textAlign: 'left', padding: 0 }} onClick={() => setHist(!hist)}><Ic i={History} size={14} /> {hist ? 'Esconder histórico' : 'Ver histórico'}</button>
       {hist && <Historico item={item} />}
     </div>
@@ -305,7 +310,7 @@ export function SalaDeVendas() {
 
       <div className="vendas-layout">
         <div className="stack" style={{ gap: 12 }}>
-          {sel ? <Contato key={`${sel.tipo}:${sel.id}`} item={sel} onFeito={proximo} /> : (
+          {sel ? <Contato key={`${sel.tipo}:${sel.id}`} item={sel} onFeito={proximo} vendedor={vendedor} /> : (
             <div className="card"><Vazio titulo={d.sem_contatos ? 'Nenhuma escola ou condomínio cadastrado' : 'Fila do dia concluída!'}>
               {d.sem_contatos ? 'Adicione contatos pelo botão "Adicionar contato" ou aguarde a busca diária.' : `${d.agendados_depois} contato(s) com retorno marcado para os próximos dias.`}
             </Vazio></div>
