@@ -40,7 +40,7 @@ function Metas({ d }) {
 function Roteiro({ segmento, item, vendedor }) {
   const [aba, setAba] = useState('ligacao');
   const r = ROTEIROS[segmento] || ROTEIROS.ESCOLA_CURSO;
-  const v = { vendedor, contato: item?.decisor_nome, empresa: item?.empresa };
+  const v = { vendedor, contato: item?.decisor_nome, empresa: item?.empresa, agendar: item?.agendar_link };
   const toast = useToast();
   const copiar = async (txt) => { try { await navigator.clipboard.writeText(txt); toast.ok('Mensagem copiada'); } catch { toast.erro(new Error('Não foi possível copiar')); } };
   const zap = item && (item.decisor_telefone || item.whatsapp || item.telefone);

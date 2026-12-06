@@ -53,10 +53,10 @@ export const ROTEIROS = {
       ['"Como sei que vocês são confiáveis?"', '"O dinheiro nunca passa por nós: cai direto na conta da escola. Vocês acompanham cada mensagem e cada acordo pelo painel, e podem encerrar quando quiserem, sem multa."'],
     ],
     whatsapp: [
-      ['Para quem decide, depois de falar com a secretaria', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a secretaria da {empresa}, que me passou seu contato. Ajudo escolas a recuperar mensalidades atrasadas antes da rematrícula, sem constranger as famílias, e a escola só paga se o dinheiro entrar. Posso te mostrar em 15 minutos por vídeo? Amanhã às 10h ou às 15h fica bom?'],
+      ['Para quem decide, depois de falar com a secretaria', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a secretaria da {empresa}, que me passou seu contato. Ajudo escolas a recuperar mensalidades atrasadas antes da rematrícula, sem constranger as famílias, e a escola só paga se o dinheiro entrar. Posso te mostrar em 15 minutos por vídeo? Escolha o melhor horário aqui: {agendar}'],
       ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: vocês passam até 20 famílias (pode começar pelos ex-alunos), nós cobramos por 30 dias com o nome da {empresa}, de forma educada, e o pagamento cai direto na conta da escola. Vocês só pagam 10% do que entrar. Veja as mensagens que as famílias recebem: acorly.com.br/mensagens'],
       ['Confirmação da reunião', 'Olá, {contato}! Confirmando nossa conversa de 15 minutos sobre as mensalidades em atraso da {empresa}. Se puder, tenha em mãos uma ideia de quantas famílias estão atrasadas e o valor aproximado. Até lá!'],
-      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando aqui de novo, sem querer incomodar. Fiz uma conta rápida: uma escola com 30 famílias atrasadas em R$ 800 tem R$ 24 mil parados. Calcule o da {empresa} em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, te mostro como recuperar.'],
+      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando aqui de novo, sem querer incomodar. Fiz uma conta rápida: uma escola com 30 famílias atrasadas em R$ 800 tem R$ 24 mil parados. Calcule o da {empresa} em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, escolha um horário de 15 minutos: {agendar}'],
       ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se em algum momento quiser recuperar as mensalidades atrasadas sem pagar nada adiantado, é só responder esta mensagem. Boa rematrícula!'],
       ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para ativar o piloto da {empresa}: acorly.com.br/cadastro. Depois é só subir a planilha com até 20 famílias (pode ser o modelo que te mandei). Qualquer dúvida, me chama aqui.'],
     ],
@@ -109,19 +109,21 @@ export const ROTEIROS = {
       ['"Como sei que vocês são confiáveis?"', '"O dinheiro nunca passa por nós: cai direto na conta do condomínio. Vocês acompanham cada mensagem e cada acordo pelo painel e podem encerrar quando quiserem."'],
     ],
     whatsapp: [
-      ['Para quem decide, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei há pouco com a equipe da {empresa}, que me passou seu contato. Ajudo administradoras e síndicos a reduzir a inadimplência da taxa condominial sem desgaste com os moradores, e o condomínio só paga se o dinheiro entrar. Posso te mostrar em 15 minutos por vídeo? Amanhã às 10h ou às 15h?'],
+      ['Para quem decide, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei há pouco com a equipe da {empresa}, que me passou seu contato. Ajudo administradoras e síndicos a reduzir a inadimplência da taxa condominial sem desgaste com os moradores, e o condomínio só paga se o dinheiro entrar. Posso te mostrar em 15 minutos por vídeo? Escolha o melhor horário aqui: {agendar}'],
       ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: testamos em um condomínio, com até 20 unidades em atraso, por 30 dias. A cobrança é educada, com o nome do condomínio, e o pagamento cai direto na conta dele. Só se paga 10% do que entrar. Veja as mensagens que o morador recebe: acorly.com.br/mensagens'],
       ['Confirmação da reunião', 'Olá, {contato}! Confirmando nossa conversa de 15 minutos sobre a inadimplência dos condomínios. Se puder, separe o número de unidades em atraso de um deles e o valor aproximado. Até lá!'],
-      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Um condomínio com 10 unidades atrasadas em 4 taxas de R$ 700 tem R$ 28 mil faltando no caixa. Calcule o seu em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, te mostro como recuperar sem desgaste.'],
+      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Um condomínio com 10 unidades atrasadas em 4 taxas de R$ 700 tem R$ 28 mil faltando no caixa. Calcule o seu em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, escolha um horário de 15 minutos: {agendar}'],
       ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se quiser reduzir a inadimplência dos condomínios sem pagar nada adiantado, é só responder esta mensagem. Um abraço!'],
       ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para ativar o piloto: acorly.com.br/cadastro. Depois é só subir a planilha com até 20 unidades do condomínio escolhido. Qualquer dúvida, me chama aqui.'],
     ],
   },
 };
 
-export function preencher(texto, { vendedor, contato, empresa }) {
+export const LINK_AGENDAR = 'acorly.com.br/agendar';
+
+export function preencher(texto, { vendedor, contato, empresa, agendar }) {
   const nome = contato ? String(contato).trim().split(' ')[0] : '';
   let x = String(texto);
   if (!nome) x = x.replaceAll('Olá, {contato}!', 'Olá!').replaceAll('"{contato}, aqui', '"Olá, aqui').replaceAll('{contato}', 'você');
-  return x.replaceAll('{contato}', nome).replaceAll('{vendedor}', vendedor || 'equipe Acorly').replaceAll('{empresa}', empresa || 'sua empresa');
+  return x.replaceAll('{contato}', nome).replaceAll('{vendedor}', vendedor || 'equipe Acorly').replaceAll('{empresa}', empresa || 'sua empresa').replaceAll('{agendar}', String(agendar || LINK_AGENDAR).replace(/^https?:\/\//, ''));
 }

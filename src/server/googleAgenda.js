@@ -84,6 +84,20 @@ export function criarGoogleAgenda({ clientId, clientSecret, urlBase = '', segred
       return { id: ev.id, link_meet: meet, link_evento: ev.htmlLink || null };
     },
 
+    /** Horários ocupados na agenda principal entre dois instantes (ISO). Eventos marcados como "livre" e recusados não contam. */
+    async ocupados(refreshCifrado, deISO, ateISO) {
+      const access = await tokenAcesso(refreshCifrado);
+      const q = new URLSearchParams({ timeMin: deISO, timeMax: ateISO, singleEvents: 'true', orderBy: 'startTime', maxResults: '250' });
+      const r = await chamar(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { Authorization: `Bearer ${access}` } }, 'ler agenda');
+      return (r.items || [])
+        .filter((ev) => ev.status !== 'cancelled' && ev.transparency !== 'transparent' && !(ev.attendees || []).some((a) => a.self && a.responseStatus === 'declined'))
+        .map((ev) => ({
+          inicio: ev.start?.dateTime ? Date.parse(ev.start.dateTime) : Date.parse(`${ev.start?.date}T00:00:00-03:00`),
+          fim: ev.end?.dateTime ? Date.parse(ev.end.dateTime) : Date.parse(`${ev.end?.date}T00:00:00-03:00`),
+        }))
+        .filter((x) => Number.isFinite(x.inicio) && Number.isFinite(x.fim));
+    },
+
     async cancelarEvento(refreshCifrado, eventoId, avisar = true) {
       const access = await tokenAcesso(refreshCifrado);
       try {

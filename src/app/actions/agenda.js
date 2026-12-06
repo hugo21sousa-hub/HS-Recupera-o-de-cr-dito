@@ -3,6 +3,7 @@
 // A conexão com o Google (ctx.googleAgenda) só existe no servidor; sem ela, a agenda mostra como conectar.
 import { getById, find, criar, alterar, exigir } from '../context.js';
 import { emailValido, telefoneBR } from '../../core/documento.js';
+import { configAgendamento, validarAgendamento, horariosLivres, AGENDAMENTO_PADRAO } from '../agendamento.js';
 
 const PERM = 'config.sistema';
 const DURACOES = [15, 30, 45, 60, 90, 120];
@@ -110,6 +111,38 @@ export const actions = {
       const con = await conexaoDe(ctx);
       if (r.google_evento_id && con && ctx.googleAgenda?.disponivel) await ctx.googleAgenda.cancelarEvento(con.refresh_cifrado, r.google_evento_id, true);
       return alterar(ctx, 'Reuniao', r, { status: 'CANCELADA', cancelada_em: ctx.now().toISOString() }, 'CANCELAR_REUNIAO');
+    },
+  },
+
+  /** Agendamento online (página pública /agendar): configuração, link e prévia dos horários livres. */
+  configuracaoAgendamento: {
+    perm: PERM,
+    async run(ctx) {
+      const { ag } = await configAgendamento(ctx);
+      const dono = ag.usuario_id ? await getById(ctx, 'UsuarioPlataforma', ag.usuario_id) : null;
+      const livres = ag.ativo ? await horariosLivres(ctx, { limite: 8 }) : null;
+      return { ...ag, dono: dono?.nome || null, sou_dono: ag.usuario_id === ctx.user.id, link: `${ctx.urlBase || 'https://acorly.com.br'}/agendar`, previa: livres };
+    },
+  },
+
+  salvarAgendamento: {
+    perm: PERM,
+    async run(ctx, input) {
+      const { cfg, ag } = await configAgendamento(ctx);
+      const novo = { ...AGENDAMENTO_PADRAO, ...ag };
+      for (const k of Object.keys(AGENDAMENTO_PADRAO)) if (input[k] !== undefined && k !== 'usuario_id') novo[k] = input[k];
+      novo.dias = (novo.dias || []).map(Number);
+      novo.duracao = Number(novo.duracao); novo.antecedencia_h = Number(novo.antecedencia_h); novo.dias_frente = Number(novo.dias_frente);
+      novo.titulo = String(novo.titulo || '').trim().slice(0, 80); novo.modelo_whatsapp = String(novo.modelo_whatsapp || '').trim();
+      novo.ativo = !!novo.ativo;
+      validarAgendamento(novo);
+      if (novo.ativo) {
+        exigir(ctx.googleAgenda?.disponivel, 'A integração com o Google ainda não está configurada no servidor.');
+        exigir(await conexaoDe(ctx), 'Conecte a sua Google Agenda antes de ligar o agendamento online');
+        novo.usuario_id = ctx.user.id;
+      }
+      await alterar(ctx, 'ConfiguracaoHS', cfg, { agendamento: novo }, 'SALVAR_AGENDAMENTO');
+      return actions.configuracaoAgendamento.run(ctx);
     },
   },
 

@@ -504,3 +504,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .vendas-objecao { padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; }
 .vendas-objecao summary { cursor: pointer; }
 .site-negociar { font-size: 14px; font-weight: 600; color: var(--azul); white-space: nowrap; margin-right: 4px; }
+
+/* Agendamento online (/agendar) */
+.agendar-dias { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.agendar-dia { flex: 0 0 auto; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 10px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; cursor: pointer; color: var(--navy); font: inherit; }
+.agendar-dia span { font-size: 12px; color: var(--texto-3); }
+.agendar-dia.ativo { border-color: var(--azul); background: var(--azul-claro); box-shadow: inset 0 0 0 1px var(--azul); }
+.agendar-horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.agendar-horas .btn { justify-content: center; height: 42px; }
+.agendar-config { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.agendar-semana { display: flex; gap: 4px; flex-wrap: wrap; }

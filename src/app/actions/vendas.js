@@ -3,6 +3,7 @@
 import { emailValido, somenteDigitos } from '../../core/documento.js';
 import { AccessError, getById, find, criar, alterar, exigir } from '../context.js';
 import { marcarAbordado, chaves } from './prospects.js';
+import { tokenAgendamento } from '../agendamento.js';
 
 const PERM = 'lead.gerenciar';
 export const SEGMENTOS_VENDAS = ['ESCOLA_CURSO', 'CONDOMINIO'];
@@ -45,7 +46,7 @@ function item(tipo, x) {
     etapa: x.venda_etapa || 'NOVO', tentativas: x.venda_tentativas || 0, proximo: x.venda_proximo || null, ultimo_resultado: x.venda_ultimo_resultado || null,
     ultimo_em: x.venda_ultimo_em || null, reuniao_em: x.venda_reuniao_em || null, observacao: p ? x.observacao || '' : x.mensagem || '',
     origem: p ? (x.origem === 'BUSCA_DIARIA' ? 'Busca diária' : 'Cadastro manual') : 'Pediu diagnóstico no site',
-    valor_aberto_centavos: p ? null : x.valor_aberto_centavos || null, lead_id: p ? x.lead_id || null : x.id,
+    valor_aberto_centavos: p ? null : x.valor_aberto_centavos || null, lead_id: p ? x.lead_id || null : x.id, agendar_token: x.agendar_token || null,
   };
 }
 
@@ -103,9 +104,15 @@ export const actions = {
 
       const funil = Object.fromEntries(['NOVO', 'TENTANDO', 'RECEPCAO', 'DECISOR', 'REUNIAO', 'PILOTO', 'PERDIDO'].map((e) => [e, todos.filter((i) => i.etapa === e).length]));
       const porSegmento = Object.fromEntries(segmentos.map((s) => [s, abertos.filter((i) => i.segmento === s).length]));
+      const filaHoje = fila.slice(0, MAX_FILA);
+      const base = ctx.urlBase || 'https://acorly.com.br';
+      for (const i of [...filaHoje, ...reunioes]) {
+        if (!i.agendar_token) i.agendar_token = await tokenAgendamento(ctx, i.tipo, { id: i.id });
+        i.agendar_link = `${base}/agendar/${i.agendar_token}`;
+      }
       return {
         hoje, segmentos, metas, feito_hoje: contar(deHoje), feito_meu: contar(deHoje.filter((a) => a.usuario_id === ctx.user.id)),
-        fila: fila.slice(0, MAX_FILA), fila_total: fila.length, agendados_depois: abertos.length - fila.length,
+        fila: filaHoje, fila_total: fila.length, agendados_depois: abertos.length - fila.length,
         reunioes, semana, funil, por_segmento: porSegmento,
         sem_contatos: abertos.length === 0,
       };

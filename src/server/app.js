@@ -41,6 +41,7 @@ import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
 import { termoPublico, aceitarTermo } from '../app/actions/termo.js';
 import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, buscarPorDocumento } from '../app/portal.js';
+import { horariosLivres, contatoDoToken, marcarHorario, lembretesReunioes } from '../app/agendamento.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
 
 // WhatsApp oficial da Acorly (botão flutuante do site e assinatura dos e-mails); CONTATO_WHATSAPP no Render substitui.
@@ -383,6 +384,39 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         return volta('conectado');
       } catch (e) { console.error('[google] conectar', e.message); return volta('erro'); }
     }
+    if (url.pathname === '/api/publico/agendar') {
+      // Agendamento online da conversa comercial: horários livres da Google Agenda e marcação com link do Meet
+      const zapAcorly = integracoes.contato.whatsapp;
+      if (req.method === 'GET') {
+        const r = await transacao(async (pos) => {
+          const ctx = ctxSistema(pos);
+          const t = url.searchParams.get('t');
+          const c = t ? await contatoDoToken(ctx, t) : null;
+          const livres = await horariosLivres(ctx);
+          return { status: 200, body: { ok: true, data: { ...livres, motivo: undefined, whatsapp: zapAcorly, contato: c ? { nome: c.nome, empresa: c.empresa, email: c.email, whatsapp: c.whatsapp, segmento: c.segmento } : null } } };
+        });
+        return json(res, 200, r.body, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      }
+      if (req.method === 'POST') {
+        const agoraMs = Date.now();
+        const tentativas = (enviosDiagnostico.get(`agendar:${ip}`) || []).filter((x) => agoraMs - x < 3600e3);
+        if (tentativas.length >= 6) return json(res, 429, { ok: false, error: 'Muitas tentativas. Tente de novo mais tarde ou fale com a gente pelo WhatsApp.' });
+        enviosDiagnostico.set(`agendar:${ip}`, [...tentativas, agoraMs]);
+        let d;
+        try { d = JSON.parse(((await lerCorpo(req, 4096)).toString('utf8')) || '{}'); } catch { return json(res, 400, { ok: false, error: 'Envio inválido' }); }
+        const r = await transacao(async (pos) => {
+          try {
+            const x = await marcarHorario(ctxSistema(pos), { inicio: d.inicio, nome: d.nome, empresa: d.empresa, email: d.email, whatsapp: d.whatsapp, segmento: d.segmento, observacao: d.observacao, token: d.t, origem: 'LINK', exigir_completo: true });
+            return { status: 200, body: { ok: true, data: { quando: x.quando, duracao: x.duracao, link_meet: x.link_meet } } };
+          } catch (e) {
+            if (e.status && e.status < 500) return { status: e.status, body: { ok: false, error: e.message }, __rollback: true };
+            if (e.google_desconectado || e.http) return { status: 502, body: { ok: false, error: 'Não conseguimos criar a reunião agora. Tente de novo em instantes ou fale com a gente pelo WhatsApp.' }, __rollback: true };
+            throw e;
+          }
+        });
+        return json(res, r.status, r.body, { 'Cache-Control': 'no-store' });
+      }
+    }
     if (req.method === 'POST' && url.pathname === '/api/publico/negociar') {
       // Devedor que chega pelo site: CPF/CNPJ + 4 últimos do celular; limite de tentativas por IP
       const agoraMs = Date.now();
@@ -701,6 +735,9 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     if (caixaEntrada) { setTimeout(lerCaixa, 90e3).unref(); setInterval(lerCaixa, 3600e3).unref(); }
     if (ia && whatsapp.disponivel) setInterval(rodarAtendimento, 5 * 60e3).unref(); // repescagem (falhas de rede)
     if (whatsapp.disponivel) setInterval(baixarMidias, 10 * 60e3).unref(); // mídias que falharam no download
+    // Lembretes das reuniões (véspera e 1 hora antes): a cada 10 minutos, a qualquer hora
+    const lembrarReunioes = () => transacao((pos) => lembretesReunioes(ctxSistema(pos))).then((r) => { if (r && (r.vespera || r.uma_hora)) console.log('[reunioes]', r); }).catch((e) => console.error('[reunioes]', e.message));
+    setInterval(lembrarReunioes, 10 * 60e3).unref();
     setTimeout(lembrar, 60e3).unref();
     timerLembretes = setInterval(lembrar, 3600e3);
     timerLembretes.unref();

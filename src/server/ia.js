@@ -8,13 +8,14 @@ export const MODELO_IA = 'claude-haiku-5-5';
 export const ESQUEMA_RESPOSTA = {
   type: 'object',
   additionalProperties: false,
-  required: ['resposta', 'chamar_equipe', 'motivo', 'encerrar', 'qualificacao', 'resumo'],
+  required: ['resposta', 'chamar_equipe', 'motivo', 'encerrar', 'qualificacao', 'resumo', 'agendar_horario'],
   properties: {
     resposta: { type: 'string', description: 'Mensagem para o cliente, em português do Brasil' },
     chamar_equipe: { type: 'boolean', description: 'true quando uma pessoa da equipe precisa assumir a conversa' },
     motivo: { type: 'string', description: 'Por que chamar a equipe (vazio se não chamar)' },
     encerrar: { type: 'boolean', description: 'true quando a pessoa encerrou ou pediu para não receber mais mensagens' },
     resumo: { type: 'string', description: 'Resumo da conversa até aqui em uma ou duas frases' },
+    agendar_horario: { type: 'string', description: 'Código AAAA-MM-DDTHH:MM do horário que a pessoa escolheu entre os oferecidos; vazio se ela ainda não escolheu' },
     qualificacao: {
       type: 'object',
       additionalProperties: false,

@@ -1,7 +1,7 @@
 // Painel do superadmin: capa com a imagem da Acorly (trocável) e a agenda de reuniões com Google Meet.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarPlus, Video, Copy, MessageCircle, X, ImageUp, RotateCcw, CalendarDays, Link2, ExternalLink } from 'lucide-react';
+import { CalendarPlus, Video, Copy, MessageCircle, X, ImageUp, RotateCcw, CalendarDays, Link2, ExternalLink, Globe } from 'lucide-react';
 import { hs, enviarArquivo } from '../api.js';
 import { useSessao } from '../sessao.jsx';
 import { Modal, useApi, useToast, useConfirm, Carregando } from '../ui.jsx';
@@ -123,6 +123,61 @@ const AVISOS_GOOGLE = {
 };
 
 /** Agenda do administrador (próximas reuniões) com o botão de agendar. */
+
+const SEMANA_CURTA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+/** Configura o link público de agendamento (acorly.com.br/agendar) usado pela sala de vendas, e-mails e IA do WhatsApp. */
+function ConfigAgendamento({ onClose, conectado }) {
+  const toast = useToast();
+  const { data, recarregar } = useApi('configuracaoAgendamento', {});
+  const [f, setF] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => { if (data && !f) setF(data); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!f) return <Modal titulo="Agendamento online" onClose={onClose}><Carregando linhas={3} /></Modal>;
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const dia = (n) => setF({ ...f, dias: f.dias.includes(n) ? f.dias.filter((x) => x !== n) : [...f.dias, n].sort() });
+  const salvar = async () => {
+    setSalvando(true);
+    try { const r = await hs('salvarAgendamento', f); setF(r); toast.ok(r.ativo ? 'Agendamento online ligado' : 'Configuração salva'); recarregar(); } catch (e) { toast.erro(e); } finally { setSalvando(false); }
+  };
+  const copiar = async () => { try { await navigator.clipboard.writeText(f.link); toast.ok('Link copiado'); } catch { window.prompt('Copie:', f.link); } };
+  const previa = data?.previa;
+  return (
+    <Modal titulo="Agendamento online" onClose={onClose} grande>
+      <div className="stack" style={{ gap: 12 }}>
+        <p className="small muted" style={{ margin: 0 }}>Escolas e condomínios escolhem um horário livre da sua Google Agenda em <strong>{f.link}</strong>. A reunião entra na agenda com link do Meet, o contato vai para "Reunião marcada" na sala de vendas e o convidado recebe lembrete na véspera e 1 hora antes. A IA do WhatsApp também oferece esses horários.</p>
+        {!conectado && <div className="aviso alerta small">Conecte a sua Google Agenda primeiro (botão "Conectar Google Agenda"): os horários livres saem dela.</div>}
+        <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!f.ativo} onChange={set('ativo')} /> <strong>Ligar o agendamento online</strong></label>
+        {f.ativo && f.dono && !f.sou_dono && <div className="aviso info small">Hoje os horários saem da agenda de <strong>{f.dono}</strong>. Ao salvar, passam a sair da sua.</div>}
+        <div className="campo"><label>Dias da semana</label>
+          <div className="agendar-semana">{SEMANA_CURTA.map((d, i) => <button key={d} type="button" className={`btn sm${f.dias.includes(i) ? ' prim' : ''}`} aria-pressed={f.dias.includes(i)} onClick={() => dia(i)}>{d}</button>)}</div></div>
+        <div className="agendar-config">
+          <div className="campo"><label htmlFor="ag-ini">Começa às</label><input id="ag-ini" type="time" value={f.inicio} onChange={set('inicio')} /></div>
+          <div className="campo"><label htmlFor="ag-fim">Termina às</label><input id="ag-fim" type="time" value={f.fim} onChange={set('fim')} /></div>
+          <div className="campo"><label htmlFor="ag-pi">Pausa de</label><input id="ag-pi" type="time" value={f.pausa_inicio || ''} onChange={set('pausa_inicio')} /></div>
+          <div className="campo"><label htmlFor="ag-pf">até</label><input id="ag-pf" type="time" value={f.pausa_fim || ''} onChange={set('pausa_fim')} /></div>
+          <div className="campo"><label htmlFor="ag-dur">Duração</label><select id="ag-dur" value={f.duracao} onChange={set('duracao')}>{[15, 20, 30, 45, 60].map((n) => <option key={n} value={n}>{n} min</option>)}</select></div>
+          <div className="campo"><label htmlFor="ag-ant">Antecedência mínima</label><select id="ag-ant" value={f.antecedencia_h} onChange={set('antecedencia_h')}>{[1, 2, 3, 6, 12, 24, 48].map((n) => <option key={n} value={n}>{n} h</option>)}</select></div>
+          <div className="campo"><label htmlFor="ag-df">Mostrar até</label><select id="ag-df" value={f.dias_frente} onChange={set('dias_frente')}>{[5, 7, 10, 14, 21, 30].map((n) => <option key={n} value={n}>{n} dias à frente</option>)}</select></div>
+        </div>
+        <div className="campo"><label htmlFor="ag-tit">Título do evento</label><input id="ag-tit" maxLength={80} value={f.titulo} onChange={set('titulo')} /></div>
+        <div className="campo"><label htmlFor="ag-mod">Modelo do WhatsApp para lembretes (opcional)</label><input id="ag-mod" value={f.modelo_whatsapp || ''} onChange={set('modelo_whatsapp')} placeholder="ex.: lembrete_reuniao" />
+          <span className="ajuda">Fora da janela de 24 h o WhatsApp só aceita modelo aprovado pela Meta, com 3 variáveis: nome, data/hora e link do Meet. Sem modelo, o lembrete vai por e-mail (e por WhatsApp quando a pessoa falou com a gente nas últimas 24 h).</span></div>
+        {data?.ativo && previa && (previa.ativo
+          ? <div className="small"><strong>Próximos horários livres:</strong> {previa.dias.flatMap((d) => d.horas.map((h) => `${d.semana.slice(0, 3)} ${d.dia.slice(8)}/${d.dia.slice(5, 7)} ${h}`)).join(' · ') || 'nenhum'}</div>
+          : <div className="aviso alerta small">{previa.motivo}</div>)}
+        <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn" onClick={copiar}><Ic i={Copy} /> Copiar link</button>
+            <a className="btn" href="/agendar" target="_blank" rel="noreferrer"><Ic i={ExternalLink} /> Ver a página</a>
+          </div>
+          <button type="button" className="btn prim" disabled={salvando || !f.dias.length} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function AgendaAdmin({ onReunioes }) {
   const toast = useToast();
   const confirmar = useConfirm();
@@ -131,6 +186,7 @@ export function AgendaAdmin({ onReunioes }) {
   const { data: lista, carregando, recarregar } = useApi('listarReunioes', {});
   const [nova, setNova] = useState(false);
   const [pronta, setPronta] = useState(null);
+  const [config, setConfig] = useState(false);
   useEffect(() => { onReunioes?.(lista || []); }, [lista]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const g = params.get('google');
@@ -156,6 +212,7 @@ export function AgendaAdmin({ onReunioes }) {
         <strong className="ic-txt" style={{ gap: 8, fontSize: 16 }}><IconeChip i={CalendarDays} /> Minha agenda</strong>
         <div className="row" style={{ gap: 6 }}>
           {st?.conectado && <span className="small muted ic-txt"><Ic i={Link2} size={14} /> {st.email_google || 'Google conectado'}</span>}
+          {st && <button className="btn" onClick={() => setConfig(true)} title="Link público para escolas e condomínios marcarem a conversa"><Ic i={Globe} /> Agendamento online</button>}
           {st?.conectado ? <button className="btn prim" onClick={() => setNova(true)}><Ic i={CalendarPlus} /> Agendar reunião</button>
             : st?.google_configurado ? <a className="btn prim" href="/api/integracao/google/conectar"><Ic i={Link2} /> Conectar Google Agenda</a> : null}
         </div>
@@ -186,6 +243,7 @@ export function AgendaAdmin({ onReunioes }) {
       ))}
       {nova && <NovaReuniao onClose={() => setNova(false)} onCriada={(r) => { setNova(false); setPronta(r); recarregar(); }} />}
       {pronta && <LinkPronto r={pronta} onClose={() => setPronta(null)} />}
+      {config && <ConfigAgendamento conectado={!!st?.conectado} onClose={() => { setConfig(false); recarregar(); }} />}
     </div>
   );
 }
