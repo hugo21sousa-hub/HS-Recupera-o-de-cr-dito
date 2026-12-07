@@ -218,7 +218,7 @@ export function Site() {
       <section id="planos" className="site-secao">
         <div className="site-largura">
           <h2 className="site-titulo">Planos da plataforma</h2>
-          <p className="site-sub">Comece com {dados?.dias_teste || 7} dias grátis, sem cartão. Depois, preço mensal fixo: não cobramos porcentagem sobre o que você recuperar.</p>
+          <p className="site-sub">Para quem cobra com a própria equipe: comece com {dados?.dias_teste || 7} dias grátis, sem cartão, e depois pague um preço mensal fixo, sem porcentagem sobre o que recuperar. Prefere que a Acorly cobre por você? Veja a <a href="#cobranca-gerenciada">cobrança gerenciada</a> logo abaixo: você só paga sobre o que for recuperado.</p>
           <div className="site-planos revela">
             {!dados ? <p className="muted">Carregando planos…</p> : dados.planos.length ? dados.planos.map((p, i) => (
               <article key={p.nome} className={`site-cartao site-plano ${i === 1 ? 'recomendado' : ''}`}>
@@ -231,7 +231,7 @@ export function Site() {
               </article>
             )) : <p className="muted">Fale conosco para conhecer os planos.</p>}
           </div>
-          <div className="site-cartao site-comissao">
+          <div id="cobranca-gerenciada" className="site-cartao site-comissao">
             <div>
               <h3>Cobrança gerenciada pela equipe Acorly</h3>
               <p className="site-resumo">Você só paga sobre o que recuperar.</p>
