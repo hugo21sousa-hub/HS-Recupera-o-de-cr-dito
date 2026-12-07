@@ -27,7 +27,7 @@ function normalizar(p) {
   return {
     email_sugerido, email_assunto_sugerido: email_sugerido ? (t(p.email_assunto_sugerido, 180).replace(/\s+/g, ' ') || `${t(p.empresa, 120)}: mensalidades em atraso, pagando só pelo que entrar`) : '',
     empresa: t(p.empresa, 160), segmento: SEGMENTOS_PROSPECT.includes(p.segmento) ? p.segmento : 'OUTRO', cidade: t(p.cidade, 80), bairro: t(p.bairro, 80),
-    site: /^https:\/\//.test(site) ? site : '', email: t(p.email, 160).toLowerCase(), telefone: fone(p.telefone), whatsapp: fone(p.whatsapp),
+    site: /^https:\/\//.test(site) ? site : '', email: t(p.email, 160).toLowerCase(), telefone: fone(p.telefone), whatsapp: fone(p.whatsapp), decisor_telefone: fone(p.decisor_telefone),
     fonte_url: t(p.fonte_url, 500), observacao: t(p.observacao, 500), contato_nome: t(p.contato_nome, 120), contato_cargo: t(p.contato_cargo, 80),
   };
 }
@@ -36,7 +36,7 @@ function normalizar(p) {
 export function chaves(x) {
   const c = [];
   if (x.email) c.push(`e:${x.email}`);
-  for (const f of [x.telefone, x.whatsapp]) if (f) c.push(`t:${f.slice(-10)}`);
+  for (const f of [x.telefone, x.whatsapp, x.decisor_telefone]) if (f) c.push(`t:${f.slice(-10)}`);
   const d = dominio(x.site || '');
   if (d) c.push(`d:${d}`);
   if (x.email && !/@(gmail|hotmail|outlook|yahoo|live|bol|uol|icloud)\./.test(x.email)) c.push(`d:${x.email.split('@')[1]}`);
@@ -57,7 +57,7 @@ export async function importarProspects(ctx, lista, { origem = 'BUSCA_DIARIA' } 
     const problemas = [];
     if (p.empresa.length < 2) problemas.push('empresa');
     if (p.email && !emailValido(p.email)) problemas.push('e-mail');
-    if (!p.email && !p.telefone && !p.whatsapp) problemas.push('sem e-mail nem telefone');
+    if (!p.email && !p.telefone && !p.whatsapp && !p.decisor_telefone) problemas.push('sem e-mail nem telefone');
     if (!/^https:\/\/\S{6,}$/.test(p.fonte_url)) problemas.push('fonte (link https de onde o contato foi encontrado)');
     if (problemas.length) { invalidos.push({ empresa: p.empresa || '?', problemas }); continue; }
     const ks = chaves(p);

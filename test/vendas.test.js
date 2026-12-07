@@ -92,3 +92,22 @@ test('6 tentativas sem resposta encerram; telefone errado encerra; cadastro manu
   assert.ok(s.fila.every((i) => i.segmento === 'ESCOLA_CURSO'));
   await t.falha('super@hs.com', 'salvarMetasVendas', { segmentos: ['SAUDE'] });
 });
+
+test('busca diária: telefone do decisor entra no contato, conta como telefone e evita repetidos', async () => {
+  const { app } = await import('./helpers.js');
+  const { importarProspects } = await import('../src/app/actions/prospects.js');
+  const t = app();
+  await t.db.UsuarioPlataforma.create({ nome: 'Hugo', email: 'super@hs.com', perfil: 'SUPERADMIN_HS', empresa_id: null, status: 'ATIVO' });
+  const sys = { db: t.db, user: { id: 'sistema', perfil: 'SUPERADMIN_HS', nome: 'Sistema' }, now: () => t.estado.agora };
+  const r = await importarProspects(sys, [
+    { empresa: 'Wizard Unidade Centro', segmento: 'ESCOLA_CURSO', cidade: 'Natal/RN', decisor_telefone: '(84) 99999-1111', contato_nome: 'Paula', contato_cargo: 'Franqueada', fonte_url: 'https://exemplo.com/unidade' },
+    { empresa: 'Outro nome, mesmo número', segmento: 'ESCOLA_CURSO', whatsapp: '84999991111', fonte_url: 'https://exemplo.com/x' },
+  ]);
+  assert.equal(r.criados, 1);
+  assert.equal(r.duplicados, 1);
+  const p = (await t.db.Prospect.filter({}))[0];
+  assert.equal(p.decisor_telefone, '84999991111');
+  const sala = await t.ok('super@hs.com', 'salaDeVendas');
+  const it = sala.fila.find((x) => x.id === p.id);
+  assert.equal(it.decisor_telefone, '84999991111');
+});
