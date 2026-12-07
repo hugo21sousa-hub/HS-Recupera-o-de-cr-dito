@@ -82,6 +82,7 @@ function Conversa({ id, onMudou }) {
   );
 }
 
+const NOME_STATUS = { APPROVED: 'aprovado', PENDING_REVIEW: 'em análise pela Meta', DECLINED: 'recusado pela Meta', EXPIRED: 'expirado', AVAILABLE_WITHOUT_REVIEW: 'liberado', NONE: 'sem pedido' };
 const STATUS_NUMERO = { CONNECTED: 'Conectado', PENDING: 'Pendente: falta ativar', DISCONNECTED: 'Desconectado', FLAGGED: 'Sinalizado pela Meta', RESTRICTED: 'Restrito', BANNED: 'Bloqueado', MIGRATED: 'Migrado' };
 
 function NumeroWhatsApp() {
@@ -98,7 +99,8 @@ function NumeroWhatsApp() {
     <div className="card stack" style={{ gap: 8 }}>
       <div className="row between" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <strong>Número {data.display_phone_number || ''}</strong>{data.verified_name ? <span className="muted"> · nome "{data.verified_name}"{data.name_status ? ` (${data.name_status === 'APPROVED' ? 'aprovado' : data.name_status === 'PENDING_REVIEW' ? 'em análise' : data.name_status.toLowerCase()})` : ''}</span> : null}
+          <strong>Número {data.display_phone_number || ''}</strong>{data.verified_name ? <span className="muted"> · nome "{data.verified_name}"{data.name_status ? ` (${NOME_STATUS[data.name_status] || data.name_status.toLowerCase()})` : ''}</span> : null}
+          {data.new_display_name && <div className="small">Troca de nome para "<strong>{data.new_display_name}</strong>": <strong>{NOME_STATUS[data.new_name_status] || data.new_name_status || 'em análise'}</strong></div>}
           <div className="small">{data.erro ? <span className="muted">{data.erro}</span> : <>Situação: <strong>{STATUS_NUMERO[data.status] || data.status || '—'}</strong>{data.quality_rating ? ` · qualidade ${data.quality_rating}` : ''}</>}</div>
         </div>
         {sessao.usuario?.perfil === 'SUPERADMIN_HS' && <button className="btn sm" onClick={() => setAberto(!aberto)}>{conectado ? 'Reativar número' : 'Ativar número'}</button>}

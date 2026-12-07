@@ -83,7 +83,7 @@ export function criarWhatsApp({ config, fetchImpl = fetch } = {}) {
       return { buffer, mime: String(info.mime_type || 'application/octet-stream').split(';')[0].trim() };
     },
     /** Situação do número na Meta (conectado, nome aprovado, qualidade). */
-    statusNumero: () => graph('GET', `${config.phoneId}?fields=display_phone_number,verified_name,name_status,status,code_verification_status,quality_rating,platform_type`),
+    statusNumero: () => graph('GET', `${config.phoneId}?fields=display_phone_number,verified_name,name_status,new_display_name,new_name_status,status,code_verification_status,quality_rating,platform_type`),
     /** Ativa o número na Cloud API com o PIN de 6 dígitos (verificação em duas etapas). */
     registrar: (pin) => graph('POST', `${config.phoneId}/register`, { messaging_product: 'whatsapp', pin: String(pin) }),
     /** Liga a conta do WhatsApp (WABA) ao app, para o webhook receber as mensagens. */
