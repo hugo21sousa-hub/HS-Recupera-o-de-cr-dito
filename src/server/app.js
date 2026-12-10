@@ -41,6 +41,7 @@ import { TEMPO_MINIMO_MS } from '../core/diagnostico.js';
 import { pagamentoPublico } from '../app/actions/boletos.js';
 import { termoPublico, aceitarTermo } from '../app/actions/termo.js';
 import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, buscarPorDocumento } from '../app/portal.js';
+import { enviarPlanoDoDia } from '../app/planoDia.js';
 import { horariosLivres, contatoDoToken, marcarHorario, lembretesReunioes } from '../app/agendamento.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
 
@@ -747,6 +748,9 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     // Lembretes das reuniões (véspera e 1 hora antes): a cada 10 minutos, a qualquer hora
     const lembrarReunioes = () => transacao((pos) => lembretesReunioes(ctxSistema(pos))).then((r) => { if (r && (r.vespera || r.uma_hora)) console.log('[reunioes]', r); }).catch((e) => console.error('[reunioes]', e.message));
     setInterval(lembrarReunioes, 10 * 60e3).unref();
+    // Robô do seu dia: às 7h dos dias úteis, o plano de ligações por e-mail (confere a cada 10 minutos, manda uma vez)
+    const planoDia = () => transacao((pos) => enviarPlanoDoDia(ctxSistema(pos))).then((r) => { if (r) console.log('[plano do dia]', r); }).catch((e) => console.error('[plano do dia]', e.message));
+    setInterval(planoDia, 10 * 60e3).unref();
     setTimeout(lembrar, 60e3).unref();
     timerLembretes = setInterval(lembrar, 3600e3);
     timerLembretes.unref();

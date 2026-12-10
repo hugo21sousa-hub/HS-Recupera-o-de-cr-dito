@@ -42,6 +42,16 @@ test('sala de vendas: só escolas e condomínios; pedido do site primeiro; resul
   // secretaria passou o contato da diretora: vira lead, guarda quem decide
   r = await t.ok('super@hs.com', 'registrarAtividadeVenda', { tipo: 'PROSPECT', id: sol.id, resultado: 'FALOU_RECEPCAO', decisor_nome: 'Márcia Lima', decisor_cargo: 'Diretora', decisor_telefone: '71999990000', melhor_horario: 'depois das 14h', retorno_em: s.hoje });
   assert.equal(r.etapa, 'RECEPCAO');
+  assert.match(r.recado.texto, /recado para Márcia Lima \(Diretora\):/);
+  assert.match(r.recado.texto, /acorly\.com\.br\/diagnostico/);
+  assert.match(r.recado.texto, /\/agendar\/\w+/);
+  assert.match(r.recado.texto, /^Olá! Aqui é Hugo Sousa, da Acorly Recuperação de Crédito/);
+
+  // robô do seu dia: a recepção com retorno hoje entra no plano, com a frase pedindo pela diretora pelo nome
+  const plano = await t.ok('super@hs.com', 'planoDoDia', {});
+  const item = plano.ligacoes.find((l) => l.empresa === 'Colégio Sol');
+  assert.match(item.motivo, /secretaria: ligar depois das 14h/);
+  assert.match(item.frase, /a Márcia está/);
   const p = (await t.db.Prospect.filter({ id: sol.id }))[0];
   assert.deepEqual([p.status, p.contato_nome, p.decisor_telefone, p.melhor_horario], ['ABORDADO', 'Márcia Lima', '71999990000', 'depois das 14h']);
   assert.ok(p.lead_id);
@@ -163,4 +173,25 @@ test('rastreio Brevo: entregue, aberto (proxy não conta), clique avisa; devolu�
   assert.equal(r.rastreio_ativo, true);
   assert.equal(r.enviados, 2); assert.equal(r.entregues, 1); assert.equal(r.clicaram, 1); assert.equal(r.falharam, 1);
   assert.deepEqual(r.quentes.map((q) => [q.empresa, q.clicou]), [['Colégio A', true]]);
+});
+
+test('robô do seu dia: e-mail às 7h de dia útil, uma vez só', async () => {
+  const { app } = await import('./helpers.js');
+  const { enviarPlanoDoDia } = await import('../src/app/planoDia.js');
+  const t = app();
+  await t.db.UsuarioPlataforma.create({ nome: 'Hugo Sousa', email: 'hugo@acorly.com.br', perfil: 'SUPERADMIN_HS', empresa_id: null, status: 'ATIVO' });
+  await t.db.Prospect.create({ empresa: 'Microlins Centro', segmento: 'ESCOLA_CURSO', decisor_telefone: '71988887777', contato_nome: 'Paula', status: 'A_ABORDAR', fonte_url: 'https://x.com/a' });
+  const enviados = [];
+  let agora = new Date('2026-12-14T09:30:00Z'); // segunda, 6h30 em Brasília
+  const ctx = { db: t.db, user: { id: 'sistema', perfil: 'SUPERADMIN_HS', nome: 'Sistema' }, now: () => agora, email: { enviar: async (m) => { enviados.push(m); return true; } } };
+  assert.equal(await enviarPlanoDoDia(ctx), null, 'antes das 7h não envia');
+  agora = new Date('2026-12-14T10:05:00Z'); // 7h05
+  const r = await enviarPlanoDoDia(ctx);
+  assert.deepEqual(r, { ligacoes: 1, emails: 1 });
+  assert.match(enviados[0].assunto, /1 ligações/);
+  assert.ok(enviados[0].paragrafos.some((p) => /Microlins Centro \(Paula\) · 71988887777/.test(p) && /telefone de quem decide/.test(p)));
+  agora = new Date('2026-12-14T11:00:00Z');
+  assert.equal(await enviarPlanoDoDia(ctx), null, 'só uma vez por dia');
+  agora = new Date('2026-12-19T10:05:00Z'); // sábado
+  assert.equal(await enviarPlanoDoDia(ctx), null, 'fim de semana não envia');
 });

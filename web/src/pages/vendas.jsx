@@ -101,7 +101,8 @@ function Registrar({ item, onFeito, sugestao }) {
   const [f, setF] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [meet, setMeet] = useState(null);
-  useEffect(() => { setRes(null); setMeet(null); setF({ decisor_nome: item.decisor_nome, decisor_cargo: item.decisor_cargo, decisor_telefone: item.decisor_telefone, melhor_horario: item.melhor_horario, email: item.email, retorno_em: amanha(), observacao: '' }); }, [item.tipo, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [recado, setRecado] = useState(null);
+  useEffect(() => { setRes(null); setMeet(null); setRecado(null); setF({ decisor_nome: item.decisor_nome, decisor_cargo: item.decisor_cargo, decisor_telefone: item.decisor_telefone, melhor_horario: item.melhor_horario, email: item.email, retorno_em: amanha(), observacao: '' }); }, [item.tipo, item.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // O copiloto terminou a ligação: abre o resultado sugerido já com a anotação (você confere e salva)
   useEffect(() => {
     if (!sugestao) return;
@@ -121,6 +122,7 @@ function Registrar({ item, onFeito, sugestao }) {
       const r = await hs('registrarAtividadeVenda', corpo);
       toast.ok(resultado === 'PILOTO_FECHADO' ? 'Piloto fechado! 🎉' : r.proximo ? `Registrado. Próximo contato: ${data(r.proximo)}` : 'Registrado');
       if (resultado === 'REUNIAO_MARCADA') { setMeet({ inicio: f.reuniao_em }); return; }
+      if (r.recado) { setRecado(r.recado); return; }
       onFeito();
     } catch (e) { toast.erro(e); } finally { setEnviando(false); }
   };
@@ -132,6 +134,21 @@ function Registrar({ item, onFeito, sugestao }) {
       toast.ok(r.convite_por_email ? 'Reunião criada e convite enviado por e-mail' : 'Reunião criada no Google Meet');
     } catch (e) { toast.erro(e); } finally { setEnviando(false); }
   };
+
+  if (recado) {
+    const copiar = async () => { try { await navigator.clipboard.writeText(recado.texto); toast.ok('Recado copiado'); } catch { window.prompt('Copie o recado:', recado.texto); } };
+    return (
+      <div className="stack" style={{ gap: 8 }}>
+        <div className="aviso ok small"><strong>Robô da secretária:</strong> mande este recado para ela repassar a quem decide. O link do diagnóstico e o da agenda chegam ao dono sem depender de outra ligação.</div>
+        <textarea rows={9} readOnly value={recado.texto} style={{ fontSize: 13 }} />
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {recado.destino && <a className="btn ok" href={wa(recado.destino, recado.texto)} target="_blank" rel="noreferrer"><Ic i={MessageCircle} /> Mandar no WhatsApp {foneBR(recado.destino)}</a>}
+          <button className="btn" onClick={copiar}><Ic i={Copy} /> Copiar</button>
+          <button className="btn prim" onClick={onFeito}>Próximo contato</button>
+        </div>
+      </div>
+    );
+  }
 
   if (meet) {
     const zap = f.decisor_telefone || item.whatsapp || item.telefone;
@@ -275,6 +292,40 @@ function MetasModal({ d, onClose, onSalvo }) {
   );
 }
 
+/** Robô do seu dia: quem ligar primeiro e por quê (o mesmo plano vai por e-mail às 7h). */
+function PlanoDoDia({ fila, abrir }) {
+  const { data: p } = useApi('planoDoDia', {});
+  const [aberto, setAberto] = useState(true);
+  if (!p) return null;
+  const naFila = (l) => fila.find((i) => (i.tipo === l.tipo && i.id === l.id) || (l.lead_id && i.lead_id === l.lead_id));
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="row between">
+        <div><h2 style={{ margin: 0 }}>Seu plano de hoje</h2><span className="small muted">{p.ligacoes.length} ligações em ordem de prioridade{p.resumo.quentes ? ` · ${p.resumo.quentes} abriram ou clicaram no e-mail` : ''}. Chega também por e-mail às 7h.</span></div>
+        <button className="btn sm" onClick={() => setAberto(!aberto)}>{aberto ? 'Recolher' : 'Ver'}</button>
+      </div>
+      {aberto && (
+        <>
+          {p.reunioes.length > 0 && <div className="aviso ok small"><strong>Reuniões hoje:</strong> {p.reunioes.map((r) => `${r.hora} ${r.convidado || r.titulo}`).join(' · ')}</div>}
+          {p.conversas.length > 0 && <div className="aviso alerta small"><strong>WhatsApp esperando você:</strong> {p.conversas.map((c) => c.nome).join(', ')} · <a href="/hs/atendimento">abrir o Atendimento</a></div>}
+          <ol className="small" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.5 }}>
+            {p.ligacoes.map((l, k) => {
+              const i = naFila(l);
+              return (
+                <li key={k} style={{ marginBottom: 6 }}>
+                  <strong>{l.empresa}</strong>{l.contato ? ` · ${l.contato}` : ''}{l.telefone ? ` · ${foneBR(l.telefone)}` : ''} <span className="muted">— {l.motivo}</span>
+                  <div className="muted">Abra com: {l.frase}</div>
+                  {i ? <button className="btn sm" style={{ marginTop: 2 }} onClick={() => abrir(`${i.tipo}:${i.id}`)}>Abrir</button> : l.telefone ? <a className="btn sm" style={{ marginTop: 2 }} href={wa(l.telefone, '')} target="_blank" rel="noreferrer">WhatsApp</a> : null}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function SalaDeVendas() {
   const s = useSessao();
   const [segmento, setSegmento] = useState('');
@@ -301,6 +352,8 @@ export function SalaDeVendas() {
       </Cabecalho>
 
       <Metas d={d} />
+
+      <PlanoDoDia fila={fila} abrir={setSelId} />
 
       {d.reunioes.length > 0 && (
         <div className="card">

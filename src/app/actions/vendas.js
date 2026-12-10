@@ -1,5 +1,6 @@
 // Sala de vendas (prospecção ativa do superadmin/equipe comercial): fila de ligações do dia, registro do
 // resultado de cada contato, metas diárias e funil. Foco dos primeiros meses: escolas e condomínios.
+import { nomePessoa } from '../marca.js';
 import { emailValido, somenteDigitos } from '../../core/documento.js';
 import { AccessError, getById, find, criar, alterar, exigir } from '../context.js';
 import { marcarAbordado, chaves } from './prospects.js';
@@ -29,7 +30,7 @@ const t = (v, max) => String(v ?? '').trim().slice(0, max);
 async function config(ctx) {
   return (await find(ctx, 'ConfiguracaoHS', {}))[0] || ctx.db.ConfiguracaoHS.create({});
 }
-async function foco(ctx) {
+export async function foco(ctx) {
   const c = await config(ctx);
   const segs = (c.vendas_segmentos || []).filter((x) => SEGMENTOS_VENDAS.includes(x));
   return { cfg: c, segmentos: segs.length ? segs : SEGMENTOS_VENDAS, metas: { ...METAS_PADRAO, ...(c.vendas_metas || {}) } };
@@ -50,14 +51,14 @@ function item(tipo, x) {
   };
 }
 
-async function candidatos(ctx, segmentos) {
+export async function candidatos(ctx, segmentos) {
   const prospects = (await find(ctx, 'Prospect', {})).filter((x) => segmentos.includes(x.segmento) && x.status !== 'DESCARTADO');
   const leads = (await find(ctx, 'Lead', {})).filter((x) => segmentos.includes(x.segmento) && x.origem !== 'PROSPECCAO' && ['NOVO', 'EM_CONTATO', 'DIAGNOSTICO_ENVIADO'].includes(x.status));
   return [...prospects.map((x) => item('PROSPECT', x)), ...leads.map((x) => item('LEAD', x))].filter((i) => i.telefone || i.whatsapp || i.decisor_telefone || i.email);
 }
 
 /** Ordem da fila: retornos combinados com quem decide, pedidos do site, quem já atendeu, tentativas, novos. */
-function prioridade(i, hoje) {
+export function prioridade(i, hoje) {
   const atrasado = i.proximo && i.proximo < hoje ? 0 : 1;
   if (i.etapa === 'DECISOR' || i.etapa === 'REUNIAO') return [0, atrasado];
   if (i.tipo === 'LEAD' && i.etapa === 'NOVO') return [1, 0];
@@ -71,6 +72,29 @@ async function registro(ctx, tipo, id) {
   const x = await getById(ctx, tipo === 'PROSPECT' ? 'Prospect' : 'Lead', id);
   if (!x) throw new AccessError('Contato não encontrado', 404);
   return x;
+}
+
+/**
+ * Robô da secretária: recado pronto para a recepção repassar a quem decide (WhatsApp).
+ * A secretária não decide, mas repassa: o link do diagnóstico e o da agenda chegam ao dono sem depender de outra ligação.
+ */
+export function recadoSecretaria(it, { vendedor, link_agendar = 'https://acorly.com.br/agendar' } = {}) {
+  const quem = it.decisor_nome ? `${it.decisor_nome}${it.decisor_cargo ? ` (${it.decisor_cargo})` : ''}` : it.segmento === 'CONDOMINIO' ? 'o síndico ou a administração' : 'a direção';
+  const oque = it.segmento === 'CONDOMINIO'
+    ? 'Ajudamos condomínios a recuperar taxas condominiais em atraso, com mensagens cordiais em nome do condomínio, sem o síndico precisar cobrar vizinho. O pagamento cai direto na conta do condomínio.'
+    : 'Ajudamos escolas e cursos a recuperar mensalidades em atraso, principalmente de famílias que já saíram, com mensagens cordiais em nome da escola. O pagamento cai direto na conta da escola.';
+  return [
+    `Olá! Aqui é ${nomePessoa(vendedor)}, da Acorly Recuperação de Crédito. Obrigado pela atenção agora há pouco!`,
+    '',
+    `Como combinamos, segue o recado para ${quem}:`,
+    '',
+    `${oque} Para conhecer sem risco, temos o Piloto Sem Risco: 30 dias com até 20 devedores, pagando só 10% do que entrar. Se nada entrar, não paga nada.`,
+    '',
+    '👉 Diagnóstico grátis e anônimo (só valor e vencimento, sem nomes): https://acorly.com.br/diagnostico',
+    `👉 Ou escolha 15 minutos para conversarmos: ${link_agendar}`,
+    '',
+    'Pode repassar, por favor? Muito obrigado!',
+  ].join('\n');
 }
 
 export const actions = {
@@ -201,7 +225,14 @@ export const actions = {
         usuario_id: ctx.user.id, prospect_id: tipo === 'PROSPECT' ? x.id : null, lead_id: leadId, empresa: x.empresa, segmento: x.segmento,
         canal, resultado, observacao, retorno_em: patch.venda_proximo, reuniao_em: reuniao, em: agora.toISOString(), dia: hoje,
       }, 'REGISTRAR_ATIVIDADE_VENDA');
-      return { item: item(tipo, x), etapa, proximo: patch.venda_proximo };
+      const it = item(tipo, x);
+      let recado = null;
+      if (resultado === 'FALOU_RECEPCAO') {
+        const destino = it.whatsapp || it.telefone || '';
+        const tk = x.agendar_token || await tokenAgendamento(ctx, tipo, { id: x.id });
+        recado = { destino, texto: recadoSecretaria(it, { vendedor: ctx.user.nome, link_agendar: `${ctx.urlBase || 'https://acorly.com.br'}/agendar/${tk}` }) };
+      }
+      return { item: it, etapa, proximo: patch.venda_proximo, recado };
     },
   },
 
