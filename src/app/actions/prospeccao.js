@@ -181,6 +181,16 @@ function variaveis(ctx, d) {
   };
 }
 
+/** Link "Prefere WhatsApp?" antes da assinatura: quem clica escreve primeiro, e a conversa sai grátis (janela de 24 h da Meta). */
+export function comWhatsApp(corpo, vars) {
+  const w = String(vars.whatsapp || '').replace(/\D/g, '');
+  if (!w || /wa\.me\//.test(corpo)) return corpo;
+  const texto = `Olá! Recebi o e-mail da Acorly${vars.empresa && vars.empresa !== 'sua empresa' ? ` (${vars.empresa})` : ''} e quero saber mais.`;
+  const linha = `[[link:Prefere WhatsApp? Chame a gente aqui|https://wa.me/${w}?text=${encodeURIComponent(texto)}]]`;
+  const i = corpo.search(/\n+Abraço,\s*\n/);
+  return i >= 0 ? `${corpo.slice(0, i)}\n${linha}${corpo.slice(i)}` : `${corpo}\n\n${linha}`;
+}
+
 export async function montar(ctx, input, sair = null) {
   let assunto = input.assunto, corpo = input.corpo;
   if (input.modelo_id) {
@@ -191,7 +201,7 @@ export async function montar(ctx, input, sair = null) {
   exigir(String(assunto || '').trim() && String(corpo || '').trim(), 'Escolha um modelo ou escreva o assunto e a mensagem');
   const vars = variaveis(ctx, input);
   const assuntoFinal = preencher(assunto, vars).slice(0, 180);
-  const r = renderizarEmailComercial({ corpo: preencher(corpo, vars), urlBase: ctx.urlBase || '', rodape: 'HS Recuperação de Crédito · CNPJ 37.573.934/0001-22 · Salvador/BA · acorly.com.br', sair });
+  const r = renderizarEmailComercial({ corpo: comWhatsApp(preencher(corpo, vars), vars), urlBase: ctx.urlBase || '', rodape: 'HS Recuperação de Crédito · CNPJ 37.573.934/0001-22 · Salvador/BA · acorly.com.br', sair });
   return { assunto: assuntoFinal, ...r };
 }
 

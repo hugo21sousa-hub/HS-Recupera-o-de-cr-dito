@@ -111,3 +111,12 @@ test('busca diária: telefone do decisor entra no contato, conta como telefone e
   const it = sala.fila.find((x) => x.id === p.id);
   assert.equal(it.decisor_telefone, '84999991111');
 });
+
+test('e-mail comercial ganha link "Prefere WhatsApp?" antes da assinatura, uma vez só', async () => {
+  const { comWhatsApp } = await import('../src/app/actions/prospeccao.js');
+  const corpo = 'Olá, tudo bem?\n\nTexto.\n\nAbraço,\n**Hugo**\nHS Recuperação de Crédito · Acorly\ncontato@acorly.com.br';
+  const r = comWhatsApp(corpo, { whatsapp: '+5571999990000', empresa: 'Colégio X' });
+  assert.match(r, /Texto\.\n\[\[link:Prefere WhatsApp\? Chame a gente aqui\|https:\/\/wa\.me\/5571999990000\?text=.*Col%C3%A9gio%20X.*\]\]\n+Abraço,/);
+  assert.equal(comWhatsApp(r, { whatsapp: '5571999990000' }), r);
+  assert.equal(comWhatsApp(corpo, { whatsapp: '' }), corpo);
+});

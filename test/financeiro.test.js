@@ -30,7 +30,7 @@ test('pagamento parcial, confirmação, saldo e histórico financeiro', async ()
   await t.falha('op1@hs.com', 'informarPagamento', { caso_id: caso.id, valor_centavos: 30000, data_informada: '2026-11-10' }, 422);
   // valor maior que saldo / data futura
   await t.falha('op1@hs.com', 'informarPagamento', { caso_id: caso.id, valor_centavos: 70001, data_informada: '2026-11-10' }, 422);
-  await t.falha('op1@hs.com', 'informarPagamento', { caso_id: caso.id, valor_centavos: 100, data_informada: '2026-12-10' }, 422);
+  await t.falha('op1@hs.com', 'informarPagamento', { caso_id: caso.id, valor_centavos: 100, data_informada: '2099-12-10' }, 422);
 });
 
 test('rejeição de pagamento informado não altera saldo', async () => {
