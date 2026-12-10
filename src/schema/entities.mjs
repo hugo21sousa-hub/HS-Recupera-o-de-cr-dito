@@ -233,7 +233,8 @@ export const ENTITIES = {
   },
   EnvioComercial: {
     description: 'Registro de cada e-mail comercial enviado',
-    properties: { lead_id: ref('Lead'), campanha_id: ref('CampanhaEmail'), email: s('Destino'), assunto: s('Assunto'), modelo_id: ref('ModeloComercial'), enviado_em: ts('Enviado em'), enviado_por: ref('Quem enviou'), mensagem_id: s('ID no provedor'), origem: s('MANUAL, CAMPANHA ou SDR (automático)') },
+    properties: { lead_id: ref('Lead'), campanha_id: ref('CampanhaEmail'), email: s('Destino'), assunto: s('Assunto'), modelo_id: ref('ModeloComercial'), enviado_em: ts('Enviado em'), enviado_por: ref('Quem enviou'), mensagem_id: s('ID no provedor'), origem: s('MANUAL, CAMPANHA ou SDR (automático)'),
+      situacao: s('ENVIADO, ENTREGUE, ABERTO, CLICOU, DEVOLVIDO, SPAM ou BLOQUEADO (eventos do Brevo)'), entregue_em: ts('Entregue em'), aberto_em: ts('Aberto pela primeira vez em'), aberturas: n('Vezes que foi aberto'), clicou_em: ts('Clicou em um link em'), falha: s('Motivo da devolução ou bloqueio'), evento_em: ts('Último evento do provedor') },
     required: ['email', 'enviado_em'],
   },
   CampanhaEmail: {
@@ -320,7 +321,7 @@ export const ENTITIES = {
       venda_ultimo_resultado: s('Último resultado registrado'), venda_ultimo_em: ts('Último contato registrado'), venda_reuniao_em: ts('Reunião marcada para'), venda_motivo_perda: s('Por que não seguiu'),
       melhor_horario: s('Melhor horário para falar'), agendar_token: s('Token do link de agendamento'), 
       parceiro_id: ref('Parceiro que indicou'),
-      respondeu_em: ts('Respondeu ao e-mail comercial em (o SDR automático para de insistir)'), retomar_em: dt('Voltar a procurar a partir de (respondeu "agora não")'),
+      respondeu_em: ts('Respondeu ao e-mail comercial em (o SDR automático para de insistir)'), email_aberto_em: ts('Abriu um e-mail comercial em'), email_clicou_em: ts('Clicou em um e-mail comercial em'), retomar_em: dt('Voltar a procurar a partir de (respondeu "agora não")'),
       email_invalido: b('O e-mail comercial voltou (endereço não existe)'),
       diagnostico_enviado_em: ts('Diagnóstico enviado ao cliente em'), diagnostico_resumo: { type: 'object', description: 'Resumo do diagnóstico enviado (valores e estimativa)' },
     },

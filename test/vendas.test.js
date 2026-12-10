@@ -133,3 +133,34 @@ test('marca: usuário com nome de empresa assina como Hugo Sousa; textos antigos
   assert.match(novo, /\nAcorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\n/);
   assert.doesNotMatch(novo, /Salvador/);
 });
+
+test('rastreio Brevo: entregue, aberto (proxy não conta), clique avisa; devolução marca e-mail inválido', async () => {
+  const { app } = await import('./helpers.js');
+  const { registrarEventoEmail, rastreioEmails } = await import('../src/app/sdr.js');
+  const t = app();
+  await t.db.UsuarioPlataforma.create({ nome: 'Hugo', email: 'super@hs.com', perfil: 'SUPERADMIN_HS', empresa_id: null, status: 'ATIVO' });
+  const sys = { db: t.db, user: { id: 'sistema', perfil: 'SUPERADMIN_HS', nome: 'Sistema' }, now: () => t.estado.agora };
+  const agora = t.estado.agora.toISOString();
+  const l1 = await t.db.Lead.create({ nome: 'x', empresa: 'Colégio A', email: 'a@a.com', whatsapp: '71999990000', origem: 'PROSPECCAO', status: 'EM_CONTATO' });
+  const l2 = await t.db.Lead.create({ nome: 'y', empresa: 'Curso B', email: 'b@b.com', origem: 'PROSPECCAO', status: 'EM_CONTATO', proximo_followup: '2099-01-01' });
+  const e1 = await t.db.EnvioComercial.create({ lead_id: l1.id, email: 'a@a.com', assunto: 'Oi', enviado_em: agora, mensagem_id: '<abc@smtp>' });
+  await t.db.EnvioComercial.create({ lead_id: l2.id, email: 'b@b.com', assunto: 'Oi', enviado_em: agora, mensagem_id: '<def@smtp>' });
+  assert.equal(await registrarEventoEmail(sys, { event: 'delivered', 'message-id': '<abc@smtp>' }), true);
+  assert.equal(await registrarEventoEmail(sys, { event: 'delivered', 'message-id': '<desconhecido@x>' }), false);
+  await registrarEventoEmail(sys, { event: 'proxy_open', 'message-id': '<abc@smtp>' });
+  let e = (await t.db.EnvioComercial.filter({ id: e1.id }))[0];
+  assert.equal(e.situacao, 'ENTREGUE'); assert.equal(e.aberturas, undefined);
+  await registrarEventoEmail(sys, { event: 'opened', 'message-id': '<abc@smtp>' });
+  await registrarEventoEmail(sys, { event: 'click', 'message-id': '<abc@smtp>', link: 'https://acorly.com.br/diagnostico' });
+  await registrarEventoEmail(sys, { event: 'delivered', 'message-id': '<abc@smtp>' });
+  e = (await t.db.EnvioComercial.filter({ id: e1.id }))[0];
+  assert.equal(e.situacao, 'CLICOU');
+  assert.ok(e.clicou_em && e.aberto_em);
+  await registrarEventoEmail(sys, { event: 'hard_bounce', 'message-id': 'def@smtp', reason: 'mailbox not found' });
+  const b = (await t.db.Lead.filter({ id: l2.id }))[0];
+  assert.equal(b.email_invalido, true); assert.equal(b.proximo_followup, null);
+  const r = await rastreioEmails(sys);
+  assert.equal(r.rastreio_ativo, true);
+  assert.equal(r.enviados, 2); assert.equal(r.entregues, 1); assert.equal(r.clicaram, 1); assert.equal(r.falharam, 1);
+  assert.deepEqual(r.quentes.map((q) => [q.empresa, q.clicou]), [['Colégio A', true]]);
+});

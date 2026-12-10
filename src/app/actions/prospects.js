@@ -82,7 +82,7 @@ export async function marcarAbordado(ctx, prospect, { canal, observacao = '', le
   const nota = `${agora.slice(0, 10)}: abordado por ${canal === 'EMAIL' ? 'e-mail' : canal === 'WHATSAPP' ? 'WhatsApp' : 'telefone'}${observacao ? ` — ${observacao}` : ''}. Fonte: ${prospect.fonte_url}`;
   if (!lead) {
     lead = await criar(ctx, 'Lead', {
-      nome: prospect.contato_nome || prospect.empresa, empresa: prospect.empresa, email: prospect.email || '', whatsapp: prospect.whatsapp || prospect.telefone,
+      nome: prospect.contato_nome || prospect.empresa, empresa: prospect.empresa, email: prospect.email || '', whatsapp: prospect.decisor_telefone || prospect.whatsapp || prospect.telefone,
       cidade: [prospect.bairro, prospect.cidade].filter(Boolean).join(' · '), segmento: prospect.segmento === 'CONTABILIDADE' ? 'SERVICOS' : prospect.segmento,
       status: 'EM_CONTATO', origem: 'PROSPECCAO', recebido_em: agora, observacoes: nota, responsavel_id: ctx.user.id,
       decisor_nome: prospect.contato_nome || '', decisor_cargo: prospect.contato_cargo || '',

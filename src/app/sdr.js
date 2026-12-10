@@ -238,6 +238,7 @@ export async function painelSdr(ctx) {
     na_fila: prospects.filter((p) => emailValido(p.email || '')).length, sem_email: prospects.filter((p) => !emailValido(p.email || '')).length,
     em_cadencia: leadsArr.filter((l) => l.origem === 'PROSPECCAO' && l.proximo_followup && !l.respondeu_em && !l.nao_receber_comercial).length,
     respostas: respostas.map((x) => ({ ...x, empresa: leads.get(x.lead_id)?.empresa || x.de, whatsapp: leads.get(x.lead_id)?.whatsapp || '' })),
+    rastreio: await rastreioEmails(ctx),
   };
 }
 
@@ -262,3 +263,81 @@ export const actions = {
     },
   },
 };
+
+// ---------- Rastreio de entrega (eventos do Brevo pelo webhook) ----------
+
+const ORDEM_SITUACAO = ['ENVIADO', 'ENTREGUE', 'ABERTO', 'CLICOU'];
+const FALHAS = { hard_bounce: 'DEVOLVIDO', invalid_email: 'DEVOLVIDO', soft_bounce: 'DEVOLVIDO', blocked: 'BLOQUEADO', error: 'BLOQUEADO', spam: 'SPAM', complaint: 'SPAM' };
+const limpaId = (id) => String(id || '').trim().replace(/^<|>$/g, '');
+
+/**
+ * Registra um evento do Brevo (entregue, aberto, clicou, devolvido...) no envio correspondente.
+ * Só atualiza envios conhecidos (o ID da mensagem vem do próprio envio), então eventos de fora são ignorados.
+ * Clique e segunda abertura avisam a equipe: é a hora de ligar.
+ */
+export async function registrarEventoEmail(ctx, ev) {
+  const id = limpaId(ev?.['message-id'] || ev?.message_id || ev?.messageId);
+  const tipo = String(ev?.event || '').toLowerCase();
+  if (!id || !tipo) return false;
+  const envio = (await find(ctx, 'EnvioComercial', {})).find((e) => limpaId(e.mensagem_id) === id);
+  if (!envio) return false;
+  const quando = ev.date ? new Date(String(ev.date).replace(' ', 'T')).toISOString?.() : null;
+  const agora = quando && !Number.isNaN(Date.parse(quando)) ? quando : ctx.now().toISOString();
+  const atual = envio.situacao || 'ENVIADO';
+  const sobe = (nova) => (ORDEM_SITUACAO.indexOf(nova) > ORDEM_SITUACAO.indexOf(atual) ? { situacao: nova } : {});
+  const patch = { evento_em: agora };
+  const lead = envio.lead_id ? await getById(ctx, 'Lead', envio.lead_id) : null;
+  let aviso = null;
+  if (tipo === 'delivered' || tipo === 'request') {
+    if (tipo === 'delivered') Object.assign(patch, sobe('ENTREGUE'), envio.entregue_em ? {} : { entregue_em: agora });
+  } else if (tipo === 'opened' || tipo === 'unique_opened' || tipo === 'proxy_open' || tipo === 'unique_proxy_open') {
+    const real = !tipo.includes('proxy'); // abertura "proxy" é a Apple/Gmail baixando a imagem sozinhos: não conta como leitura
+    if (real) {
+      const n = (envio.aberturas || 0) + 1;
+      Object.assign(patch, sobe('ABERTO'), { aberturas: n }, envio.aberto_em ? {} : { aberto_em: agora });
+      if (lead) await ctx.db.Lead.update(lead.id, { email_aberto_em: agora });
+      if (n === 2 && lead && !lead.respondeu_em) aviso = { titulo: `Lead quente: ${lead.empresa} abriu o e-mail de novo`, mensagem: `Abriu "${envio.assunto}" pela 2ª vez. Bom momento para ligar.` };
+    } else if (!envio.entregue_em) Object.assign(patch, sobe('ENTREGUE'), { entregue_em: agora });
+  } else if (tipo === 'click') {
+    Object.assign(patch, sobe('CLICOU'), envio.clicou_em ? {} : { clicou_em: agora }, envio.aberto_em ? {} : { aberto_em: agora });
+    if (lead) {
+      await ctx.db.Lead.update(lead.id, { email_clicou_em: agora, email_aberto_em: agora });
+      if (!envio.clicou_em && !lead.respondeu_em) aviso = { titulo: `Lead quente: ${lead.empresa} clicou no e-mail`, mensagem: `Clicou em um link de "${envio.assunto}"${ev.link ? ` (${String(ev.link).slice(0, 80)})` : ''}. Ligue agora: é quando ele está pensando no assunto.` };
+    }
+  } else if (FALHAS[tipo]) {
+    Object.assign(patch, { situacao: FALHAS[tipo], falha: String(ev.reason || tipo).slice(0, 200) });
+    if ((tipo === 'hard_bounce' || tipo === 'invalid_email') && lead) await ctx.db.Lead.update(lead.id, { email_invalido: true, proximo_followup: null, cadencia_fim: 'E-mail não existe (voltou)' });
+    if (tipo === 'spam' && lead) await ctx.db.Lead.update(lead.id, { nao_receber_comercial: true, proximo_followup: null, cadencia_fim: 'Marcou como spam' });
+  } else if (tipo === 'unsubscribed' && lead) {
+    await ctx.db.Lead.update(lead.id, { nao_receber_comercial: true, proximo_followup: null, cadencia_fim: 'Pediu para não receber' });
+  } else return false;
+  await ctx.db.EnvioComercial.update(envio.id, patch);
+  if (aviso) await notificar(ctx, null, { perfis: ['SUPERADMIN_HS'], tipo: 'LEAD', titulo: aviso.titulo, mensagem: aviso.mensagem, link: '/hs/leads' });
+  return true;
+}
+
+/** Números dos últimos 7 dias e os contatos que abriram ou clicaram sem responder (para ligar primeiro). */
+export async function rastreioEmails(ctx) {
+  const desde = new Date(ctx.now().getTime() - 7 * 864e5).toISOString();
+  const envios = (await find(ctx, 'EnvioComercial', {})).filter((e) => (e.enviado_em || '') >= desde);
+  const conta = (f) => envios.filter(f).length;
+  const algumEvento = (await find(ctx, 'EnvioComercial', {})).some((e) => e.evento_em);
+  const leads = new Map((await find(ctx, 'Lead', {})).map((l) => [l.id, l]));
+  const quentes = [];
+  for (const l of leads.values()) {
+    const t = l.email_clicou_em || l.email_aberto_em;
+    if (!t || t < desde || l.respondeu_em || l.nao_receber_comercial) continue;
+    const aberturas = envios.filter((e) => e.lead_id === l.id).reduce((s, e) => s + (e.aberturas || 0), 0);
+    quentes.push({ id: l.id, empresa: l.empresa, contato: l.decisor_nome || (l.nome !== l.email ? l.nome : ''), whatsapp: l.whatsapp || '', clicou: !!l.email_clicou_em, aberturas, quando: t });
+  }
+  quentes.sort((a, b) => (b.clicou - a.clicou) || (b.aberturas - a.aberturas) || String(b.quando).localeCompare(String(a.quando)));
+  return {
+    rastreio_ativo: algumEvento,
+    enviados: envios.length,
+    entregues: conta((e) => e.entregue_em || ['ENTREGUE', 'ABERTO', 'CLICOU'].includes(e.situacao)),
+    abertos: conta((e) => e.aberto_em), clicaram: conta((e) => e.clicou_em),
+    falharam: conta((e) => ['DEVOLVIDO', 'BLOQUEADO', 'SPAM'].includes(e.situacao)),
+    falhas: envios.filter((e) => ['DEVOLVIDO', 'BLOQUEADO', 'SPAM'].includes(e.situacao)).slice(0, 20).map((e) => ({ email: e.email, situacao: e.situacao, falha: e.falha || '' })),
+    quentes: quentes.slice(0, 30),
+  };
+}

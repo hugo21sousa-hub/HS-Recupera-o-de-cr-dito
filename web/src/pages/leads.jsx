@@ -505,6 +505,50 @@ const STATUS_DEST = { PENDENTE: ['Na fila', 'PENDENTE'], ENVIADO: ['Enviado', 'A
 /** Disparo de e-mail marketing a partir de planilha (fila diária, até 50 por dia). */
 const CLASSE_SDR = { PENDENTE: ['Nova (aguardando leitura)', 'PENDENTE'], INTERESSADO: ['Interessado', 'ATIVA'], PERGUNTA: ['Pergunta', 'info'], AGORA_NAO: ['Agora não', 'PENDENTE'], NAO_QUER: ['Não quer', 'CANCELADA'], OUTRO: ['Outro', 'info'], AUTOMATICA: ['Automática', 'info'] };
 
+const SITUACAO_FALHA = { DEVOLVIDO: 'voltou (endereço não existe ou caixa cheia)', BLOQUEADO: 'bloqueado pelo provedor', SPAM: 'marcado como spam' };
+
+/** Entregue, aberto, clicou: mostra se os e-mails chegam e quem está quente para ligar agora. */
+function RastreioEmails({ r }) {
+  const pct = (n) => (r.enviados ? ` (${Math.round((n / r.enviados) * 100)}%)` : '');
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <strong>E-mails dos últimos 7 dias</strong>
+      {!r.rastreio_ativo ? (
+        <div className="aviso alerta">
+          O rastreio ainda não está ligado: por isso não dá para saber se os e-mails chegaram. Ligue em 2 minutos no Brevo: <strong>Transacional → Configurações → Webhook → Adicionar</strong>, cole a URL <code>https://acorly.com.br/api/integracao/brevo</code> e marque <em>Entregue, Aberto, Clicado, Devolução definitiva, Devolução temporária, Bloqueado, Spam, E-mail inválido e Descadastro</em>. Os próximos e-mails já aparecem aqui.
+        </div>
+      ) : null}
+      <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
+        <div><div className="small muted">Enviados</div><strong>{r.enviados}</strong></div>
+        <div><div className="small muted">Entregues</div><strong>{r.entregues}{pct(r.entregues)}</strong></div>
+        <div><div className="small muted">Abertos</div><strong>{r.abertos}{pct(r.abertos)}</strong></div>
+        <div><div className="small muted">Clicaram</div><strong>{r.clicaram}</strong></div>
+        <div><div className="small muted">Falharam</div><strong>{r.falharam}</strong></div>
+      </div>
+      {r.quentes.length > 0 && (
+        <>
+          <strong>Ligue primeiro: abriram ou clicaram e ainda não responderam</strong>
+          <table><thead><tr><th>Empresa</th><th>Sinal</th><th>Quando</th><th /></tr></thead><tbody>
+            {r.quentes.map((q) => (
+              <tr key={q.id}>
+                <td><strong>{q.empresa}</strong>{q.contato ? <div className="small muted">{q.contato}</div> : null}</td>
+                <td>{q.clicou ? <Badge status="ATIVA">Clicou</Badge> : <Badge status="PENDENTE">Abriu {q.aberturas > 1 ? `${q.aberturas}x` : ''}</Badge>}</td>
+                <td>{dataHora(q.quando)}</td>
+                <td>{q.whatsapp ? <a className="btn sm" href={linkWhatsApp(q.whatsapp)} target="_blank" rel="noreferrer">WhatsApp / ligar {mascaraFone(q.whatsapp)}</a> : <span className="small muted">sem telefone</span>}</td>
+              </tr>
+            ))}
+          </tbody></table>
+        </>
+      )}
+      {r.falhas.length > 0 && (
+        <details><summary className="small">Ver os que falharam ({r.falhas.length})</summary>
+          <ul className="small">{r.falhas.map((f, i) => <li key={i}>{f.email}: {SITUACAO_FALHA[f.situacao] || f.situacao}{f.falha ? ` (${f.falha})` : ''}</li>)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function SdrAutomatico() {
   const { data, carregando, recarregar } = useApi('painelSdr', {});
   const { executar, enviando } = useExecutar();
@@ -540,6 +584,7 @@ function SdrAutomatico() {
           : data.caixa_erro ? <div className="aviso alerta">{data.caixa_erro}</div>
             : <div className="small muted">Caixa de entrada {data.caixa_usuario} conectada{data.caixa_lida_em ? `: lida pela última vez em ${dataHora(data.caixa_lida_em)}` : ' (primeira leitura em instantes)'}. As respostas são classificadas todas as manhãs.</div>}
       </div>
+      {data.rastreio && <RastreioEmails r={data.rastreio} />}
       {data.respostas.length ? (
         <table><thead><tr><th>Empresa</th><th>Recebida</th><th>Classificação</th><th>O que disse</th><th /></tr></thead><tbody>
           {data.respostas.map((x) => (

@@ -26,7 +26,7 @@ import { criarEmail, configSMTP } from './email.js';
 import { criarCaixaEntrada, configImap } from './caixaEntrada.js';
 import { criarIA } from './ia.js';
 import { processarAtendimentos, baixarMidiasPendentes } from '../app/atendimento.js';
-import { sincronizarCaixa, respostasPendentes, classificarRespostas } from '../app/sdr.js';
+import { sincronizarCaixa, respostasPendentes, registrarEventoEmail, classificarRespostas } from '../app/sdr.js';
 import { criarWhatsApp, configWhatsApp } from './whatsapp.js';
 import { criarAsaas, configAsaas } from './asaas.js';
 import { criarDescadastro, paginaDescadastro } from './descadastro.js';
@@ -302,6 +302,15 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
         }
       });
       return json(res, r.status, r.body);
+    }
+    if (rota === 'POST /api/integracao/brevo') {
+      // Webhook do Brevo (entregue, aberto, clicou, devolvido...). Só atualiza envios cujo ID de mensagem o sistema conhece.
+      const corpo = await lerCorpo(req, 256 * 1024).catch(() => null);
+      let d;
+      try { d = JSON.parse(corpo?.toString('utf8') || '{}'); } catch { return json(res, 400, { ok: false, error: 'JSON inválido' }); }
+      const eventos = (Array.isArray(d) ? d : [d]).slice(0, 100);
+      const n = await transacao(async (pos) => { let k = 0; for (const ev of eventos) if (await registrarEventoEmail(ctxSistema(pos), ev)) k++; return k; });
+      return json(res, 200, { ok: true, data: { registrados: n } });
     }
     if (rota === 'POST /api/integracao/prospects') {
       if (!tokenIntegracaoOk()) return json(res, 401, { ok: false, error: 'Token inválido' });
