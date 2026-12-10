@@ -26,7 +26,7 @@ const OBJECOES = (d) => [
 ];
 
 /** Roteiro completo para o segmento (e a época do ano, para a frase de urgência). */
-export function roteiro(segmento, { nomeRemetente = 'Hugo', decimoTerceiro = false } = {}) {
+export function roteiro(segmento, { nomeRemetente = 'Hugo Sousa', decimoTerceiro = false } = {}) {
   const d = DECISOR[segmento] || DECISOR.OUTRO;
   const parceria = segmento === 'CONTABILIDADE';
   return {

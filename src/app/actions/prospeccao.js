@@ -178,7 +178,7 @@ function variaveis(ctx, d) {
   const fone = w ? `+${w.length <= 11 ? '55' : ''}${w}` : '';
   return {
     nome: String(d.nome || '').trim().split(' ')[0], empresa: String(d.empresa || '').trim() || 'sua empresa',
-    segmento: SEGMENTO_TEXTO[d.segmento] || 'empresas', remetente: nomePessoa(ctx.user.nome) || 'Equipe Acorly', apresentacao: apresentacao(ctx.user.nome), whatsapp: fone, whatsapp_linha: fone ? `\nWhatsApp: ${fone}` : '',
+    segmento: SEGMENTO_TEXTO[d.segmento] || 'empresas', remetente: nomePessoa(ctx.user.nome), apresentacao: apresentacao(ctx.user.nome), whatsapp: fone, whatsapp_linha: fone ? `\nWhatsApp: ${fone}` : '',
   };
 }
 

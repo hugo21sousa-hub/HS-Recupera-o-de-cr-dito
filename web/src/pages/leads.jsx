@@ -1,4 +1,5 @@
 // Pedidos de diagnóstico gratuito (leads do site): acompanhamento comercial da equipe.
+import { nomePessoa } from '../../../src/app/marca.js';
 import { Ic } from '../icones.jsx';
 import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -327,7 +328,7 @@ function Detalhe({ lead: inicial, onClose, onFeito, onEmail }) {
 function RoteiroModal({ segmento, empresa, onClose }) {
   const s = useSessao();
   const epoca = useApi('epocaComercial', {});
-  const r = roteiro(segmento, { nomeRemetente: (s.usuario?.nome || 'Hugo').split(' ')[0], decimoTerceiro: !!epoca.data?.decimo_terceiro });
+  const r = roteiro(segmento, { nomeRemetente: nomePessoa(s.usuario?.nome), decimoTerceiro: !!epoca.data?.decimo_terceiro });
   const Bloco = ({ t, children }) => <div className="stack" style={{ gap: 4 }}><strong>{t}</strong><div style={{ whiteSpace: 'pre-wrap' }}>{children}</div></div>;
   return (
     <Modal grande titulo={`Roteiro de abordagem${empresa ? `: ${empresa}` : ''}`} onClose={onClose} rodape={<button className="btn prim" onClick={onClose}>Fechar</button>}>

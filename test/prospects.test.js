@@ -42,7 +42,7 @@ test('abordagem: WhatsApp com mensagem pronta; abordado sai da lista e vira lead
   const clinica = lista.itens.find((p) => p.empresa === 'Clínica Boa Saúde');
   const w = await t.ok('super@hs.com', 'whatsappProspect', { id: clinica.id });
   assert.match(w.link, /^https:\/\/wa\.me\/5571999990000\?text=/);
-  assert.match(w.mensagem, /Sou Hugo, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\. Ajudamos clínicas e consultórios/);
+  assert.match(w.mensagem, /Sou Hugo( Sousa)?, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\. Ajudamos clínicas e consultórios/);
   const r = await t.ok('super@hs.com', 'registrarAbordagemProspect', { id: clinica.id, canal: 'WHATSAPP', observacao: 'Respondeu que vai ver' });
   const [lead] = await t.db.Lead.filter({ id: r.lead_id });
   assert.equal(lead.origem, 'PROSPECCAO');
