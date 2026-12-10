@@ -1,5 +1,6 @@
 // Acompanhamento comercial: cadência de follow-up (dias 3, 7 e 14 após a primeira abordagem),
 // pessoa que decide e programa de indicação (parceiros, como escritórios de contabilidade).
+import { apresentacao } from '../marca.js';
 import { emailValido, somenteDigitos } from '../../core/documento.js';
 import { parseReais } from '../../core/money.js';
 import { AccessError, getById, find, criar, alterar, exigir, notificar } from '../context.js';
@@ -20,7 +21,7 @@ export const PASSOS_CADENCIA = [
 export function textoFollowup(ctx, lead, etapa) {
   const nome = String(lead.decisor_nome || (lead.nome !== lead.email ? lead.nome : '') || '').trim().split(' ')[0];
   const ola = nome ? `Olá, ${nome}!` : 'Olá!';
-  const quem = ctx.user?.nome ? `Aqui é ${ctx.user.nome.split(' ')[0]}, da HS Recuperação de Crédito (Acorly).` : 'Aqui é da HS Recuperação de Crédito (Acorly).';
+  const quem = apresentacao(ctx.user?.nome);
   const treze = epocaDoMes(mesBrasilia(ctx)).decimo_terceiro;
   if (etapa === 0) return `${ola} ${quem} Conseguiu ver a minha mensagem sobre a recuperação dos valores em atraso da ${lead.empresa}? Se quiser, te mando o link do diagnóstico gratuito: você envia a lista de atrasados e em até 2 dias úteis mostramos quanto dá para recuperar.`;
   if (etapa === 1) return `${ola} ${quem} Uma dica rápida: ${treze ? 'dezembro é o mês em que mais se recupera dívida, porque o devedor recebeu o 13º e quer começar o ano limpo. Quem começa a cobrar só em janeiro perde essa janela.' : 'quanto mais antiga a dívida, menor a chance de receber. Cobrar cedo, com respeito, faz toda a diferença.'} Neste vídeo de 1 minuto mostro como funciona: https://acorly.com.br/#video`;
@@ -77,7 +78,7 @@ export async function parceiroPorCodigo(ctx, codigo) {
 const linkIndicacao = (ctx, p) => `${ctx.urlBase || 'https://acorly.com.br'}/diagnostico?ref=${p.codigo}`;
 
 function textoDivulgacao(ctx, p) {
-  return `Olá! Indico a HS Recuperação de Crédito (Acorly) para recuperar valores em atraso de forma organizada e respeitosa: o devedor paga direto para a sua empresa e, na cobrança gerenciada, só se paga sobre o que for recuperado. Eles fazem um diagnóstico gratuito da sua carteira: ${linkIndicacao(ctx, p)}`;
+  return `Olá! Indico a Acorly Recuperação de Crédito (uma plataforma da HS Recuperação de Crédito) para recuperar valores em atraso de forma organizada e respeitosa: o devedor paga direto para a sua empresa e, na cobrança gerenciada, só se paga sobre o que for recuperado. Eles fazem um diagnóstico gratuito da sua carteira: ${linkIndicacao(ctx, p)}`;
 }
 
 export const actions = {

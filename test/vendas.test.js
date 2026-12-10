@@ -120,3 +120,15 @@ test('e-mail comercial ganha link "Prefere WhatsApp?" antes da assinatura, uma v
   assert.equal(comWhatsApp(r, { whatsapp: '5571999990000' }), r);
   assert.equal(comWhatsApp(corpo, { whatsapp: '' }), corpo);
 });
+
+test('marca: usuário com nome de empresa vira "Somos a Acorly"; textos antigos são atualizados no envio', async () => {
+  const { apresentacao, nomePessoa, atualizarMarca } = await import('../src/app/marca.js');
+  assert.equal(apresentacao('HS RECUPERA'), 'Somos a Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito.');
+  assert.equal(apresentacao('Hugo Sousa'), 'Sou Hugo, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito.');
+  assert.equal(nomePessoa('HS RECUPERA'), '');
+  const velho = 'Olá!\n\nSou {{remetente}}, da HS Recuperação de Crédito, de Salvador. Ajudamos escolas.\n\nAbraço,\n**{{remetente}}**\nHS Recuperação de Crédito · Acorly\ncontato@acorly.com.br';
+  const novo = atualizarMarca(velho);
+  assert.match(novo, /\{\{apresentacao\}\} Ajudamos escolas/);
+  assert.match(novo, /\nAcorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\n/);
+  assert.doesNotMatch(novo, /Salvador/);
+});

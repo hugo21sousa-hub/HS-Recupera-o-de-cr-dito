@@ -42,7 +42,7 @@ test('abordagem: WhatsApp com mensagem pronta; abordado sai da lista e vira lead
   const clinica = lista.itens.find((p) => p.empresa === 'Clínica Boa Saúde');
   const w = await t.ok('super@hs.com', 'whatsappProspect', { id: clinica.id });
   assert.match(w.link, /^https:\/\/wa\.me\/5571999990000\?text=/);
-  assert.match(w.mensagem, /Sou Hugo, da HS Recuperação de Crédito\. Ajudamos clínicas e consultórios/);
+  assert.match(w.mensagem, /Sou Hugo, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\. Ajudamos clínicas e consultórios/);
   const r = await t.ok('super@hs.com', 'registrarAbordagemProspect', { id: clinica.id, canal: 'WHATSAPP', observacao: 'Respondeu que vai ver' });
   const [lead] = await t.db.Lead.filter({ id: r.lead_id });
   assert.equal(lead.origem, 'PROSPECCAO');
@@ -106,7 +106,7 @@ test('lista do dia: e-mail escrito pela busca diária chega pronto (com chamada 
   assert.match(p.email_sugerido, /rematrícula de 2027/);
   assert.ok(!p.email_sugerido.includes('malicioso'), 'marcações de link escritas pela busca são removidas');
   assert.match(p.email_sugerido, /\[\[botao:Quero meu diagnóstico gratuito\|https:\/\/acorly\.com\.br\/diagnostico\]\]/);
-  assert.match(p.email_sugerido, /HS Recuperação de Crédito · Acorly/);
+  assert.match(p.email_sugerido, /Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito/);
   assert.equal(lista.itens.find((x) => x.empresa === 'Escola Curta').email_sugerido, '', 'texto curto demais é ignorado');
   const r = await t.ok('super@hs.com', 'enviarEmailComercial', { prospect_id: p.id, para: p.email, nome: p.contato_nome, empresa: p.empresa, segmento: p.segmento, assunto: p.email_assunto_sugerido, corpo: p.email_sugerido });
   assert.equal(r.assunto, 'Colégio Aurora: rematrícula e mensalidades em atraso');

@@ -4,12 +4,13 @@ import { renderizarEmailComercial, preencher } from '../../core/emailComercial.j
 import { emailValido, somenteDigitos } from '../../core/documento.js';
 import { AccessError, ValidationError, getById, find, criar, alterar, exigir, notificar } from '../context.js';
 import { marcarAbordado } from './prospects.js';
+import { MARCA_COMPLETA, nomePessoa, apresentacao, atualizarMarca } from '../marca.js';
 import { iniciarCadencia, avancarCadencia, followupVencido } from './acompanhamento.js';
 
 export const LIMITE_DIARIO_COMERCIAL = 50;
 const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e consultórios', ACADEMIA: 'academias', CONDOMINIO: 'condomínios', VAREJO: 'lojas e varejo', DISTRIBUIDORA: 'distribuidoras', SERVICOS: 'prestadores de serviço', IMOBILIARIA: 'imobiliárias', OUTRO: 'empresas' };
 
-export const ASSINATURA = '\nAbraço,\n**{{remetente}}**\nHS Recuperação de Crédito · Acorly\ncontato@acorly.com.br{{whatsapp_linha}}';
+export const ASSINATURA = `\nAbraço,\n**{{remetente}}**\n${MARCA_COMPLETA}\ncontato@acorly.com.br{{whatsapp_linha}}`;
 const CHAMADAS = '[[botao:Quero meu diagnóstico gratuito|https://acorly.com.br/diagnostico]]\n[[link:Ver o Acorly em 1 minuto e meio|https://acorly.com.br/#video]]';
 
 export const MODELOS_COMERCIAIS = [
@@ -18,7 +19,7 @@ export const MODELOS_COMERCIAIS = [
     assunto: '{{empresa}}: recuperar a inadimplência sem desgastar seus clientes',
     corpo: `Olá, {{nome}}, tudo bem?
 
-Sou {{remetente}}, da HS Recuperação de Crédito. Ajudamos {{segmento}} como a {{empresa}} a recuperar valores em atraso de forma organizada e respeitosa, e o dinheiro vai direto para a conta da empresa.
+{{apresentacao}} Ajudamos {{segmento}} como a {{empresa}} a recuperar valores em atraso de forma organizada e respeitosa, e o dinheiro vai direto para a conta da empresa.
 
 ## Duas formas de trabalhar com a gente
 - **Acorly Plataforma:** a sua equipe cobra com o sistema: devedores, mensagens prontas de WhatsApp e e-mail, acordos, boletos e Pix em um só lugar. A partir de R$ 49,90 por mês, com 7 dias grátis.
@@ -43,7 +44,7 @@ ${ASSINATURA}`,
 
 Sei que, para escolas e cursos, cobrar mensalidades atrasadas é delicado: ninguém quer desgastar a relação com as famílias.
 
-Na HS Recuperação de Crédito, criamos o **Acorly** justamente para isso:
+Criamos a **Acorly Recuperação de Crédito**, uma plataforma da HS Recuperação de Crédito, justamente para isso:
 - lembrete amigável antes do vencimento e contato logo no primeiro atraso;
 - propostas de acordo que cabem no orçamento das famílias;
 - tudo registrado, para a secretaria e o financeiro falarem a mesma língua;
@@ -63,7 +64,7 @@ ${ASSINATURA}`,
 
 Na área da saúde, cobrar costuma ser desconfortável. Mas a inadimplência pesa no caixa, na equipe e nos fornecedores.
 
-Com o **Acorly**, da HS Recuperação de Crédito, a sua clínica cobra com processo e discrição:
+Com a **Acorly Recuperação de Crédito**, uma plataforma da HS Recuperação de Crédito, a sua clínica cobra com processo e discrição:
 - mensagens prontas e respeitosas, dentro do CDC;
 - acordos com entrada e parcelas possíveis;
 - boletos ou Pix enviados ao paciente, com o pagamento direto na conta da clínica;
@@ -81,7 +82,7 @@ ${ASSINATURA}`,
 
 Escritórios de contabilidade ouvem todo mês a mesma queixa dos clientes: "tenho muito a receber e não consigo cobrar".
 
-Sou {{remetente}}, da HS Recuperação de Crédito, e gostaria de propor uma parceria com a {{empresa}}:
+{{apresentacao}} Gostaria de propor uma parceria com a {{empresa}}:
 - você indica clientes com inadimplência;
 - nós fazemos um diagnóstico gratuito da carteira de cada um;
 - o cliente escolhe entre usar a nossa plataforma ou deixar a cobrança com a nossa equipe;
@@ -98,7 +99,7 @@ ${ASSINATURA}`,
     assunto: '{{empresa}}: teste a recuperação de atrasados por 30 dias, pagando só se entrar',
     corpo: `Olá, {{nome}}, tudo bem?
 
-Sou {{remetente}}, da HS Recuperação de Crédito, de Salvador. Ajudamos {{segmento}} como a {{empresa}} a recuperar valores em atraso **sem perder o cliente**.
+{{apresentacao}} Ajudamos {{segmento}} como a {{empresa}} a recuperar valores em atraso **sem perder o cliente**.
 
 Para você conhecer sem risco, temos o **Piloto Sem Risco**:
 - **Diagnóstico grátis e anônimo:** você envia só o valor e o vencimento de cada atraso, sem nome nem CPF, e em até 2 dias úteis mostramos quanto dá para recuperar.
@@ -118,7 +119,7 @@ ${ASSINATURA}`,
     assunto: '{{empresa}}: dezembro é o melhor mês para recuperar valores em atraso',
     corpo: `Olá, {{nome}}, tudo bem?
 
-Sou {{remetente}}, da HS Recuperação de Crédito. Uma informação que pode valer dinheiro para a {{empresa}} agora:
+{{apresentacao}} Uma informação que pode valer dinheiro para a {{empresa}} agora:
 
 **dezembro é o mês em que mais se recupera dívida.** Com o 13º salário, muitos devedores querem quitar as contas para começar o ano limpo. Quem deixa para cobrar em janeiro perde essa janela, porque aí chegam IPVA, IPTU e material escolar.
 
@@ -177,7 +178,7 @@ function variaveis(ctx, d) {
   const fone = w ? `+${w.length <= 11 ? '55' : ''}${w}` : '';
   return {
     nome: String(d.nome || '').trim().split(' ')[0], empresa: String(d.empresa || '').trim() || 'sua empresa',
-    segmento: SEGMENTO_TEXTO[d.segmento] || 'empresas', remetente: ctx.user.nome || 'Equipe Acorly', whatsapp: fone, whatsapp_linha: fone ? `\nWhatsApp: ${fone}` : '',
+    segmento: SEGMENTO_TEXTO[d.segmento] || 'empresas', remetente: nomePessoa(ctx.user.nome) || 'Equipe Acorly', apresentacao: apresentacao(ctx.user.nome), whatsapp: fone, whatsapp_linha: fone ? `\nWhatsApp: ${fone}` : '',
   };
 }
 
@@ -201,7 +202,7 @@ export async function montar(ctx, input, sair = null) {
   exigir(String(assunto || '').trim() && String(corpo || '').trim(), 'Escolha um modelo ou escreva o assunto e a mensagem');
   const vars = variaveis(ctx, input);
   const assuntoFinal = preencher(assunto, vars).slice(0, 180);
-  const r = renderizarEmailComercial({ corpo: comWhatsApp(preencher(corpo, vars), vars), urlBase: ctx.urlBase || '', rodape: 'HS Recuperação de Crédito · CNPJ 37.573.934/0001-22 · Salvador/BA · acorly.com.br', sair });
+  const r = renderizarEmailComercial({ corpo: comWhatsApp(preencher(atualizarMarca(corpo), vars), vars), urlBase: ctx.urlBase || '', rodape: 'HS Recuperação de Crédito · CNPJ 37.573.934/0001-22 · Salvador/BA · acorly.com.br', sair });
   return { assunto: assuntoFinal, ...r };
 }
 

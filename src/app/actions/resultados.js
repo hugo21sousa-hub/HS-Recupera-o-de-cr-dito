@@ -1,4 +1,5 @@
 // Diagnóstico enviado ao cliente, Piloto Sem Risco como contrato e resultados reais da cobrança gerenciada.
+import { MARCA_COMPLETA } from '../marca.js';
 import { formatBRL } from '../../core/money.js';
 import { diasAtraso } from '../../core/dates.js';
 import { AccessError, getById, find, exigir, notificar, alterar } from '../context.js';
@@ -56,7 +57,7 @@ function corpoDiagnostico(lead, n, { taxa_bps, prazo_dias, mensagem, whatsapp })
     '',
     'Abraço,',
     '**{{remetente}}**',
-    'HS Recuperação de Crédito · Acorly',
+    MARCA_COMPLETA,
     'contato@acorly.com.br{{whatsapp_linha}}',
   ];
   return { corpo: linhas.join('\n'), estimado, comissao };

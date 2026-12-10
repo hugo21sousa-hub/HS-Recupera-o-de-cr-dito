@@ -17,7 +17,7 @@ function inline(t) {
 
 // Assinatura em texto dos modelos ("Abraço, / **Nome** / HS Recuperação de Crédito · Acorly / e-mail / WhatsApp").
 // No HTML ela é trocada pela imagem da assinatura; no texto puro continua (quem não vê imagem ainda tem o contato).
-const ASSINATURA_TEXTO = /\n*Abraço,\s*\n[^\n]*\n\s*HS Recuperação de Crédito · Acorly\s*\n\s*contato@acorly\.com\.br\s*(\n\s*WhatsApp:[^\n]*)?\s*$/;
+const ASSINATURA_TEXTO = /\n*Abraço,\s*\n[^\n]*\n\s*(?:HS Recuperação de Crédito · Acorly|Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito)\s*\n\s*contato@acorly\.com\.br\s*(\n\s*WhatsApp:[^\n]*)?\s*$/;
 
 /** Converte o corpo (já preenchido) em HTML e texto puro. */
 export function renderizarEmailComercial({ corpo, urlBase = '', rodape = '', sair = null }) {

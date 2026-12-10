@@ -266,7 +266,7 @@ function Detalhe({ lead: inicial, onClose, onFeito, onEmail }) {
     try { await executar('atualizarLead', { id: lead.id, status, observacoes: obs, ...dec }, 'Contato atualizado'); onFeito(); onClose(); } catch { /* aviso já mostrado */ }
   };
   const nome = lead.nome.split(' ')[0];
-  const textoWhats = `Olá, ${nome}! Aqui é da HS Recuperação de Crédito (Acorly). Recebemos o seu pedido de diagnóstico da carteira da ${lead.empresa}. Podemos conversar sobre o resultado?`;
+  const textoWhats = `Olá, ${nome}! Aqui é da Acorly Recuperação de Crédito. Recebemos o seu pedido de diagnóstico da carteira da ${lead.empresa}. Podemos conversar sobre o resultado?`;
   const setD = (k) => (e) => setDec({ ...dec, [k]: e.target.value });
   return (
     <Modal grande titulo={lead.empresa} onClose={onClose} rodape={<><button className="btn" onClick={() => setVerRoteiro(true)}>Roteiro de abordagem</button><div style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Fechar</button><button className="btn prim" disabled={enviando} onClick={salvar}>Salvar</button></>}>
