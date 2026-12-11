@@ -52,6 +52,8 @@ export async function avancarCadencia(ctx, lead, { canal, observacao = '' } = {}
 
 export const cadenciaAtiva = (l) => !!l.proximo_followup && !ENCERRADOS.includes(l.status) && !l.respondeu_em && !l.email_invalido;
 export const followupVencido = (ctx, l) => cadenciaAtiva(l) && l.proximo_followup <= hojeBrasilia(ctx);
+/** Follow-up que o SDR automático manda sozinho por e-mail (quem recebeu o e-mail comercial). Os outros (WhatsApp, telefone) são com você. */
+export const followupAutomatico = (l) => l.origem === 'PROSPECCAO' && !!l.ultimo_email_em && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(l.email || '') && !l.nao_receber_comercial;
 
 /** Aviso diário (uma vez por dia) dos follow-ups do dia para o superadmin. */
 export async function avisoFollowups(ctx) {

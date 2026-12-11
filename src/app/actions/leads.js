@@ -7,7 +7,7 @@ import { conferirPedidoDiagnostico } from '../../core/diagnostico.js';
 import { diasAtraso } from '../../core/dates.js';
 import { faixaPara, calcularComissao, TABELA_PADRAO, rotuloFaixa } from '../../core/comissao.js';
 import { ValidationError, AccessError, getById, find, criar, alterar, exigir, notificar, paginar, filtrosPermitidos } from '../context.js';
-import { parceiroPorCodigo, followupVencido, hojeBrasilia } from './acompanhamento.js';
+import { parceiroPorCodigo, followupVencido, followupAutomatico, hojeBrasilia } from './acompanhamento.js';
 
 export const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
 export const STATUS_LEAD = ['NOVO', 'EM_CONTATO', 'DIAGNOSTICO_ENVIADO', 'CONVERTIDO', 'PERDIDO'];
@@ -116,7 +116,11 @@ export const actions = {
       pag.itens = pag.itens.map((l) => ({ ...l, analise: l.analise ? JSON.parse(l.analise) : null, ip: undefined }));
       const todos = await find(ctx, 'Lead', {});
       pag.contagem = Object.fromEntries(STATUS_LEAD.map((s) => [s, todos.filter((l) => l.status === s).length]));
-      pag.followups_hoje = todos.filter((l) => followupVencido(ctx, l)).length;
+      const vencidos = todos.filter((l) => followupVencido(ctx, l));
+      const auto = (l) => !!ctx.caixaEntrada && followupAutomatico(l);
+      pag.followups_auto = vencidos.filter(auto).length; // o SDR manda sozinho, aos poucos
+      pag.followups_hoje = vencidos.length - pag.followups_auto; // só os que dependem de você (WhatsApp/telefone)
+      pag.itens = pag.itens.map((l) => ({ ...l, followup_automatico: auto(l) }));
       pag.hoje = hojeBrasilia(ctx);
       return pag;
     },

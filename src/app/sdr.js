@@ -5,7 +5,7 @@
 import { emailValido } from '../core/documento.js';
 import { ValidationError, find, getById, notificar } from './context.js';
 import { enviarComercial, ASSINATURA, LIMITE_DIARIO_COMERCIAL } from './actions/prospeccao.js';
-import { textoFollowup, followupVencido, hojeBrasilia } from './actions/acompanhamento.js';
+import { textoFollowup, followupVencido, followupAutomatico, hojeBrasilia } from './actions/acompanhamento.js';
 
 /** Volume diário cresce aos poucos para o domínio ganhar reputação (aquecimento). */
 export const VOLUME_SDR = [{ ate_dia: 7, por_dia: 15 }, { ate_dia: 14, por_dia: 25 }, { ate_dia: Infinity, por_dia: 40 }];
@@ -75,8 +75,12 @@ export async function rodarSdr(ctx) {
   // Sem a caixa de entrada conectada não dá para saber quem respondeu: os follow-ups esperam
   const vencidos = !ctx.caixaEntrada ? [] : leads.filter((l) => l.origem === 'PROSPECCAO' && l.ultimo_email_em && emailValido(l.email || '') && !l.nao_receber_comercial && followupVencido(ctx, l))
     .sort((a, b) => String(a.proximo_followup).localeCompare(String(b.proximo_followup)));
+  // Contatos novos também precisam do primeiro e-mail: com fila de novos, os follow-ups usam no máximo metade das vagas
+  const temNovos = (await find(ctx, 'Prospect', { status: 'A_ABORDAR' })).some((p) => emailValido(p.email || ''));
+  let vagasFollowup = temNovos ? Math.ceil(vagas / 2) : vagas;
   for (const l of vencidos) {
-    if (vagas <= 0) break;
+    if (vagas <= 0 || vagasFollowup <= 0) break;
+    vagasFollowup--;
     const ultimo = envios.filter((e) => e.lead_id === l.id).sort((a, b) => String(b.enviado_em).localeCompare(String(a.enviado_em)))[0];
     const assunto = `Re: ${String(ultimo?.assunto || `${l.empresa}: valores em atraso`).replace(/^(re:\s*)+/i, '')}`.slice(0, 180);
     const corpo = `${textoFollowup(ctxR, l, Number(l.cadencia_etapa || 0))}\n${ASSINATURA}`;
@@ -237,6 +241,7 @@ export async function painelSdr(ctx) {
     meta_hoje: metaDoDia(cfg.sdr_inicio ? cfg : { sdr_inicio: hoje }, hoje), enviados_hoje: await enviosSdrHoje(ctx), limite_diario: LIMITE_DIARIO_COMERCIAL,
     na_fila: prospects.filter((p) => emailValido(p.email || '')).length, sem_email: prospects.filter((p) => !emailValido(p.email || '')).length,
     em_cadencia: leadsArr.filter((l) => l.origem === 'PROSPECCAO' && l.proximo_followup && !l.respondeu_em && !l.nao_receber_comercial).length,
+    followups_atrasados: ctx.caixaEntrada ? leadsArr.filter((l) => followupAutomatico(l) && followupVencido(ctx, l)).length : 0,
     respostas: respostas.map((x) => ({ ...x, empresa: leads.get(x.lead_id)?.empresa || x.de, whatsapp: leads.get(x.lead_id)?.whatsapp || '' })),
     rastreio: await rastreioEmails(ctx),
   };

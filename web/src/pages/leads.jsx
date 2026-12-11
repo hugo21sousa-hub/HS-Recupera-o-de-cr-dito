@@ -575,7 +575,7 @@ function SdrAutomatico() {
         <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
           <div><div className="small muted">Enviados hoje</div><strong>{data.enviados_hoje} de {data.meta_hoje}</strong></div>
           <div><div className="small muted">Na fila (com e-mail)</div><strong>{data.na_fila}</strong>{data.sem_email ? <div className="small muted">+{data.sem_email} só com telefone (Lista do dia)</div> : null}</div>
-          <div><div className="small muted">Aguardando follow-up</div><strong>{data.em_cadencia}</strong></div>
+          <div><div className="small muted">Aguardando follow-up</div><strong>{data.em_cadencia}</strong>{data.followups_atrasados ? <div className="small muted">{data.followups_atrasados} vencidos: o SDR envia aos poucos</div> : null}</div>
           <div><div className="small muted">Respostas a tratar</div><strong>{pendentes.length}</strong></div>
         </div>
         {!data.envio_configurado && <div className="aviso alerta">O envio de e-mails não está configurado no servidor.</div>}
@@ -784,7 +784,7 @@ export function Leads() {
         <button className="btn prim" onClick={() => setEmail({})}>Enviar e-mail marketing</button>
       </Cabecalho>
       <div className="card">
-      <Abas ativa={aba} onChange={setAba} abas={[{ id: 'sdr', rotulo: 'SDR automático' }, { id: 'dia', rotulo: 'Lista do dia' }, { id: 'leads', rotulo: `Pedidos e contatos${infoLeads?.followups_hoje ? ` (${infoLeads.followups_hoje} follow-up hoje)` : ''}` }, { id: 'campanhas', rotulo: 'Campanhas por planilha' }, { id: 'parceiros', rotulo: 'Parceiros (indicação)' }, { id: 'modelos', rotulo: 'Modelos de e-mail' }]} />
+      <Abas ativa={aba} onChange={setAba} abas={[{ id: 'sdr', rotulo: 'SDR automático' }, { id: 'dia', rotulo: 'Lista do dia' }, { id: 'leads', rotulo: `Pedidos e contatos${infoLeads?.followups_hoje ? ` (${infoLeads.followups_hoje} follow-up com você)` : ''}` }, { id: 'campanhas', rotulo: 'Campanhas por planilha' }, { id: 'parceiros', rotulo: 'Parceiros (indicação)' }, { id: 'modelos', rotulo: 'Modelos de e-mail' }]} />
       {aba === 'sdr' ? <SdrAutomatico /> : aba === 'dia' ? <ListaDoDia recarregar={r} onMudou={() => setR(r + 1)} onEmail={setProspect} /> : aba === 'modelos' ? <Modelos /> : aba === 'parceiros' ? <Parceiros /> : aba === 'campanhas' ? <Campanhas onMudou={() => setR(r + 1)} /> : <Tabela acao="listarLeads" recarregar={r} aoCarregar={setInfoLeads} filtros={[{ nome: 'status', rotulo: 'Situação', opcoes: Object.keys(STATUS) }, { nome: 'followup', rotulo: 'Follow-up', opcoes: [{ valor: 'HOJE', rotulo: 'Para hoje (e atrasados)' }, { valor: 'ATIVA', rotulo: 'Com cadência ativa' }] }]} colunas={[
         { titulo: 'Recebido', render: (l) => dataHora(l.recebido_em) },
         { titulo: 'Empresa', render: (l) => <button className="btn link" onClick={() => setAberto(l)}><strong>{l.empresa}</strong></button> },
@@ -793,7 +793,7 @@ export function Leads() {
         { titulo: 'Carteira', num: true, render: (l) => (l.analise ? <>{brl(l.analise.vencido_centavos)}<div className="small muted">{l.analise.devedores} devedor(es)</div></> : l.valor_aberto_centavos ? <span className="muted">≈ {brl(l.valor_aberto_centavos)}</span> : '—') },
         { titulo: 'Situação', render: (l) => <Badge status={TOM[l.status]}>{STATUS[l.status]}</Badge> },
         { titulo: 'Próximo follow-up', render: (l) => (l.proximo_followup && !['CONVERTIDO', 'PERDIDO', 'DIAGNOSTICO_ENVIADO'].includes(l.status)
-          ? <>{infoLeads?.hoje && l.proximo_followup <= infoLeads.hoje ? <Badge status="PENDENTE">{l.proximo_followup === infoLeads.hoje ? 'hoje' : 'atrasado'}</Badge> : l.proximo_followup.split('-').reverse().join('/')}<div className="small muted">{Number(l.cadencia_etapa || 0) + 1}º de 3</div></>
+          ? <>{infoLeads?.hoje && l.proximo_followup <= infoLeads.hoje ? <Badge status="PENDENTE">{l.proximo_followup === infoLeads.hoje ? 'hoje' : 'atrasado'}</Badge> : l.proximo_followup.split('-').reverse().join('/')}<div className="small muted">{Number(l.cadencia_etapa || 0) + 1}º de 3 · {l.followup_automatico ? 'automático (e-mail)' : 'com você'}</div></>
           : <span className="muted">—</span>) },
         { titulo: '', render: (l) => <button className="btn sm" onClick={() => setAberto(l)}>Abrir</button> },
       ]} vazio={<Vazio titulo="Nenhum pedido ainda">Os pedidos feitos em acorly.com.br/diagnostico e os contatos abordados por e-mail aparecem aqui.</Vazio>} />}
