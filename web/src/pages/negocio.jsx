@@ -75,9 +75,9 @@ function VisitasSite() {
       {erro ? <ErroCarga erro={erro} onRetry={recarregar} /> : !v ? <Carregando linhas={4} /> : (
         <>
           <div className="grid g4">
-            <Stat rotulo="Pessoas que visitaram" valor={v.visitantes} ajuda={variacao === null ? 'Contadas por dia, sem cookies' : `${variacao >= 0 ? '+' : ''}${variacao}% em relação aos ${v.dias} dias anteriores`} />
+            <Stat rotulo="Visitas (pessoas por dia)" valor={v.visitantes} ajuda={variacao === null ? 'A mesma pessoa em dias diferentes conta de novo' : `${variacao >= 0 ? '+' : ''}${variacao}% em relação aos ${v.dias} dias anteriores`} />
             <Stat rotulo="Páginas vistas" valor={v.visualizacoes} ajuda={v.visitantes ? `${(v.visualizacoes / v.visitantes).toFixed(1).replace('.', ',')} por pessoa` : '—'} />
-            <Stat rotulo="Viraram contato" valor={v.total_conversoes} ajuda={`Diagnóstico, conta, WhatsApp ou demonstração`} tom={v.total_conversoes ? 'ok' : undefined} />
+            <Stat rotulo="Cliques de interesse" valor={v.total_conversoes} ajuda="Abriu o WhatsApp ou a demonstração, criou conta ou pediu diagnóstico (abrir o WhatsApp não quer dizer que mandou mensagem)" tom={v.total_conversoes ? 'ok' : undefined} />
             <Stat rotulo="Taxa de conversão" valor={pct(v.taxa_conversao_bps)} ajuda={`${v.por_dispositivo.CELULAR} pelo celular · ${v.por_dispositivo.COMPUTADOR} pelo computador`} />
           </div>
           {carregando && <span className="small muted">Atualizando…</span>}
@@ -85,7 +85,7 @@ function VisitasSite() {
           <div className="grid g2">
             <div className="stack" style={{ gap: 6 }}>
               <strong className="small">De onde vieram</strong>
-              {v.por_origem.length ? <table className="small"><thead><tr><th>Origem</th><th className="num">Pessoas</th><th className="num">Viraram contato</th></tr></thead><tbody>
+              {v.por_origem.length ? <table className="small"><thead><tr><th>Origem</th><th className="num">Visitas</th><th className="num">Cliques de interesse</th></tr></thead><tbody>
                 {v.por_origem.map((o) => <tr key={o.chave}><td>{NOME_ORIGEM[o.chave] || o.chave}</td><td className="num">{o.visitantes}</td><td className="num">{o.conversoes}</td></tr>)}
               </tbody></table> : <span className="small muted">Ainda sem visitas no período.</span>}
             </div>
@@ -101,7 +101,7 @@ function VisitasSite() {
           {v.por_campanha.length > 0 && (
             <div className="stack" style={{ gap: 6 }}>
               <strong className="small">Campanhas (links com utm_campaign)</strong>
-              <table className="small"><thead><tr><th>Campanha</th><th className="num">Pessoas</th><th className="num">Viraram contato</th></tr></thead><tbody>{v.por_campanha.map((c) => <tr key={c.chave}><td>{c.chave}</td><td className="num">{c.visitantes}</td><td className="num">{c.conversoes}</td></tr>)}</tbody></table>
+              <table className="small"><thead><tr><th>Campanha</th><th className="num">Visitas</th><th className="num">Cliques de interesse</th></tr></thead><tbody>{v.por_campanha.map((c) => <tr key={c.chave}><td>{c.chave}</td><td className="num">{c.visitantes}</td><td className="num">{c.conversoes}</td></tr>)}</tbody></table>
             </div>
           )}
           <p className="small muted" style={{ margin: 0 }}>

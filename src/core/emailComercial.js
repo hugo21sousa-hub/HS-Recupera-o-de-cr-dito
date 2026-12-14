@@ -2,6 +2,12 @@
 // Marcações: "## Título", "- item", "**negrito**", "[[botao:Texto|https://...]]", "[[link:Texto|https://...]]".
 // Variáveis: {{nome}}, {{empresa}}, {{segmento}}, {{remetente}}, {{whatsapp}}.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Links para o site saem com etiqueta de e-mail, para as visitas aparecerem como "email" e não como "direto". */
+export function comEtiqueta(u) {
+  if (!/^https:\/\/(www\.)?acorly\.com\.br(\/|$)/.test(u) || /utm_source=|\/sair\//.test(u)) return u;
+  const [semHash, hash] = u.split('#');
+  return `${semHash}${semHash.includes('?') ? '&' : '?'}utm_source=email&utm_medium=comercial${hash !== undefined ? `#${hash}` : ''}`;
+}
 const urlOk = (u) => /^https:\/\/[^\s"'<>]{3,500}$/.test(u);
 
 export function preencher(texto, vars) {
@@ -41,7 +47,8 @@ export function renderizarEmailComercial({ corpo, urlBase = '', rodape = '', sai
       texto.push(`• ${l.slice(2).replace(/\*\*/g, '')}`);
     } else if (botao && urlOk(botao[3].trim())) {
       fechaLista();
-      const [, tipo, rotulo, url] = botao;
+      const [, tipo, rotulo, urlOriginal] = botao;
+      const url = comEtiqueta(urlOriginal.trim());
       html.push(tipo === 'botao'
         ? `<p style="margin:18px 0"><a href="${esc(url.trim())}" style="background:#0043ff;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(rotulo.trim())}</a></p>`
         : `<p style="margin:0 0 14px"><a href="${esc(url.trim())}" style="color:#0043ff;font-weight:bold">${esc(rotulo.trim())} →</a></p>`);

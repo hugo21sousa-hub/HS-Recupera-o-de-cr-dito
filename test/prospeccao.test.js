@@ -15,7 +15,7 @@ test('e-mail comercial: marcações viram HTML com a marca, texto puro e link de
   assert.match(r.html, /Olá, Ana!/);
   assert.match(r.html, /<h2[^>]*>Serviços<\/h2>/);
   assert.match(r.html, /<li[^>]*><strong>Plataforma<\/strong> com &lt;script&gt;<\/li>/);
-  assert.match(r.html, /href="https:\/\/acorly\.com\.br\/diagnostico"/);
+  assert.match(r.html, /href="https:\/\/acorly\.com\.br\/diagnostico\?utm_source=email&amp;utm_medium=comercial"/, "link do site leva etiqueta de e-mail");
   assert.doesNotMatch(r.html, /href="javascript/, 'link inseguro não vira botão');
   assert.match(r.html, /email-logo\.png/);
   assert.match(r.texto, /• Plataforma com <script>/);
