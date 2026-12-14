@@ -122,3 +122,25 @@ test('fatura inicial não paga não tira o teste grátis; equipe Acorly não é 
   depois(t, 20);
   await t.ok('super@hs.com', 'alterarStatusEmpresa', { empresa_id: empresa.id, status: 'ATIVA', motivo: 'ok' });
 });
+
+test('cadastro de empresa: avisa a equipe (notificação + e-mail com WhatsApp) e dá boas-vindas ao cliente', async () => {
+  const t = app();
+  await t.db.UsuarioPlataforma.create({ nome: 'Hugo Sousa', email: 'hugo@acorly.com.br', perfil: 'SUPERADMIN_HS', empresa_id: null, status: 'ATIVO' });
+  const enviados = [];
+  const apos = [];
+  t.estado.extras = { aposConfirmar: apos, contato: { email: 'contato@acorly.com.br', whatsapp: '71920054062' }, email: { disponivel: true, enviar: async (m) => { enviados.push(m); return true; } } };
+  await t.ok('dono@escola.com', 'registrarEmpresa', {
+    razao_social: 'Escola Sol Ltda', nome_fantasia: 'Escola Sol', cnpj: cnpj(31), email: 'contato@sol.com.br', telefone: '71999990000',
+    endereco: 'Rua A, 1', responsavel_legal: 'Ana', admin_nome: 'Ana Souza', aceite_termos: true, aceite_privacidade: true,
+  });
+  const notif = await t.db.Notificacao.filter({});
+  assert.ok(notif.some((n) => /Nova empresa cadastrada: Escola Sol/.test(n.titulo)));
+  for (const f of apos) await f();
+  const para = enviados.map((m) => m.para).sort();
+  assert.deepEqual(para, ['contato@acorly.com.br', 'dono@escola.com', 'hugo@acorly.com.br']);
+  const equipe = enviados.find((m) => m.para === 'hugo@acorly.com.br');
+  assert.ok(equipe.paragrafos.some((p) => /wa\.me\/5571999990000\?text=Oi%2C%20Ana!/.test(p)));
+  const cliente = enviados.find((m) => m.para === 'dono@escola.com');
+  assert.match(cliente.assunto, /Bem-vindo à Acorly, Ana!/);
+  assert.ok(cliente.paragrafos.some((p) => /wa\.me\/5571920054062/.test(p)));
+});

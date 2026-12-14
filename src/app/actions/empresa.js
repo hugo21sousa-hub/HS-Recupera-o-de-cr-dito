@@ -5,6 +5,7 @@ import {
   empresaAlvo, paginar, filtrosPermitidos, exigir, notificar,
 } from '../context.js';
 import { situacaoAcesso, resumoAcesso } from '../acesso.js';
+import { avisarNovaEmpresa } from '../boasVindas.js';
 import { actions as comercial } from './comercial.js';
 
 const STATUS_EMPRESA = ['CADASTRO_INCOMPLETO', 'AGUARDANDO_VALIDACAO', 'ATIVA', 'SUSPENSA', 'CANCELADA'];
@@ -64,6 +65,7 @@ export const actions = {
       ctx.user = user;
       await auditar(ctx, { acao: 'CRIAR', entidade: 'Empresa', registro_id: empresa.id, depois: empresa });
       await auditar(ctx, { acao: 'ACEITE_TERMOS', entidade: 'Empresa', registro_id: empresa.id, empresa_id: empresa.id, depois: { versao_termos: empresa.versao_termos, em: agora } });
+      await avisarNovaEmpresa(ctx, empresa, user);
       return { empresa, usuario: user };
     },
   },
