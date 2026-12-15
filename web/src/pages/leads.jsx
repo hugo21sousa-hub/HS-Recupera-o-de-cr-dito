@@ -11,7 +11,7 @@ import { roteiro } from '../roteiros.js';
 import { lerPlanilha, contatosDaPlanilha, MODELO_PLANILHA_CAMPANHA } from '../planilha.js';
 import { linkWhatsApp } from '../whatsapp.jsx';
 
-const SEGMENTOS = { ESCOLA_CURSO: 'Escola ou curso', SAUDE: 'Saúde', ACADEMIA: 'Academia', CONDOMINIO: 'Condomínio', VAREJO: 'Varejo', DISTRIBUIDORA: 'Distribuidora', SERVICOS: 'Serviços', IMOBILIARIA: 'Imobiliária', OUTRO: 'Outro' };
+const SEGMENTOS = { ESCOLA_CURSO: 'Escola ou curso', SAUDE: 'Saúde', ACADEMIA: 'Academia', CONDOMINIO: 'Condomínio', COOPERATIVA_CREDITO: 'Cooperativa de crédito', VAREJO: 'Varejo', DISTRIBUIDORA: 'Distribuidora', SERVICOS: 'Serviços', IMOBILIARIA: 'Imobiliária', OUTRO: 'Outro' };
 const SEGMENTOS_PROSPECT = { ...SEGMENTOS, CONTABILIDADE: 'Contabilidade' };
 const CANAL = { EMAIL: 'E-mail', WHATSAPP: 'WhatsApp', TELEFONE: 'Ligação' };
 const STATUS = { NOVO: 'Novo', EM_CONTATO: 'Em contato', DIAGNOSTICO_ENVIADO: 'Diagnóstico enviado', CONVERTIDO: 'Virou cliente', PERDIDO: 'Perdido' };

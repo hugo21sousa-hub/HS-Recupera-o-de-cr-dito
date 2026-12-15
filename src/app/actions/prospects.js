@@ -7,8 +7,8 @@ import { iniciarCadencia } from './acompanhamento.js';
 import { epocaDoMes, rankSegmento, mesBrasilia } from '../comercial/epoca.js';
 import { ASSINATURA } from './prospeccao.js';
 
-export const SEGMENTOS_PROSPECT = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'CONTABILIDADE', 'OUTRO'];
-const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e consultórios', ACADEMIA: 'academias', CONDOMINIO: 'condomínios', VAREJO: 'lojas', DISTRIBUIDORA: 'distribuidoras', SERVICOS: 'empresas de serviços', IMOBILIARIA: 'imobiliárias', CONTABILIDADE: 'escritórios de contabilidade', OUTRO: 'empresas' };
+export const SEGMENTOS_PROSPECT = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'CONTABILIDADE', 'OUTRO'];
+const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e consultórios', ACADEMIA: 'academias', CONDOMINIO: 'condomínios', COOPERATIVA_CREDITO: 'cooperativas de crédito', VAREJO: 'lojas', DISTRIBUIDORA: 'distribuidoras', SERVICOS: 'empresas de serviços', IMOBILIARIA: 'imobiliárias', CONTABILIDADE: 'escritórios de contabilidade', OUTRO: 'empresas' };
 const MAX_POR_ENVIO = 200;
 
 const dominio = (u) => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };

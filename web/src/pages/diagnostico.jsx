@@ -8,7 +8,7 @@ import { anuncioConversao } from '../anuncios.js';
 import { anonimizarPlanilha } from '../planilha.js';
 import { conferirPedidoDiagnostico, esperaAntiRobo } from '../../../src/core/diagnostico.js';
 
-const SEGMENTOS = [['ESCOLA_CURSO', 'Escola ou curso'], ['SAUDE', 'Clínica, consultório ou laboratório'], ['ACADEMIA', 'Academia'], ['CONDOMINIO', 'Condomínio ou administradora'], ['VAREJO', 'Loja / varejo com crediário'], ['DISTRIBUIDORA', 'Distribuidora / atacado'], ['SERVICOS', 'Prestação de serviços'], ['IMOBILIARIA', 'Imobiliária'], ['OUTRO', 'Outro']];
+const SEGMENTOS = [['ESCOLA_CURSO', 'Escola ou curso'], ['SAUDE', 'Clínica, consultório ou laboratório'], ['ACADEMIA', 'Academia'], ['CONDOMINIO', 'Condomínio ou administradora'], ['COOPERATIVA_CREDITO', 'Cooperativa de crédito'], ['VAREJO', 'Loja / varejo com crediário'], ['DISTRIBUIDORA', 'Distribuidora / atacado'], ['SERVICOS', 'Prestação de serviços'], ['IMOBILIARIA', 'Imobiliária'], ['OUTRO', 'Outro']];
 const MODELO = 'valor;vencimento\n1.250,00;10/08/2026\n480,00;05/09/2026\n'
 
 const paraBase64 = (arquivo) => new Promise((ok, falha) => {

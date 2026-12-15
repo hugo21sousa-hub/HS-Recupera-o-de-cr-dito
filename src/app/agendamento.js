@@ -149,7 +149,7 @@ export async function marcarHorario(ctx, input) {
 
   let contato = input.token ? await contatoDoToken(ctx, input.token) : null;
   if (!contato) contato = await acharContato(ctx, { email, whatsapp: zap ? zap.replace(/^55/, '') : '' });
-  const segmento = contato?.rec?.segmento || (['ESCOLA_CURSO', 'CONDOMINIO'].includes(input.segmento) ? input.segmento : 'OUTRO');
+  const segmento = contato?.rec?.segmento || (['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO'].includes(input.segmento) ? input.segmento : 'OUTRO');
 
   const origemTxt = input.origem === 'WHATSAPP_IA' ? 'Marcada pela IA no WhatsApp' : 'Agendada pelo próprio convidado no link';
   const ev = await ctx.googleAgenda.criarEvento(con.refresh_cifrado, {

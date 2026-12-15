@@ -8,7 +8,7 @@ import { MARCA_COMPLETA, nomePessoa, apresentacao, atualizarMarca } from '../mar
 import { iniciarCadencia, avancarCadencia, followupVencido } from './acompanhamento.js';
 
 export const LIMITE_DIARIO_COMERCIAL = 50;
-const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e consultórios', ACADEMIA: 'academias', CONDOMINIO: 'condomínios', VAREJO: 'lojas e varejo', DISTRIBUIDORA: 'distribuidoras', SERVICOS: 'prestadores de serviço', IMOBILIARIA: 'imobiliárias', OUTRO: 'empresas' };
+const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e consultórios', ACADEMIA: 'academias', CONDOMINIO: 'condomínios', COOPERATIVA_CREDITO: 'cooperativas de crédito', VAREJO: 'lojas e varejo', DISTRIBUIDORA: 'distribuidoras', SERVICOS: 'prestadores de serviço', IMOBILIARIA: 'imobiliárias', OUTRO: 'empresas' };
 
 export const ASSINATURA = `\nAbraço,\n**{{remetente}}**\n${MARCA_COMPLETA}\ncontato@acorly.com.br{{whatsapp_linha}}`;
 const CHAMADAS = '[[botao:Quero meu diagnóstico gratuito|https://acorly.com.br/diagnostico]]\n[[link:Ver o Acorly em 1 minuto e meio|https://acorly.com.br/#video]]';

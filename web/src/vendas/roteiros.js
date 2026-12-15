@@ -1,8 +1,8 @@
 // Roteiros da sala de vendas: ligação, perguntas, oferta, objeções e mensagens de WhatsApp.
-// Foco dos primeiros meses: escolas e condomínios (administradoras e síndicos).
+// Foco dos primeiros meses: escolas, condomínios (administradoras e síndicos) e cooperativas de crédito.
 // Marcações: {vendedor} {contato} {empresa}
 
-export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', CONDOMINIO: 'Condomínios e administradoras' };
+export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', CONDOMINIO: 'Condomínios e administradoras', COOPERATIVA_CREDITO: 'Cooperativas de crédito' };
 
 export const ROTEIROS = {
   ESCOLA_CURSO: {
@@ -115,6 +115,62 @@ export const ROTEIROS = {
       ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Um condomínio com 10 unidades atrasadas em 4 taxas de R$ 700 tem R$ 28 mil faltando no caixa. Calcule o seu em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, escolha um horário de 15 minutos: {agendar}'],
       ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se quiser reduzir a inadimplência dos condomínios sem pagar nada adiantado, é só responder esta mensagem. Um abraço!'],
       ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para ativar o piloto: acorly.com.br/cadastro. Depois é só subir a planilha com até 20 unidades do condomínio escolhido. Qualquer dúvida, me chama aqui.'],
+    ],
+  },
+  COOPERATIVA_CREDITO: {
+    publico: 'Cooperativas de crédito singulares, pequenas e médias (independentes ou ligadas a Sicoob, Sicredi, Cresol, Unicred, Ailos)',
+    decisor: 'Diretor(a) executivo(a), diretor(a) financeiro(a) ou de operações/crédito, e o gerente de recuperação de crédito (cobrança). O presidente do conselho não cuida do dia a dia: use-o só para chegar na diretoria executiva.',
+    momento: 'Fim de semestre e fim de ano (balanço): a cooperativa precisa baixar a inadimplência e a provisão (PDD) antes de fechar o resultado e as sobras. Em dezembro, com o 13º, o cooperado tem mais condição de pagar.',
+    etapas: [
+      {
+        titulo: '1. Passar pelo atendimento',
+        texto: '"Bom dia! Aqui é {vendedor}, da Acorly. Quem é o responsável pela recuperação de crédito, a cobrança das parcelas em atraso, aí na cooperativa? … Qual o nome? E o diretor financeiro ou executivo, qual o nome e o melhor horário?"',
+        dica: 'Ligue na sede administrativa, não na agência. Anote nome, cargo, ramal e e-mail que a própria cooperativa informar.',
+      },
+      {
+        titulo: '2. Abertura com quem decide (20 segundos)',
+        texto: '"{contato}, aqui é {vendedor}, da Acorly Recuperação de Crédito. Ajudamos cooperativas a recuperar parcelas em atraso da faixa que a equipe não consegue cobrar de perto, com mensagens cordiais em nome da cooperativa, sem desgastar o cooperado. O pagamento cai direto na conta da cooperativa e só se paga sobre o que entrar. Posso te fazer duas perguntas rápidas?"',
+        dica: 'Fale a língua deles: inadimplência acima de 90 dias, provisão (PDD), recuperação de prejuízo, relacionamento com o cooperado.',
+      },
+      {
+        titulo: '3. Perguntas (deixe a pessoa falar)',
+        lista: [
+          'Hoje, quantos contratos estão em atraso, e qual faixa mais pesa: 15 a 90 dias ou acima de 90?',
+          'Quem cobra hoje: a própria equipe, a central do sistema ou um escritório terceirizado?',
+          'Tem alguma faixa que fica sem cobrança: valores pequenos, contratos já baixados para prejuízo?',
+          'Quanto isso pesa no resultado: provisão, sobras do ano?',
+        ],
+        dica: 'Repita os números: "Então são uns 300 contratos acima de 90 dias, perto de R$ 1,2 milhão parado."',
+      },
+      {
+        titulo: '4. Oferta (Piloto Sem Risco)',
+        texto: '"Vamos testar numa faixa que hoje fica sem cobrança: até 20 contratos, por 30 dias. A gente cobra com o nome da cooperativa, de forma educada, com proposta de acordo dentro das regras de vocês. O pagamento cai direto na conta da cooperativa e só se paga 10% do que entrar. Se não entrar nada, não paga nada."',
+      },
+      {
+        titulo: '5. Fechar o próximo passo',
+        texto: '"Te mostro em 15 minutos, por vídeo, como fica com uma amostra da carteira. Amanhã às 10h ou às 15h fica melhor?"',
+        dica: 'Na reunião, defina a faixa do piloto (ex.: contratos baixados para prejuízo ou abaixo de R$ 5 mil) e as regras de desconto que a cooperativa autoriza.',
+      },
+    ],
+    objecoes: [
+      ['"Já temos assessoria de cobrança."', '"Ótimo, não é para substituir. Quase sempre sobra uma faixa que o escritório não prioriza: valores pequenos ou contratos antigos. Testamos só nessa faixa e vocês comparam o resultado."'],
+      ['"Nós mesmos cobramos."', '"A equipe da cooperativa conhece o cooperado, e isso é ótimo. A gente entra onde ela não tem braço: o volume de contratos menores, com régua automática e acordo pelo WhatsApp, e devolve para a equipe quem precisa de conversa."'],
+      ['"Medo de desgastar o cooperado."', '"Por isso a cobrança é cordial, com o nome da cooperativa e dentro das regras de vocês. O cooperado recebe uma proposta para regularizar, não uma ameaça. Vocês aprovam as mensagens antes."'],
+      ['"Precisa passar na diretoria."', '"Claro. Preparo um resumo de uma página com o piloto, as regras e o custo zero se nada entrar, para você levar na reunião da diretoria. Quando é a próxima?"'],
+      ['"A central já faz a cobrança."', '"Em muitas singulares a central cuida de parte da carteira. Vale ver se sobra alguma faixa sem cobrança ativa; testamos só nela, sem conflito com o que a central já faz."'],
+      ['"10% é caro."', '"Os 10% só existem sobre o que entrar, e hoje esse valor está parado e provisionado. Não tem mensalidade no piloto: se não recuperar, não paga."'],
+      ['"Manda por e-mail."', '"Mando sim. Para eu mandar o que faz sentido: mais ou menos quantos contratos estão em atraso e em qual faixa de dias?" Depois: "Te ligo quinta para tirar dúvidas, pode ser?"'],
+      ['"Agora não."', '"Sem problema. O fechamento do semestre é quando a provisão mais pesa: posso te procurar um mês antes?" (registre o retorno com a data)'],
+      ['"E o sigilo bancário e a LGPD?"', '"A cooperativa pode contratar terceiros para cobrar o próprio crédito, com contrato de confidencialidade. Usamos só os dados necessários para a cobrança, com acesso restrito, e vocês acompanham tudo pelo painel."'],
+      ['"Como sei que vocês são confiáveis?"', '"O dinheiro nunca passa por nós: cai direto na conta da cooperativa. Vocês aprovam as mensagens, acompanham cada acordo pelo painel e podem encerrar quando quiserem."'],
+    ],
+    whatsapp: [
+      ['Para quem decide, depois de falar com o atendimento', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly Recuperação de Crédito. Falei há pouco com a equipe da {empresa}, que me passou seu contato. Ajudamos cooperativas a recuperar parcelas em atraso da faixa que a equipe não consegue cobrar de perto, com mensagens cordiais em nome da cooperativa, e só se paga sobre o que entrar. Posso te mostrar em 15 minutos por vídeo? Escolha o melhor horário aqui: {agendar}'],
+      ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: testamos numa faixa da carteira, com até 20 contratos, por 30 dias. A cobrança é cordial, em nome da cooperativa e dentro das regras de vocês, e o pagamento cai direto na conta da cooperativa. Só se paga 10% do que entrar. Veja as mensagens que o cooperado recebe: acorly.com.br/mensagens'],
+      ['Confirmação da reunião', 'Olá, {contato}! Confirmando nossa conversa de 15 minutos sobre a carteira em atraso. Se puder, separe o número de contratos em atraso por faixa de dias e o valor aproximado. Até lá!'],
+      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Se 100 contratos de R$ 3 mil estão parados, são R$ 300 mil provisionados. Calcule o seu em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, escolha 15 minutos: {agendar}'],
+      ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se quiser testar a recuperação de uma faixa da carteira sem pagar nada adiantado, é só responder esta mensagem. Um abraço!'],
+      ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para ativar o piloto: acorly.com.br/cadastro. Depois é só subir a planilha com até 20 contratos da faixa escolhida. Qualquer dúvida, me chama aqui.'],
     ],
   },
 };

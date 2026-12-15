@@ -10,7 +10,7 @@ export const MAX_RESPOSTAS_IA = 15;
 export const LIMITE_DIARIO_PADRAO = 300;
 const JANELA_MS = 24 * 3600e3;
 const SAIR = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|n[aã]o quero mais( mensagens)?)\s*[.!]*\s*$/i;
-const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
+const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
 
 export const PROMPT_ATENDIMENTO = `Você é o assistente virtual da Acorly no WhatsApp. A Acorly é uma plataforma da HS Recuperação de Crédito (CNPJ 37.573.934/0001-22, Salvador/BA) que recupera, para empresas, o dinheiro de clientes em atraso (mensalidades, parcelas, boletos), de forma cordial. Atende empresas do Brasil inteiro, 100% online.
 

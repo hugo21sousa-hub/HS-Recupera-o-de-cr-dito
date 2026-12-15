@@ -9,7 +9,7 @@ import { faixaPara, calcularComissao, TABELA_PADRAO, rotuloFaixa } from '../../c
 import { ValidationError, AccessError, getById, find, criar, alterar, exigir, notificar, paginar, filtrosPermitidos } from '../context.js';
 import { parceiroPorCodigo, followupVencido, followupAutomatico, hojeBrasilia } from './acompanhamento.js';
 
-export const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
+export const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
 export const STATUS_LEAD = ['NOVO', 'EM_CONTATO', 'DIAGNOSTICO_ENVIADO', 'CONVERTIDO', 'PERDIDO'];
 
 const primeiro = (l, chaves) => { for (const k of chaves) if (l[k] !== undefined && String(l[k]).trim() !== '') return String(l[k]).trim(); return ''; };

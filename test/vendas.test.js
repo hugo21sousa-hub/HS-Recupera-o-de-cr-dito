@@ -22,10 +22,10 @@ test('dias úteis pulam o fim de semana', () => {
   assert.equal(diaUtil('2026-12-07', 2), '2026-12-09');
 });
 
-test('sala de vendas: só escolas e condomínios; pedido do site primeiro; resultado agenda o próximo contato', async () => {
+test('sala de vendas: escolas, condomínios e cooperativas; pedido do site primeiro; resultado agenda o próximo contato', async () => {
   const t = await base();
   let s = await t.ok('super@hs.com', 'salaDeVendas', {});
-  assert.deepEqual(s.segmentos, ['ESCOLA_CURSO', 'CONDOMINIO']);
+  assert.deepEqual(s.segmentos, ['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO']);
   assert.deepEqual(s.fila.map((i) => i.empresa), ['Escola do Site', 'Colégio Sol', 'Residencial Mar Azul'], 'clínica fora do foco; lead do site na frente');
   assert.deepEqual(s.metas, { ligacoes: 60, decisores: 15, reunioes: 3, pilotos: 1 });
   const sol = s.fila.find((i) => i.empresa === 'Colégio Sol');
@@ -194,4 +194,14 @@ test('robô do seu dia: e-mail às 7h de dia útil, uma vez só', async () => {
   assert.equal(await enviarPlanoDoDia(ctx), null, 'só uma vez por dia');
   agora = new Date('2026-12-19T10:05:00Z'); // sábado
   assert.equal(await enviarPlanoDoDia(ctx), null, 'fim de semana não envia');
+});
+
+test('cooperativa de crédito: recado e roteiro próprios', async () => {
+  const { recadoSecretaria } = await import('../src/app/actions/vendas.js');
+  const { ROTEIROS, NOME_SEGMENTO } = await import('../web/src/vendas/roteiros.js');
+  const t = recadoSecretaria({ segmento: 'COOPERATIVA_CREDITO', empresa: 'Coop X' }, { vendedor: 'HS RECUPERA' });
+  assert.match(t, /cooperativas de crédito/);
+  assert.match(t, /diretoria/);
+  assert.equal(NOME_SEGMENTO.COOPERATIVA_CREDITO, 'Cooperativas de crédito');
+  assert.equal(ROTEIROS.COOPERATIVA_CREDITO.etapas.length, 5);
 });

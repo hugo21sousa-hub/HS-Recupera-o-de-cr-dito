@@ -1,12 +1,12 @@
 // Calendário comercial: em cada época do ano, quais segmentos sentem mais a inadimplência (prioridade da Lista do dia).
 const EPOCAS = [
-  { meses: [11, 12], tema: '13º salário e rematrícula', segmentos: ['ESCOLA_CURSO', 'SAUDE', 'VAREJO', 'CONDOMINIO', 'ACADEMIA'],
+  { meses: [11, 12], tema: '13º salário e rematrícula', segmentos: ['ESCOLA_CURSO', 'SAUDE', 'VAREJO', 'CONDOMINIO', 'ACADEMIA', 'COOPERATIVA_CREDITO'],
     dica: 'O devedor recebeu o 13º e quer começar o ano limpo: é a melhor janela do ano para recuperar. Escolas estão na rematrícula.' },
   { meses: [1], tema: 'Começo do ano: rematrícula e fim dos planos', segmentos: ['ESCOLA_CURSO', 'ACADEMIA', 'VAREJO', 'CONDOMINIO'],
     dica: 'Escolas fecham a rematrícula e academias perdem alunos dos planos de fim de ano. Crediário do Natal começa a atrasar.' },
   { meses: [2, 3, 4], tema: 'Contas do início do ano', segmentos: ['ESCOLA_CURSO', 'VAREJO', 'ACADEMIA', 'SAUDE', 'DISTRIBUIDORA'],
     dica: 'IPVA, IPTU e material escolar apertam o orçamento das famílias: a inadimplência sobe nesses meses.' },
-  { meses: [5, 6], tema: 'Fechamento do semestre', segmentos: ['ESCOLA_CURSO', 'SAUDE', 'DISTRIBUIDORA', 'SERVICOS', 'CONDOMINIO'],
+  { meses: [5, 6], tema: 'Fechamento do semestre', segmentos: ['ESCOLA_CURSO', 'SAUDE', 'DISTRIBUIDORA', 'SERVICOS', 'CONDOMINIO', 'COOPERATIVA_CREDITO'],
     dica: 'Empresas fecham o semestre e olham o caixa: é hora de mostrar quanto está parado.' },
   { meses: [7], tema: 'Férias e rematrícula do 2º semestre', segmentos: ['ESCOLA_CURSO', 'ACADEMIA', 'SAUDE', 'VAREJO'],
     dica: 'Cursos e faculdades renovam matrículas do 2º semestre; academias sentem a saída nas férias.' },

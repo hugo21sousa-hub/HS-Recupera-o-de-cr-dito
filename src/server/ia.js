@@ -22,7 +22,7 @@ export const ESQUEMA_RESPOSTA = {
       required: ['nome', 'cargo', 'empresa', 'segmento', 'cidade', 'email', 'clientes_em_atraso', 'valor_em_atraso', 'tempo_atraso', 'interesse'],
       properties: {
         nome: { type: 'string' }, cargo: { type: 'string' }, empresa: { type: 'string' },
-        segmento: { type: 'string', enum: ['', 'ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'] },
+        segmento: { type: 'string', enum: ['', 'ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'] },
         cidade: { type: 'string' }, email: { type: 'string' },
         clientes_em_atraso: { type: 'string', description: 'Quantidade aproximada, como a pessoa disse' },
         valor_em_atraso: { type: 'string', description: 'Valor aproximado, como a pessoa disse' },

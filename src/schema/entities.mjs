@@ -214,7 +214,7 @@ export const ENTITIES = {
   Prospect: {
     description: 'Contato de empresa encontrado na busca diária (prospecção ativa), com contato público e fonte',
     properties: {
-      empresa: s('Empresa'), segmento: e(['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'CONTABILIDADE', 'OUTRO'], 'Segmento', 'OUTRO'),
+      empresa: s('Empresa'), segmento: e(['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'CONTABILIDADE', 'OUTRO'], 'Segmento', 'OUTRO'),
       cidade: s('Cidade'), bairro: s('Bairro'), site: s('Site'), email: s('E-mail público'), telefone: s('Telefone'), whatsapp: s('WhatsApp'), contato_nome: s('Nome do contato (se público)'), contato_cargo: s('Cargo do contato (se público)'),
       fonte_url: s('Onde o contato foi encontrado'), observacao: s('Observação'), lote: dt('Dia em que entrou na lista'), encontrado_em: ts('Encontrado em'), origem: s('BUSCA_DIARIA ou MANUAL'),
       status: e(['A_ABORDAR', 'ABORDADO', 'DESCARTADO'], 'Situação', 'A_ABORDAR'), abordado_em: ts('Abordado em'), abordado_por: ref('Quem abordou'), canal: s('Canal da abordagem'),
@@ -309,7 +309,7 @@ export const ENTITIES = {
     description: 'Pedido de diagnóstico gratuito vindo do site (contato comercial)',
     properties: {
       nome: s('Nome do contato'), empresa: s('Empresa'), cnpj: s('CNPJ (opcional)'), email: s('E-mail'), whatsapp: s('WhatsApp'), cidade: s('Cidade'),
-      segmento: e(['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'], 'Segmento', 'OUTRO'),
+      segmento: e(['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'], 'Segmento', 'OUTRO'),
       qtd_devedores: n('Quantidade aproximada de devedores'), valor_aberto_centavos: c('Valor aproximado em aberto'), mensagem: s('Mensagem'), origem: s('Origem (página/campanha)'),
       arquivo_uri: s('Planilha enviada (privada)'), arquivo_nome: s('Nome do arquivo'), analise: s('JSON da análise automática'), erro_analise: s('Por que a análise não foi feita'),
       status: e(['NOVO', 'EM_CONTATO', 'DIAGNOSTICO_ENVIADO', 'CONVERTIDO', 'PERDIDO'], 'Situação', 'NOVO'), responsavel_id: ref('Responsável na HS'), observacoes: s('Anotações'),

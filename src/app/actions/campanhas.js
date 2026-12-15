@@ -7,7 +7,7 @@ import { enviarComercial, montar, garantirModelos, LIMITE_DIARIO_COMERCIAL } fro
 export const MAX_DESTINATARIOS = 2000;
 export const LOTE_POR_RODADA = 10;
 const DIAS_SEM_REPETIR = 30;
-const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
+const SEGMENTOS = ['ESCOLA_CURSO', 'SAUDE', 'ACADEMIA', 'CONDOMINIO', 'COOPERATIVA_CREDITO', 'VAREJO', 'DISTRIBUIDORA', 'SERVICOS', 'IMOBILIARIA', 'OUTRO'];
 const GRATUITOS = /@(gmail|hotmail|outlook|yahoo|live|bol|uol|icloud|terra|ig)\./i;
 
 /** "contato@colegio-sophia.com.br" → "Colegio Sophia" (só para e-mails de domínio próprio). */
@@ -17,7 +17,7 @@ export function empresaDoEmail(email) {
   return m[1].toLowerCase().replace(/^www\./, '').split('.')[0].split(/[-_]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 }
 
-const ROTULO_SEGMENTO = { escola: 'ESCOLA_CURSO', curso: 'ESCOLA_CURSO', colegio: 'ESCOLA_CURSO', faculdade: 'ESCOLA_CURSO', saude: 'SAUDE', clinica: 'SAUDE', odonto: 'SAUDE', academia: 'ACADEMIA', condominio: 'CONDOMINIO', varejo: 'VAREJO', loja: 'VAREJO', distribuidora: 'DISTRIBUIDORA', servicos: 'SERVICOS', imobiliaria: 'IMOBILIARIA' };
+const ROTULO_SEGMENTO = { escola: 'ESCOLA_CURSO', curso: 'ESCOLA_CURSO', colegio: 'ESCOLA_CURSO', faculdade: 'ESCOLA_CURSO', saude: 'SAUDE', clinica: 'SAUDE', odonto: 'SAUDE', academia: 'ACADEMIA', condominio: 'CONDOMINIO', cooperativa: 'COOPERATIVA_CREDITO', coop: 'COOPERATIVA_CREDITO', varejo: 'VAREJO', loja: 'VAREJO', distribuidora: 'DISTRIBUIDORA', servicos: 'SERVICOS', imobiliaria: 'IMOBILIARIA' };
 function segmentoDe(v) {
   const t = String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   if (!t) return '';

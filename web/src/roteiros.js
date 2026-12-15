@@ -4,6 +4,7 @@ const DECISOR = {
   ESCOLA_CURSO: { quem: 'Mantenedor(a) ou diretor(a) administrativo-financeiro', porta: 'Secretaria ou setor financeiro', dor: 'mensalidades em atraso', cliente: 'a família', cliente_pl: 'as famílias' },
   SAUDE: { quem: 'Sócio(a) da clínica (dentista ou médico dono) ou gestor(a) administrativo', porta: 'Recepção ou financeiro', dor: 'tratamentos parcelados em atraso', cliente: 'o paciente', cliente_pl: 'os pacientes' },
   ACADEMIA: { quem: 'Dono(a) ou gerente geral', porta: 'Recepção', dor: 'planos e mensalidades em atraso', cliente: 'o aluno', cliente_pl: 'os alunos' },
+  COOPERATIVA_CREDITO: { quem: 'Diretor(a) executivo(a) ou financeiro(a); gerente de recuperação de crédito', porta: 'Agência / atendimento ao cooperado', dor: 'parcelas de empréstimos e financiamentos em atraso', cliente: 'o cooperado', cliente_pl: 'os cooperados' },
   CONDOMINIO: { quem: 'Gerente da carteira na administradora; depois o síndico', porta: 'Atendimento da administradora', dor: 'taxas condominiais em atraso', cliente: 'o condômino', cliente_pl: 'os condôminos' },
   IMOBILIARIA: { quem: 'Sócio(a) ou gerente de locação', porta: 'Atendimento de locação', dor: 'aluguéis e encargos em atraso', cliente: 'o inquilino', cliente_pl: 'os inquilinos' },
   VAREJO: { quem: 'Dono(a) da loja ou responsável pelo crediário', porta: 'Gerente da loja', dor: 'crediário e parcelas em atraso', cliente: 'o cliente', cliente_pl: 'os clientes' },

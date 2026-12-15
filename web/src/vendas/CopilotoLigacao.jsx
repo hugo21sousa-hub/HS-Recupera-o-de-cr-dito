@@ -41,7 +41,7 @@ export function CopilotoLigacao({ item, vendedor, onRegistrar }) {
   const [gasto, setGasto] = useState(null);
   const [resumoIa, setResumoIa] = useState(true);
   const ligado = useRef(false);
-  const segmento = item.segmento === 'CONDOMINIO' ? 'CONDOMINIO' : 'ESCOLA_CURSO';
+  const segmento = ['CONDOMINIO', 'COOPERATIVA_CREDITO'].includes(item.segmento) ? item.segmento : 'ESCOLA_CURSO';
   const r = ROTEIROS[segmento];
   const v = { vendedor, contato: item.decisor_nome, empresa: item.empresa, agendar: item.agendar_link };
   const texto = finais.join(' ');

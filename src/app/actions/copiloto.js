@@ -5,7 +5,7 @@ import { registrarUsoIA, resumoUsoIA, LIMITE_COPILOTO_DIA } from '../usoIA.js';
 
 const PERM = 'lead.gerenciar';
 const MAX_TRANSCRICAO = 8000;
-const PUBLICO = { ESCOLA_CURSO: 'escola particular, curso ou creche (decide: dono/mantenedor, direção ou financeiro)', CONDOMINIO: 'administradora de condomínio ou síndico (decide: dono/gerente da administradora ou o síndico)' };
+const PUBLICO = { ESCOLA_CURSO: 'escola particular, curso ou creche (decide: dono/mantenedor, direção ou financeiro)', COOPERATIVA_CREDITO: 'cooperativa de crédito (decide: diretor executivo, diretor financeiro ou de operações/crédito; gerente de recuperação de crédito)', CONDOMINIO: 'administradora de condomínio ou síndico (decide: dono/gerente da administradora ou o síndico)' };
 
 export const PROMPT_COPILOTO = `Você é o copiloto de vendas da Acorly, em tempo real, numa ligação telefônica. O vendedor lê o que você escrever enquanto fala com o cliente, então seja curto, natural e em português do Brasil falado.
 

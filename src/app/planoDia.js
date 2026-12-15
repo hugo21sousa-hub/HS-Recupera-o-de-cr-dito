@@ -52,7 +52,7 @@ export async function planoDoDia(ctx) {
     const i = porLead.get(q.id);
     add({ ...(i ? daFila(i) : { tipo: 'LEAD', id: q.id, lead_id: q.id, empresa: q.empresa, contato: q.contato, telefone: q.whatsapp }),
       motivo: q.clicou ? 'Clicou no e-mail' : `Abriu o e-mail${q.aberturas > 1 ? ` ${q.aberturas} vezes` : ''}`,
-      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre as ${i?.segmento === 'CONDOMINIO' ? 'taxas condominiais' : 'mensalidades'} em atraso. Conseguiu dar uma olhada?"` });
+      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre as ${i?.segmento === 'CONDOMINIO' ? 'taxas condominiais' : i?.segmento === 'COOPERATIVA_CREDITO' ? 'parcelas de crédito' : 'mensalidades'} em atraso. Conseguiu dar uma olhada?"` });
   }
 
   // 4. WhatsApp: conversas com a equipe em que o cliente escreveu por último
@@ -70,10 +70,10 @@ export async function planoDoDia(ctx) {
   }
   // 7. Novos com telefone do decisor
   for (const i of ordenada.filter((x) => x.etapa === 'NOVO' && x.decisor_telefone)) {
-    add(daFila(i, 'Novo, com telefone de quem decide', `"Oi${i.decisor_nome ? `, ${primeiro(i.decisor_nome)}` : ''}! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : 'mensalidade atrasada de família que já saiu'}?"`));
+    add(daFila(i, 'Novo, com telefone de quem decide', `"Oi${i.decisor_nome ? `, ${primeiro(i.decisor_nome)}` : ''}! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : i.segmento === 'COOPERATIVA_CREDITO' ? 'carteira de crédito em atraso que a equipe não dá conta de cobrar' : 'mensalidade atrasada de família que já saiu'}?"`));
   }
   // 8. Completa com o resto da fila
-  for (const i of ordenada) add(daFila(i, i.etapa === 'TENTANDO' ? `Nova tentativa (${i.tentativas}ª)` : 'Novo contato', `"Oi! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : 'mensalidade atrasada de família que já saiu'}?"`));
+  for (const i of ordenada) add(daFila(i, i.etapa === 'TENTANDO' ? `Nova tentativa (${i.tentativas}ª)` : 'Novo contato', `"Oi! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : i.segmento === 'COOPERATIVA_CREDITO' ? 'carteira de crédito em atraso que a equipe não dá conta de cobrar' : 'mensalidade atrasada de família que já saiu'}?"`));
 
   return {
     dia: hoje, reunioes, conversas, ligacoes,
