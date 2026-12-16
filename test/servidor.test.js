@@ -235,3 +235,19 @@ test('demonstração pública em /demonstracao e vídeo com suporte a Range', as
     a.server.close(); await a.banco.fechar(); rmSync(d, { recursive: true, force: true });
   }
 });
+
+test('Webhook do app da Meta de cada cliente: verificação, assinatura e só o número da empresa', async () => {
+  const { createHmac } = await import('node:crypto');
+  const secret = 'b'.repeat(32);
+  await app.exclusivo(() => app.db.ConfiguracaoEmpresa.create({ empresa_id: 'emp_cli', zap_phone_id: '7770001112', zap_conectado_em: '2026-11-01T00:00:00Z', zap_app_secret_cifrado: app.cofre.cifrar(secret), zap_verify_cifrado: app.cofre.cifrar('verifica123') }));
+  const url = `${base}/webhooks/whatsapp/empresa/emp_cli`;
+  assert.equal(await (await fetch(`${url}?hub.mode=subscribe&hub.verify_token=verifica123&hub.challenge=42`)).text(), '42');
+  assert.equal((await fetch(`${url}?hub.mode=subscribe&hub.verify_token=errado&hub.challenge=42`)).status, 403);
+  const corpo = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '7770001112' }, messages: [{ id: 'w1', from: '5571999990000', type: 'text', text: { body: 'oi' } }] } }] }] });
+  const enviar = (assinatura) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': assinatura }, body: corpo });
+  assert.equal((await enviar('sha256=' + createHmac('sha256', 'c'.repeat(32)).update(corpo).digest('hex'))).status, 401);
+  assert.equal((await enviar('sha256=' + createHmac('sha256', secret).update(corpo).digest('hex'))).status, 200);
+  const cfg = await app.exclusivo(async () => (await app.db.ConfiguracaoEmpresa.filter({ empresa_id: 'emp_cli' }))[0]);
+  assert.ok(cfg.zap_webhook_em, 'registrou a última notificação');
+  assert.equal((await fetch(`${base}/webhooks/whatsapp/empresa/outra`, { method: 'POST', body: corpo })).status, 401);
+});

@@ -105,7 +105,9 @@ test('agente desligado: a mensagem fica para a equipe; empresa e operador só ve
   assert.equal((await t.ok(A.fin, 'listarConversasCobranca')).total, 1);
   assert.equal((await t.ok('op2@hs.com', 'listarConversasCobranca')).total, 0, 'caso é do op1');
   await t.falha('super@hs.com', 'configurarAgenteCliente', { empresa_id: t.empresas.B.empresa.id, ativo: true }, 422);
-  await t.falha(A.adm, 'configurarAgenteCliente', { empresa_id: A.empresa.id, ativo: true }, 403);
+  await t.falha(t.empresas.B.adm, 'configurarAgenteCliente', { empresa_id: A.empresa.id, ativo: true }, 404);
+  await t.falha(A.vis, 'configurarAgenteCliente', { ativo: true }, 403);
+  assert.equal((await t.ok(A.adm, 'configurarAgenteCliente', { ativo: false })).ativo, false, 'a própria empresa liga e desliga o agente');
   assert.equal((await t.ok('super@hs.com', 'configurarAgenteCliente', { empresa_id: A.empresa.id, ativo: true, nome: 'Bia' })).ativo, true);
 });
 

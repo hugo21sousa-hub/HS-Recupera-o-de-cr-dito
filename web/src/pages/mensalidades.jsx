@@ -7,6 +7,7 @@ import { useSessao } from '../sessao.jsx';
 import { Tabela, Badge, Cabecalho, FormModal, useApi, useToast, useConfirm, Carregando, ErroCarga, Abas, Stat, Spinner, useExecutar } from '../ui.jsx';
 import { brl, data, dataHora, reaisParaCentavos, centavosParaTexto } from '../format.js';
 import { lerPlanilha, planilhaParaCSV } from '../planilha.js';
+import { WhatsAppOficial } from '../whatsappCliente.jsx';
 
 const SITUACAO = { A_VENCER: 'A vencer', PAGA: 'Paga', ATRASADA: 'Atrasada', COM_ACORLY: 'Com a Acorly', CANCELADA: 'Cancelada' };
 const TOM = { A_VENCER: 'EM_ABERTO', PAGA: 'PAGA', ATRASADA: 'REJEITADA', COM_ACORLY: 'AGUARDANDO_OPERADOR', CANCELADA: 'CANCELADA' };
@@ -58,7 +59,7 @@ function Avisos({ p, irPara }) {
   return (
     <>
       {!c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
-      {!c.whatsapp_proprio && <div className="aviso alerta">O WhatsApp oficial da sua empresa ainda não foi conectado. Enquanto isso, os lembretes vão só por e-mail. A equipe Acorly faz essa configuração com você na contratação.</div>}
+      {!c.whatsapp_proprio && <div className="aviso alerta">O WhatsApp oficial da sua empresa ainda não foi conectado: enquanto isso, os lembretes vão só por e-mail. Conecte em Configurar (a equipe Acorly ajuda).</div>}
       {p.lembretes_com_falha > 0 && <div className="aviso alerta">{p.lembretes_com_falha} lembrete(s) não puderam ser enviados. Veja a coluna "Lembrete".</div>}
     </>
   );
@@ -310,10 +311,7 @@ function Configurar({ p, aoMudar }) {
       </div>
 
       <div className="card stack">
-        <h2>WhatsApp oficial da sua empresa</h2>
-        {c.whatsapp_proprio
-          ? <div className="aviso ok">Os lembretes e as mensagens de cobrança saem do seu número oficial {c.whatsapp_proprio.numero}{c.whatsapp_proprio.nome ? ` (${c.whatsapp_proprio.nome})` : ''}, e as respostas das famílias voltam para ele. As mensagens são cobradas pela Meta direto na sua conta.</div>
-          : <p className="small">Cada cliente da Acorly tem o próprio número oficial do WhatsApp (API oficial da Meta, com os custos das mensagens na conta da sua empresa). A <strong>equipe Acorly faz o cadastro</strong> com você na contratação. Até lá, os lembretes vão por e-mail.</p>}
+        <WhatsAppOficial />
       </div>
     </div>
   );

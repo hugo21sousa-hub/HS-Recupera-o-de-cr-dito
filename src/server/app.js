@@ -555,6 +555,40 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     }
 
     // ---- Webhooks (sem cookie; autenticados por assinatura/token do provedor) ----
+    // Webhook do app da Meta de CADA cliente (número oficial dele): verificação e assinatura com os dados do app dele
+    const mWebhookEmpresa = /^\/webhooks\/whatsapp\/empresa\/([A-Za-z0-9_-]{3,60})$/.exec(url.pathname);
+    if (mWebhookEmpresa) {
+      const empresa_id = mWebhookEmpresa[1];
+      const cfg = await exclusivo(async () => (await db.ConfiguracaoEmpresa.filter({ empresa_id }))[0] || null);
+      const segredo = (campo) => { try { return cfg?.[campo] ? cofre.decifrar(cfg[campo]) : null; } catch { return null; } };
+      const igual = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+      if (req.method === 'GET') {
+        const verify = segredo('zap_verify_cifrado');
+        const ok = verify && url.searchParams.get('hub.mode') === 'subscribe' && igual(url.searchParams.get('hub.verify_token') || '', verify);
+        res.writeHead(ok ? 200 : 403, { 'Content-Type': 'text/plain' });
+        return res.end(ok ? url.searchParams.get('hub.challenge') || '' : 'forbidden');
+      }
+      if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
+      const bruto = await lerCorpo(req, 2 * 1024 * 1024);
+      const secret = segredo('zap_app_secret_cifrado');
+      const cab = String(req.headers['x-hub-signature-256'] || '');
+      const assinaturaOk = !!secret && cab.startsWith('sha256=') && igual(cab, 'sha256=' + createHmac('sha256', secret).update(bruto).digest('hex'));
+      let payload = null; try { payload = JSON.parse(bruto.toString('utf8')); } catch { /* corpo inválido */ }
+      const v0 = payload?.entry?.[0]?.changes?.[0]?.value || {};
+      const resumoCli = { numero: v0.metadata?.phone_number_id || null, mensagens: (v0.messages || []).length, de_final: v0.messages?.[0]?.from ? String(v0.messages[0].from).slice(-4) : null, status_entrega: (v0.statuses || []).length, via: 'app do cliente' };
+      if (!assinaturaOk) { console.warn(`[whatsapp] webhook do cliente ${empresa_id} recusado: assinatura inválida`); anotarWebhook({ status: 'ASSINATURA_INVALIDA_CLIENTE', ...resumoCli }); return json(res, 401, { ok: false }); }
+      if (!payload) return json(res, 400, { ok: false });
+      // só aceita o número que está ligado a esta empresa
+      for (const e of payload.entry || []) e.changes = (e.changes || []).filter((ch) => String(ch.value?.metadata?.phone_number_id || '') === String(cfg.zap_phone_id || ''));
+      const r = await transacao(async (pos) => {
+        const ctx = ctxSistema(pos);
+        await db.ConfiguracaoEmpresa.update(cfg.id, { zap_webhook_em: new Date().toISOString() });
+        return processarWebhookWhatsApp(ctx, payload);
+      });
+      anotarWebhook({ status: 'OK', ...resumoCli, resultado: r });
+      if (r.agente) agendarAgente();
+      return json(res, 200, { ok: true });
+    }
     if (rota === 'GET /webhooks/whatsapp') {
       const ch = whatsapp.desafio(url.searchParams);
       res.writeHead(ch ? 200 : 403, { 'Content-Type': 'text/plain' });
@@ -846,5 +880,5 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     });
   }
 
-  return { server, db, banco, auth, exclusivo, email, rodarRetencao, agendarRetencao, backupNaNuvem, primeiroAcesso, rodarAtendimento };
+  return { server, db, banco, auth, cofre, exclusivo, email, rodarRetencao, agendarRetencao, backupNaNuvem, primeiroAcesso, rodarAtendimento };
 }

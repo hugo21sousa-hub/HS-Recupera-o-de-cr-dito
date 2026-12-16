@@ -237,10 +237,18 @@ test('sem o número oficial do cliente o lembrete não usa o da Acorly; só a eq
 
   const zap = { ...zapFalso(), statusNumero: async () => ({ display_phone_number: '+55 71 3333-4444', verified_name: 'Loja A' }), assinarApp: async () => ({ success: true }) };
   t.estado.extras = { cofre: cofreFalso, whatsappDe: () => zap };
-  const dados = { empresa_id: A.empresa.id, phone_number_id: '5550001112', waba_id: '5550009999', token: 'x'.repeat(60) };
-  await t.falha(A.adm, 'conectarWhatsAppEmpresa', dados, 403);
-  const c = await t.ok('super@hs.com', 'conectarWhatsAppEmpresa', dados);
+  const dados = { empresa_id: A.empresa.id, phone_number_id: '5550001112', waba_id: '5550009999', token: 'x'.repeat(60), app_secret: 'a'.repeat(32) };
+  await t.falha(A.vis, 'conectarWhatsAppEmpresa', dados, 403);
+  await t.falha(t.empresas.B.adm, 'conectarWhatsAppEmpresa', dados, 404);
+  assert.match((await t.falha(A.adm, 'conectarWhatsAppEmpresa', { ...dados, app_secret: '123' }, 422)).error, /Chave secreta do app/);
+  // o próprio cliente cadastra o número do app dele na Meta e recebe o endereço do Webhook
+  const c = await t.ok(A.adm, 'conectarWhatsAppEmpresa', dados);
   assert.equal(c.numero, '+55 71 3333-4444');
+  assert.equal(c.webhook.url, `https://acorly.com.br/webhooks/whatsapp/empresa/${A.empresa.id}`.replace('https://acorly.com.br', c.webhook.url.split('/webhooks')[0]));
+  assert.equal(c.webhook.verify_token, 'tok123');
+  const cfg = (await t.db.ConfiguracaoEmpresa.filter({ empresa_id: A.empresa.id }))[0];
+  assert.equal(cfg.zap_app_secret_cifrado, `c:${'a'.repeat(32)}`);
+  assert.equal((await t.ok(A.fin, 'whatsappDoClienteStatus')).conectado, true);
   assert.match((await t.falha('super@hs.com', 'conectarWhatsAppEmpresa', { ...dados, empresa_id: t.empresas.B.empresa.id }, 422)).error, /outra empresa/);
   assert.equal((await t.ok('super@hs.com', 'whatsappDoClienteStatus', { empresa_id: A.empresa.id })).conectado, true);
 });

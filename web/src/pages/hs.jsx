@@ -8,6 +8,7 @@ import { colunasCaso, ListaCasos } from './cobranca.jsx';
 import { EditorFaixas, TabelaComissao } from './comissao.jsx';
 import { JanelaContrato } from '../contrato.jsx';
 import { Ic } from '../icones.jsx';
+import { WhatsAppOficial } from '../whatsappCliente.jsx';
 import { UserPlus, Copy, MessageCircle, Eye } from 'lucide-react';
 
 const STATUS_EMPRESA = ['CADASTRO_INCOMPLETO', 'AGUARDANDO_VALIDACAO', 'ATIVA', 'SUSPENSA', 'CANCELADA'];
@@ -19,85 +20,6 @@ const pixDaEmpresa = (e) => {
   const oculta = k.length > 6 ? `${k.slice(0, 3)}•••${k.slice(-3)}` : '•••';
   return `Ativo · ${TIPO_PIX[e.pix_tipo] || 'chave'} ${oculta} · recebedor ${e.pix_nome || '—'}${e.pix_cidade ? `, ${e.pix_cidade}` : ''}`;
 };
-
-/** WhatsApp oficial do cliente: a equipe Acorly cadastra na contratação (número e custos da Meta são do cliente). */
-function WhatsAppDoCliente({ empresaId }) {
-  const { executar, enviando } = useExecutar();
-  const confirmar = useConfirm();
-  const st = useApi('whatsappDoClienteStatus', { empresa_id: empresaId });
-  const [f, setF] = useState({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' });
-  const [modelo, setModelo] = useState(null);
-  const set = (k) => (ev) => setF((x) => ({ ...x, [k]: ev.target.value }));
-  const d = st.data;
-  return (
-    <div className="stack">
-      <h3>WhatsApp oficial do cliente</h3>
-      {!d ? <p className="small muted">Carregando…</p> : d.conectado ? (
-        <>
-          <div className="aviso ok small">Conectado: {d.numero}{d.nome ? ` (${d.nome})` : ''} · modelo de lembrete "{d.modelo}" · desde {dataHora(d.conectado_em)}. Lembretes e mensagens de cobrança deste cliente saem por este número; as respostas voltam para ele.</div>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button className="btn sm" onClick={async () => setModelo(await executar('modeloLembreteMeta', { empresa_id: empresaId }))}>Situação do modelo</button>
-            <button className="btn sm" onClick={async () => setModelo(await executar('modeloLembreteMeta', { empresa_id: empresaId, criar: true }, 'Modelo enviado para aprovação da Meta'))}>Criar o modelo na Meta</button>
-            <button className="btn sm perigo" onClick={async () => { if (await confirmar({ titulo: 'Desconectar o número do cliente?', perigo: true, mensagem: 'Os lembretes deste cliente passam a ir só por e-mail e a cobrança pelo WhatsApp volta ao envio manual.' })) { await executar('desconectarWhatsAppEmpresa', { empresa_id: empresaId }, 'Número desconectado'); st.recarregar(); } }}>Desconectar</button>
-          </div>
-          {modelo && <div className="aviso small">Modelo "{modelo.nome}": {modelo.status === 'APPROVED' ? 'aprovado pela Meta' : modelo.status === 'NAO_CRIADO' ? 'ainda não criado' : modelo.status === 'REJECTED' ? 'recusado pela Meta' : 'em análise pela Meta'}.</div>}
-          <AgenteDoCliente empresaId={empresaId} agente={d.agente} onFeito={st.recarregar} />
-        </>
-      ) : (
-        <>
-          <p className="small">Cadastre quando o cliente contratar. A conta do WhatsApp (WABA) é do cliente, com o cartão dele para os custos da Meta, e precisa estar ligada ao app da Acorly para as respostas chegarem aqui. O número da Acorly nunca é usado com os clientes do cliente.</p>
-          <div className="grid g2">
-            <div className="campo"><label>ID do número de telefone</label><input value={f.phone_number_id} onChange={set('phone_number_id')} /></div>
-            <div className="campo"><label>ID da conta do WhatsApp (WABA)</label><input value={f.waba_id} onChange={set('waba_id')} /></div>
-            <div className="campo"><label>Token permanente (usuário do sistema)</label><input type="password" autoComplete="off" value={f.token} onChange={set('token')} /></div>
-            <div className="campo"><label>Nome do modelo de lembrete</label><input value={f.modelo} onChange={set('modelo')} /></div>
-          </div>
-          <div><button className="btn prim" disabled={!f.phone_number_id || !f.waba_id || !f.token || enviando} onClick={async () => { const r = await executar('conectarWhatsAppEmpresa', { empresa_id: empresaId, ...f }, 'Número do cliente conectado'); if (r?.aviso) window.alert(r.aviso); setF({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' }); st.recarregar(); }}>Conectar o número do cliente</button></div>
-        </>
-      )}
-      <DiagnosticoWhatsApp />
-    </div>
-  );
-}
-
-/** Diagnóstico: o que a Meta mandou ao sistema nas últimas notificações. */
-const STATUS_WEBHOOK = { OK: 'recebida', ASSINATURA_INVALIDA: 'RECUSADA: assinatura inválida (confira o WHATSAPP_APP_SECRET no Render: precisa ser a chave secreta do mesmo app da Meta)', WHATSAPP_NAO_CONFIGURADO: 'RECUSADA: WhatsApp da Acorly não configurado no servidor' };
-function DiagnosticoWhatsApp() {
-  const { executar } = useExecutar();
-  const [d, setD] = useState(null);
-  return (
-    <div className="stack" style={{ gap: 6 }}>
-      <div><button className="btn sm" onClick={async () => setD(await executar('diagnosticoWhatsApp', {}))}>Diagnóstico: últimas notificações da Meta</button></div>
-      {d && (d.itens.length ? (
-        <table className="small"><tbody>{d.itens.map((x, i) => (
-          <tr key={i}><td>{dataHora(x.em)}</td><td>Número: {x.numero_de}{x.numero ? ` (${x.numero})` : ''}</td><td>{x.mensagens ? `mensagem de …${x.de_final}` : x.status_entrega ? 'status de entrega' : '—'}</td><td>{STATUS_WEBHOOK[x.status] || x.status}</td></tr>
-        ))}</tbody></table>
-      ) : <div className="aviso small">Nenhuma notificação da Meta desde a última publicação do sistema. Mande uma mensagem e clique de novo. Se continuar vazio, a Meta não está enviando: confira no app da Meta → WhatsApp → Configuração → Webhook a URL https://acorly.com.br/webhooks/whatsapp e o campo "messages" assinado.</div>)}
-    </div>
-  );
-}
-
-/** Agente de IA de cobrança no número do cliente: liga/desliga, nome e informações extras. */
-function AgenteDoCliente({ empresaId, agente, onFeito }) {
-  const { executar, enviando } = useExecutar();
-  const [f, setF] = useState({ nome: agente?.nome || '', instrucoes: agente?.instrucoes || '' });
-  const salvar = async (extra, msg) => { await executar('configurarAgenteCliente', { empresa_id: empresaId, nome: f.nome, instrucoes: f.instrucoes, ...extra }, msg); onFeito(); };
-  return (
-    <div className="card stack" style={{ padding: 12 }}>
-      <strong>Agente de IA de cobrança</strong>
-      {!agente?.ia_configurada && <div className="aviso alerta small">A chave da IA (ANTHROPIC_API_KEY) não está configurada no servidor: o agente não responde até ela ser cadastrada no Render.</div>}
-      <p className="small">{agente?.ativo ? 'Ligado: responde os devedores deste cliente no número dele, manda o link de pagamento ou de negociação (só as condições autorizadas), registra promessas e chama a equipe quando precisa.' : 'Desligado: as mensagens dos devedores ficam para a equipe em Conversas de cobrança.'}</p>
-      <div className="grid g2">
-        <div className="campo"><label>Nome do agente</label><input value={f.nome} maxLength={40} onChange={(ev) => setF((x) => ({ ...x, nome: ev.target.value }))} placeholder="Ex.: Ana" /></div>
-        <div className="campo"><label>Informações para o agente (opcional)</label><textarea value={f.instrucoes} maxLength={1500} onChange={(ev) => setF((x) => ({ ...x, instrucoes: ev.target.value }))} placeholder="Ex.: secretaria atende de 8h às 17h; segunda via na recepção; dúvidas de matrícula pelo (71) 3333-4444" /></div>
-      </div>
-      <div className="row">
-        <button className="btn" disabled={enviando} onClick={() => salvar({}, 'Agente atualizado')}>Salvar</button>
-        <button className={`btn ${agente?.ativo ? 'perigo' : 'prim'}`} disabled={enviando} onClick={() => salvar({ ativo: !agente?.ativo }, agente?.ativo ? 'Agente desligado' : 'Agente ligado')}>{agente?.ativo ? 'Desligar o agente' : 'Ligar o agente'}</button>
-      </div>
-    </div>
-  );
-}
 
 function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
   const { executar } = useExecutar();
@@ -134,7 +56,7 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
         <table><tbody>{(usuarios.data?.itens || []).map((u) => <tr key={u.id}><td>{u.nome}</td><td>{u.email}</td><td>{rotulo(u.perfil)}</td><td><Badge status={u.status} /></td></tr>)}</tbody></table>
         <h3>Assinatura</h3>
         <p>{ass.data?.atual ? `${ass.data.plano?.nome} · ${brl(ass.data.atual.valor_contratado_centavos)} · vence ${data(ass.data.atual.data_vencimento)}` : 'Sem assinatura ativa'}</p>
-        <WhatsAppDoCliente empresaId={e.id} />
+        <WhatsAppOficial empresaId={e.id} hs />
         <h3>Contratos de cobrança</h3>
         {(contratos.data?.itens || []).length ? <table><tbody>{contratos.data.itens.map((c) => <tr key={c.id}><td>{rotulo(c.modalidade)}</td><td>{brl(c.valor_contratado_centavos)}</td><td><Badge status={c.status} /></td></tr>)}</tbody></table> : <p className="muted">Nenhum</p>}
       </div>

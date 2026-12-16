@@ -7,7 +7,7 @@ import { verificarMensagem, dentroDoHorario } from '../core/compliance.js';
 import { casoAtivo } from '../core/caseStatus.js';
 import { AccessError, ValidationError, getById, find, exigir, notificar, paginar, isHS } from './context.js';
 import { politicaPortal, ofertasPortal, linkDoPortal } from './portal.js';
-import { configDe, whatsappDoCliente } from './mensalidades.js';
+import { configDe, whatsappDoCliente, empresaDoWhatsApp } from './mensalidades.js';
 import { registrarUsoIA } from './usoIA.js';
 
 export const MAX_RESPOSTAS_AGENTE = 10;
@@ -367,12 +367,12 @@ export const actions = {
     },
   },
 
-  /** Equipe Acorly liga/desliga o agente do cliente e define o nome e as informações extras. */
+  /** Liga/desliga o agente do cliente e define o nome e as informações extras (empresa ou superadmin). */
   configurarAgenteCliente: {
-    perm: 'empresa.gerenciar_todas',
+    perm: null,
     async run(ctx, input) {
-      exigir(input.empresa_id, 'Informe a empresa');
-      const cfg = await configDe(ctx, input.empresa_id);
+      const empresa_id = await empresaDoWhatsApp(ctx, input, true);
+      const cfg = await configDe(ctx, empresa_id);
       exigir(cfg?.zap_conectado_em, 'Conecte primeiro o WhatsApp oficial do cliente');
       const patch = {};
       if (input.ativo !== undefined) patch.agente_ativo = input.ativo === true;
