@@ -123,12 +123,18 @@ test('retenção: anonimiza titulares quitados após o prazo e mantém os ativos
 test('WhatsApp: janela de 24h, modelo aprovado, resposta recebida, PARAR e triagem', async () => {
   const t = await cenario();
   const enviados = [];
-  t.estado.extras.whatsapp = {
+  const zapCliente = {
     disponivel: true,
     enviarTexto: async (para, texto) => { enviados.push({ para, texto }); return `wamid.${enviados.length}`; },
     enviarModelo: async (para, nome, idioma, params) => { enviados.push({ para, nome, idioma, params }); return `wamid.${enviados.length}`; },
   };
+  const acorly = { disponivel: true, enviarTexto: async () => { throw new Error('o número da Acorly não fala com devedores'); }, enviarModelo: async () => { throw new Error('o número da Acorly não fala com devedores'); } };
+  const cofre = { cifrar: (x) => `c:${x}`, decifrar: (x) => String(x).slice(2) };
+  t.estado.extras = { whatsapp: acorly, cofre, whatsappDe: ({ token, phoneId }) => { assert.equal(token, 'tok-cliente'); assert.equal(phoneId, '1112223334'); return zapCliente; } };
   const [caso] = await casosHS(t, 'A', [0]);
+  // sem o número oficial do cliente conectado: só envio manual (nunca pelo número da Acorly)
+  assert.match((await t.falha('op1@hs.com', 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'Olá' }, 422)).error, /ainda não foi conectado/);
+  await t.db.ConfiguracaoEmpresa.create({ empresa_id: t.empresas.A.empresa.id, zap_phone_id: '1112223334', zap_waba_id: '9998887776', zap_token_cifrado: 'c:tok-cliente', zap_conectado_em: '2026-11-01T00:00:00Z' });
   await t.falha('op1@hs.com', 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'Olá' }, 422); // fora da janela
   const m = await t.ok('super@hs.com', 'salvarModeloMensagem', { nome: 'Primeiro contato', conteudo: 'Olá {{nome}}, a {{credor}} tem uma proposta para o valor de {{valor}}.', nome_template_meta: 'primeiro_contato', idioma_template: 'pt_BR' });
   assert.equal(m.aprovado_meta, true);
@@ -137,8 +143,8 @@ test('WhatsApp: janela de 24h, modelo aprovado, resposta recebida, PARAR e triag
   assert.deepEqual(enviados[0].params, ['Devedor', 'Loja A', 'R$ 1.000,00']);
   assert.equal(enviados[0].para, '5511988887777');
   // webhook: status de entrega e resposta do devedor
-  const sys = { db: t.db, now: () => AGORA, user: { id: 'sistema', email: 'sistema', perfil: 'SISTEMA' } };
-  const msg = (id, from, body) => ({ entry: [{ changes: [{ value: { messages: [{ id, from, timestamp: String(AGORA.getTime() / 1000), type: 'text', text: { body } }], statuses: [{ id: 'wamid.1', status: 'read' }] } }] }] });
+  const sys = { db: t.db, now: () => AGORA, user: { id: 'sistema', email: 'sistema', perfil: 'SISTEMA' }, aposConfirmar: [] };
+  const msg = (id, from, body, numero = '1112223334') => ({ entry: [{ changes: [{ value: { metadata: { phone_number_id: numero }, messages: [{ id, from, timestamp: String(AGORA.getTime() / 1000), type: 'text', text: { body } }], statuses: [{ id: 'wamid.1', status: 'read' }] } }] }] });
   const r = await processarWebhookWhatsApp(sys, msg('in.1', '5511988887777', 'Quero negociar'));
   assert.equal(r.mensagens, 1);
   assert.equal((await processarWebhookWhatsApp(sys, msg('in.1', '5511988887777', 'Quero negociar'))).duplicadas, 1);
@@ -149,12 +155,16 @@ test('WhatsApp: janela de 24h, modelo aprovado, resposta recebida, PARAR e triag
   // janela aberta: texto livre permitido
   await t.ok('op1@hs.com', 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'Ótimo! Posso propor 10% de desconto à vista.' });
   await t.falha('op1@hs.com', 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'Pague senão vai ser preso' }, 422);
-  // número desconhecido (não é devedor) vai para o atendimento comercial
-  await processarWebhookWhatsApp(sys, msg('in.4', '5521911112222', 'Vim pelo site'));
+  // no número da Acorly, quem não é devedor vai para o atendimento comercial
+  await processarWebhookWhatsApp(sys, msg('in.4', '5521911112222', 'Vim pelo site', 'acorly-numero'));
   assert.equal((await t.db.ConversaWhatsApp.filter({ telefone: '5521911112222' })).length, 1);
+  // no número do cliente, quem não é devedor nunca vai para o atendimento da Acorly: o cliente é avisado
+  await processarWebhookWhatsApp(sys, msg('in.5', '5521933334444', 'Oi, quero matricular meu filho'));
+  assert.equal((await t.db.ConversaWhatsApp.filter({ telefone: '5521933334444' })).length, 0);
+  assert.ok((await t.db.Notificacao.filter({ empresa_id: t.empresas.A.empresa.id })).some((n) => n.tipo === 'WHATSAPP_RECEBIDO'));
   // número de devedor sem caso ativo identificado vai para triagem
   await t.db.Devedor.create({ nome: 'Sem caso', whatsapp: '21900000000', empresa_id: 'x', documento: '0' });
-  await processarWebhookWhatsApp(sys, msg('in.2', '5521900000000', 'Quem é?'));
+  await processarWebhookWhatsApp(sys, msg('in.2', '5521900000000', 'Quem é?', 'acorly-numero'));
   const tri = await t.ok('gestor@hs.com', 'listarMensagensSemCaso', {});
   assert.equal(tri.total, 1);
   await t.falha('op1@hs.com', 'listarMensagensSemCaso', {}, 403);
@@ -165,7 +175,7 @@ test('WhatsApp: janela de 24h, modelo aprovado, resposta recebida, PARAR e triag
   assert.equal((await t.db.Devedor.filter({ id: caso.devedor_id }))[0].nao_contatar, true);
   // empresa não usa a API em casos HS
   await t.falha(t.empresas.A.adm, 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'x' });
-  delete t.estado.extras.whatsapp;
+  t.estado.extras = {};
   await t.falha('op1@hs.com', 'enviarWhatsApp', { caso_id: caso.id, mensagem: 'x' }, 422);
 });
 

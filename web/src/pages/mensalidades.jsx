@@ -10,7 +10,7 @@ import { lerPlanilha, planilhaParaCSV } from '../planilha.js';
 
 const SITUACAO = { A_VENCER: 'A vencer', PAGA: 'Paga', ATRASADA: 'Atrasada', COM_ACORLY: 'Com a Acorly', CANCELADA: 'Cancelada' };
 const TOM = { A_VENCER: 'EM_ABERTO', PAGA: 'PAGA', ATRASADA: 'REJEITADA', COM_ACORLY: 'AGUARDANDO_OPERADOR', CANCELADA: 'CANCELADA' };
-const CANAL = { WHATSAPP_ACORLY: 'WhatsApp (número da Acorly)', WHATSAPP_EMPRESA: 'WhatsApp (seu número)', EMAIL: 'E-mail' };
+const CANAL = { WHATSAPP_EMPRESA: 'WhatsApp (seu número oficial)', EMAIL: 'E-mail' };
 
 const CAMPOS_CLIENTE = [
   { nome: 'nome', rotulo: 'Responsável financeiro', obrigatorio: true, full: true, ajuda: 'Quem paga (pai, mãe, aluno maior de idade).' },
@@ -58,7 +58,7 @@ function Avisos({ p, irPara }) {
   return (
     <>
       {!c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
-      {!c.whatsapp_proprio && !c.whatsapp_acorly && <div className="aviso alerta">Nenhum WhatsApp oficial disponível: os lembretes vão só por e-mail.</div>}
+      {!c.whatsapp_proprio && <div className="aviso alerta">O WhatsApp oficial da sua empresa ainda não foi conectado. Enquanto isso, os lembretes vão só por e-mail. A equipe Acorly faz essa configuração com você na contratação.</div>}
       {p.lembretes_com_falha > 0 && <div className="aviso alerta">{p.lembretes_com_falha} lembrete(s) não puderam ser enviados. Veja a coluna "Lembrete".</div>}
     </>
   );
@@ -259,8 +259,6 @@ function Configurar({ p, aoMudar }) {
   const [dias, setDias] = useState({ antes: c.dias_antes, acorly: c.dias_acorly });
   const [aceite, setAceite] = useState(false);
   const [asaas, setAsaas] = useState({ chave: '', ambiente: 'producao' });
-  const [zap, setZap] = useState({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' });
-  const [modelo, setModelo] = useState(null);
   const salvar = async (payload, msg) => { await executar('configurarMensalidades', payload, msg); aoMudar(); };
   return (
     <div className="stack">
@@ -312,30 +310,10 @@ function Configurar({ p, aoMudar }) {
       </div>
 
       <div className="card stack">
-        <h2>WhatsApp oficial da sua escola</h2>
-        {c.whatsapp_proprio ? (
-          <>
-            <div className="aviso ok">Os lembretes saem do seu número {c.whatsapp_proprio.numero}{c.whatsapp_proprio.nome ? ` (${c.whatsapp_proprio.nome})` : ''}, com o modelo "{c.whatsapp_proprio.modelo}". Os custos das mensagens são cobrados pela Meta no seu cartão.</div>
-            <div className="row">
-              <button className="btn" onClick={async () => setModelo(await executar('modeloLembreteMeta', {}))}>Ver situação do modelo</button>
-              <button className="btn" onClick={async () => setModelo(await executar('modeloLembreteMeta', { criar: true }, 'Modelo enviado para aprovação da Meta'))}>Criar o modelo na Meta</button>
-              <button className="btn" onClick={async () => { if (await confirmar({ titulo: 'Desconectar o seu número?', mensagem: 'Os lembretes passam a sair pelo número da Acorly, em nome da sua escola.' })) { await executar('desconectarWhatsAppEmpresa', {}, 'Número desconectado'); aoMudar(); } }}>Desconectar</button>
-            </div>
-            {modelo && <div className="aviso">Modelo "{modelo.nome}": {modelo.status === 'APPROVED' ? 'aprovado pela Meta' : modelo.status === 'NAO_CRIADO' ? 'ainda não criado' : modelo.status === 'REJECTED' ? 'recusado pela Meta' : 'em análise pela Meta'}.</div>}
-          </>
-        ) : (
-          <>
-            <p className="small">Enquanto o seu número não estiver conectado, os lembretes saem pelo <strong>número oficial da Acorly</strong>, sempre em nome da sua escola. Para usar o seu próprio número (a Meta cobra as mensagens direto no seu cartão, cerca de R$ 0,05 por lembrete), crie a conta do WhatsApp Business Platform da escola no Gerenciador de Negócios da Meta e preencha:</p>
-            <div className="grid g2">
-              <div className="campo"><label>ID do número de telefone</label><input value={zap.phone_number_id} onChange={(e) => setZap((z) => ({ ...z, phone_number_id: e.target.value }))} /></div>
-              <div className="campo"><label>ID da conta do WhatsApp (WABA)</label><input value={zap.waba_id} onChange={(e) => setZap((z) => ({ ...z, waba_id: e.target.value }))} /></div>
-              <div className="campo"><label>Token permanente (usuário do sistema)</label><input type="password" autoComplete="off" value={zap.token} onChange={(e) => setZap((z) => ({ ...z, token: e.target.value }))} /></div>
-              <div className="campo"><label>Nome do modelo de lembrete</label><input value={zap.modelo} onChange={(e) => setZap((z) => ({ ...z, modelo: e.target.value }))} /></div>
-            </div>
-            <div><button className="btn prim" disabled={!zap.phone_number_id || !zap.waba_id || !zap.token || enviando} onClick={async () => { await executar('conectarWhatsAppEmpresa', zap, 'Número conectado'); setZap({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' }); aoMudar(); }}>Conectar o número</button></div>
-            <p className="small muted">Texto do lembrete (modelo de Utilidade que a Meta aprova): "{c.corpo_modelo}"</p>
-          </>
-        )}
+        <h2>WhatsApp oficial da sua empresa</h2>
+        {c.whatsapp_proprio
+          ? <div className="aviso ok">Os lembretes e as mensagens de cobrança saem do seu número oficial {c.whatsapp_proprio.numero}{c.whatsapp_proprio.nome ? ` (${c.whatsapp_proprio.nome})` : ''}, e as respostas das famílias voltam para ele. As mensagens são cobradas pela Meta direto na sua conta.</div>
+          : <p className="small">Cada cliente da Acorly tem o próprio número oficial do WhatsApp (API oficial da Meta, com os custos das mensagens na conta da sua empresa). A <strong>equipe Acorly faz o cadastro</strong> com você na contratação. Até lá, os lembretes vão por e-mail.</p>}
       </div>
     </div>
   );

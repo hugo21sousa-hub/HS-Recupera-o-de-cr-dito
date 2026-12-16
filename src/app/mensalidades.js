@@ -7,7 +7,7 @@ import { somenteDigitos, telefoneBR, emailValido } from '../core/documento.js';
 import { formatBRL } from '../core/money.js';
 import { brCodePix, txidPix } from '../core/pix.js';
 import {
-  AccessError, ValidationError, requirePerm, getById, find, criar, alterar, auditar, notificar, empresaAlvo, paginar, exigir,
+  AccessError, ValidationError, getById, find, criar, alterar, auditar, notificar, empresaAlvo, paginar, exigir,
 } from './context.js';
 import { criarDevedorInterno, criarDividaInterna } from './actions/devedores.js';
 import { actions as carteiras } from './actions/carteiras.js';
@@ -56,13 +56,18 @@ function asaasDaEmpresa(ctx, cfg) {
   if (!cfg?.asaas_chave_cifrada || !ctx.cofre || !ctx.asaasDe) return null;
   try { return ctx.asaasDe(ctx.cofre.decifrar(cfg.asaas_chave_cifrada), cfg.asaas_ambiente); } catch { return null; }
 }
-/** WhatsApp que envia o lembrete: o número oficial da empresa, se conectado; senão, o da Acorly. */
-function whatsappDaEmpresa(ctx, cfg) {
-  if (cfg?.zap_phone_id && cfg?.zap_token_cifrado && ctx.cofre && ctx.whatsappDe) {
-    try { return { wa: ctx.whatsappDe({ token: ctx.cofre.decifrar(cfg.zap_token_cifrado), phoneId: cfg.zap_phone_id }), modelo: cfg.zap_modelo || MODELO_LEMBRETE, canal: 'WHATSAPP_EMPRESA' }; } catch { /* token ilegível: usa o da Acorly */ }
-  }
-  if (ctx.whatsapp?.disponivel) return { wa: ctx.whatsapp, modelo: ctx.modeloLembrete || MODELO_LEMBRETE, canal: 'WHATSAPP_ACORLY' };
-  return null;
+/**
+ * WhatsApp oficial do CLIENTE (número próprio, API da Meta paga por ele, cadastrado pela equipe Acorly na contratação).
+ * O número da Acorly nunca fala com os clientes dos clientes: é só para a Acorly conseguir clientes.
+ */
+export function whatsappDoCliente(ctx, cfg) {
+  if (!cfg?.zap_phone_id || !cfg?.zap_token_cifrado || !ctx.cofre || !ctx.whatsappDe) return null;
+  try { return { wa: ctx.whatsappDe({ token: ctx.cofre.decifrar(cfg.zap_token_cifrado), phoneId: cfg.zap_phone_id }), modelo: cfg.zap_modelo || MODELO_LEMBRETE, canal: 'WHATSAPP_EMPRESA', phoneId: cfg.zap_phone_id }; } catch { return null; }
+}
+/** Empresa dona de um número (phone_number_id do webhook da Meta). */
+export async function empresaDoNumero(ctx, phoneId) {
+  if (!phoneId) return null;
+  return (await find(ctx, 'ConfiguracaoEmpresa', { zap_phone_id: String(phoneId) })).find((c) => c.zap_conectado_em) || null;
 }
 
 // ---------------- Geração das cobranças do mês ----------------
@@ -132,7 +137,7 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
   const oque = m.contrato_id ? `a mensalidade de ${MESES[mes - 1]}` : m.descricao;
   const params = [primeiroNome(devedor.nome), nomeEmpresa(empresa), oque, dataBR(m.vencimento), formatBRL(m.valor_centavos), link];
   const fone = telefoneBR(devedor.whatsapp || devedor.telefone);
-  const zap = fone && whatsappDaEmpresa(ctx, cfg);
+  const zap = fone && whatsappDoCliente(ctx, cfg);
   const agora = ctx.now().toISOString();
   if (zap) {
     await ctx.db.Mensalidade.update(m.id, { lembrete_em: agora, lembrete_canal: zap.canal, lembrete_falha: null });
@@ -155,7 +160,7 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
     }).catch(async (e) => { await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null }); }));
     return { enviado: true, canal: 'EMAIL' };
   }
-  await ctx.db.Mensalidade.update(m.id, { lembrete_falha: fone ? 'WhatsApp da API não configurado e responsável sem e-mail' : 'Responsável sem WhatsApp válido e sem e-mail' });
+  await ctx.db.Mensalidade.update(m.id, { lembrete_falha: fone ? 'WhatsApp oficial da empresa ainda não conectado pela Acorly, e responsável sem e-mail' : 'Responsável sem WhatsApp válido e sem e-mail' });
   return { enviado: false, motivo: 'Sem WhatsApp nem e-mail para enviar' };
 }
 
@@ -273,31 +278,31 @@ export async function rodarMensalidades(ctx) {
   return r;
 }
 
-// ---------------- Resposta do responsável no WhatsApp (agente básico) ----------------
+// ---------------- Resposta do responsável no WhatsApp do cliente (agente básico) ----------------
 /**
- * Responsável respondeu ao lembrete no WhatsApp da Acorly: responde uma vez com o link e o contato da escola
- * (dentro da janela de 24 h, sem custo) e avisa a escola com a mensagem. Devolve true se tratou.
+ * Responsável respondeu ao lembrete no número oficial da empresa: responde uma vez com o link e o contato da
+ * empresa (dentro da janela de 24 h, sem custo) e avisa a empresa com a mensagem. Devolve true se tratou.
  */
-export async function respostaAoLembrete(ctx, devedores, tel, texto) {
+export async function respostaAoLembrete(ctx, empresa_id, devedores, tel, texto) {
   const desde = new Date(ctx.now().getTime() - 15 * 864e5).toISOString();
   let alvo = null;
-  for (const d of devedores) {
-    const ms = (await find(ctx, 'Mensalidade', { devedor_id: d.id })).filter((m) => m.lembrete_em && m.lembrete_em >= desde && m.lembrete_canal === 'WHATSAPP_ACORLY').sort((a, b) => (a.lembrete_em < b.lembrete_em ? 1 : -1));
+  for (const d of devedores.filter((x) => x.empresa_id === empresa_id)) {
+    const ms = (await find(ctx, 'Mensalidade', { devedor_id: d.id })).filter((m) => m.lembrete_em && m.lembrete_em >= desde && m.lembrete_canal === 'WHATSAPP_EMPRESA').sort((a, b) => (a.lembrete_em < b.lembrete_em ? 1 : -1));
     if (ms[0] && (!alvo || ms[0].lembrete_em > alvo.m.lembrete_em)) alvo = { m: ms[0], d };
   }
   if (!alvo) return false;
   const { m, d } = alvo;
-  const empresa = await getById(ctx, 'Empresa', m.empresa_id);
-  await notificar(ctx, m.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_RESPOSTA', titulo: `${d.nome} respondeu ao lembrete`, mensagem: `"${String(texto).slice(0, 300)}" (WhatsApp ${tel}). Responda pelo seu WhatsApp.`, link: '/mensalidades' });
-  if (!m.resposta_auto_em && ctx.whatsapp?.disponivel) {
+  const empresa = await getById(ctx, 'Empresa', empresa_id);
+  await notificar(ctx, empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_RESPOSTA', titulo: `${d.nome} respondeu ao lembrete`, mensagem: `"${String(texto).slice(0, 300)}" (WhatsApp ${tel}).`, link: '/mensalidades' });
+  const zap = !m.resposta_auto_em && whatsappDoCliente(ctx, await configDe(ctx, empresa_id));
+  if (zap) {
     await ctx.db.Mensalidade.update(m.id, { resposta_auto_em: ctx.now().toISOString() });
     const pago = m.status === 'PAGA';
     const txt = [
-      `Olá, ${primeiroNome(d.nome)}! Este número envia os lembretes de pagamento em nome da ${nomeEmpresa(empresa)}.`,
-      pago ? 'Seu pagamento já consta como recebido. Obrigado!' : m.link_pagamento ? `Para pagar com Pix ou boleto: ${m.link_pagamento}` : '',
-      `Para outras dúvidas, fale direto com a ${nomeEmpresa(empresa)}${empresa.telefone ? ` pelo ${empresa.telefone}` : ''}. Já avisamos a escola da sua mensagem.`,
+      `Olá, ${primeiroNome(d.nome)}! Recebemos sua mensagem e já avisamos a equipe da ${nomeEmpresa(empresa)}, que vai te responder por aqui.`,
+      pago ? 'Seu pagamento já consta como recebido. Obrigado!' : m.link_pagamento ? `Se quiser pagar agora, com Pix ou boleto: ${m.link_pagamento}` : '',
     ].filter(Boolean).join('\n\n');
-    ctx.aposConfirmar.push(() => ctx.whatsapp.enviarTexto(tel, txt).catch(() => {}));
+    ctx.aposConfirmar.push(() => zap.wa.enviarTexto(tel, txt).catch(() => {}));
   }
   return true;
 }
@@ -374,7 +379,7 @@ export const actions = {
           ativo: !!cfg?.mens_ativo, dias_antes: diasAntes(cfg), dias_acorly: diasAcorly(cfg), passar_auto: !!cfg?.mens_passar_auto, passar_aceite_em: cfg?.mens_passar_aceite_em || null, passar_aceite_nome: cfg?.mens_passar_aceite_nome || null,
           asaas: cfg?.asaas_conectado_em ? { conta: cfg.asaas_conta_nome || '', ambiente: cfg.asaas_ambiente, conectado_em: cfg.asaas_conectado_em } : null,
           whatsapp_proprio: cfg?.zap_conectado_em ? { numero: cfg.zap_numero, nome: cfg.zap_nome, modelo: cfg.zap_modelo || MODELO_LEMBRETE } : null,
-          whatsapp_acorly: !!ctx.whatsapp?.disponivel, pix_chave: !!(await getById(ctx, 'Empresa', empresa_id))?.pix_chave,
+          pix_chave: !!(await getById(ctx, 'Empresa', empresa_id))?.pix_chave,
           texto_passagem: TEXTO_PASSAGEM, corpo_modelo: CORPO_MODELO,
         },
         mes: {
@@ -571,59 +576,68 @@ export const actions = {
     },
   },
 
-  /** Conecta o número oficial da própria empresa (WhatsApp Cloud API da Meta, pago pela empresa). */
-  conectarWhatsAppEmpresa: {
-    perm: 'empresa.editar',
+  /** Situação do WhatsApp oficial do cliente (equipe Acorly, na ficha da empresa). */
+  whatsappDoClienteStatus: {
+    perm: 'empresa.gerenciar_todas',
     async run(ctx, input) {
-      exigirEmpresa(ctx);
-      if (!ctx.cofre || !ctx.whatsappDe) throw new ValidationError('Conexão de WhatsApp próprio indisponível neste servidor.');
+      exigir(input.empresa_id, 'Informe a empresa');
+      const cfg = await configDe(ctx, input.empresa_id);
+      return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, phone_number_id: cfg.zap_phone_id, waba_id: cfg.zap_waba_id, modelo: cfg.zap_modelo || MODELO_LEMBRETE, conectado_em: cfg.zap_conectado_em } : { conectado: false };
+    },
+  },
+
+  /**
+   * A equipe Acorly cadastra o número oficial do cliente que contratou (WhatsApp Cloud API da Meta, conta e custos
+   * do cliente). Por ele saem os lembretes e as mensagens de cobrança desse cliente, e chegam as respostas.
+   */
+  conectarWhatsAppEmpresa: {
+    perm: 'empresa.gerenciar_todas',
+    async run(ctx, input) {
+      exigir(input.empresa_id && await getById(ctx, 'Empresa', input.empresa_id), 'Empresa não encontrada');
+      if (!ctx.cofre || !ctx.whatsappDe) throw new ValidationError('Conexão de WhatsApp do cliente indisponível neste servidor.');
       const phoneId = somenteDigitos(input.phone_number_id);
       const wabaId = somenteDigitos(input.waba_id);
       const token = String(input.token || '').trim();
       exigir(phoneId.length >= 10 && wabaId.length >= 10, 'Informe o ID do número e o ID da conta do WhatsApp (WABA), que aparecem no painel da Meta');
       exigir(token.length >= 50, 'Cole o token permanente do usuário do sistema da Meta');
+      const outro = await empresaDoNumero(ctx, phoneId);
+      exigir(!outro || outro.empresa_id === input.empresa_id, 'Este número já está ligado a outra empresa');
       const wa = ctx.whatsappDe({ token, phoneId });
       const st = await wa.statusNumero();
+      // liga a conta do cliente ao app da Acorly, para as respostas chegarem ao sistema
+      let aviso = null;
+      try { await wa.assinarApp(wabaId); } catch (e) { aviso = `Número salvo, mas a Meta não ligou as respostas ao sistema: ${e.message}`; }
       const modelo = String(input.modelo || MODELO_LEMBRETE).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 60) || MODELO_LEMBRETE;
-      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+      const cfg = await garantirConfig(ctx, input.empresa_id);
       await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { zap_phone_id: phoneId, zap_waba_id: wabaId, zap_token_cifrado: ctx.cofre.cifrar(token), zap_numero: st.display_phone_number || '', zap_nome: st.verified_name || '', zap_modelo: modelo, zap_conectado_em: ctx.now().toISOString() });
       await auditar(ctx, { acao: 'CONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: cfg.empresa_id, depois: { numero: st.display_phone_number || '', modelo } });
-      return { conectado: true, numero: st.display_phone_number || '', nome: st.verified_name || '', modelo };
+      return { conectado: true, numero: st.display_phone_number || '', nome: st.verified_name || '', modelo, aviso };
     },
   },
 
   desconectarWhatsAppEmpresa: {
-    perm: 'empresa.editar',
-    async run(ctx) {
-      exigirEmpresa(ctx);
-      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+    perm: 'empresa.gerenciar_todas',
+    async run(ctx, input) {
+      exigir(input.empresa_id, 'Informe a empresa');
+      const cfg = await garantirConfig(ctx, input.empresa_id);
       await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { zap_phone_id: null, zap_waba_id: null, zap_token_cifrado: null, zap_conectado_em: null });
       await auditar(ctx, { acao: 'DESCONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: cfg.empresa_id });
       return { ok: true };
     },
   },
 
-  /**
-   * Cria (ou consulta) o modelo de lembrete na Meta: no número da empresa (pela própria empresa)
-   * ou no número da Acorly (superadmin, com WHATSAPP_WABA_ID configurado).
-   */
+  /** Cria (ou consulta) o modelo de lembrete na conta do WhatsApp do cliente (equipe Acorly). */
   modeloLembreteMeta: {
-    perm: 'empresa.ler',
+    perm: 'empresa.gerenciar_todas',
     async run(ctx, input = {}) {
-      let wa; let waba; let nome;
-      if (ctx.user.empresa_id) {
-        requirePerm(ctx.user, 'empresa.editar');
-        const cfg = await configDe(ctx, ctx.user.empresa_id);
-        exigir(cfg?.zap_conectado_em && ctx.cofre && ctx.whatsappDe, 'Conecte primeiro o WhatsApp oficial da sua empresa');
-        wa = ctx.whatsappDe({ token: ctx.cofre.decifrar(cfg.zap_token_cifrado), phoneId: cfg.zap_phone_id }); waba = cfg.zap_waba_id; nome = cfg.zap_modelo || MODELO_LEMBRETE;
-      } else {
-        exigir(ctx.user.perfil === 'SUPERADMIN_HS', 'Somente o superadmin configura o número da Acorly');
-        exigir(ctx.whatsapp?.disponivel && ctx.wabaAcorly, 'Configure WHATSAPP_WABA_ID no servidor para criar o modelo no número da Acorly');
-        wa = ctx.whatsapp; waba = ctx.wabaAcorly; nome = ctx.modeloLembrete || MODELO_LEMBRETE;
-      }
-      const atual = (await wa.modelo(waba, nome)).data?.find((x) => x.name === nome && x.language === 'pt_BR');
+      exigir(input.empresa_id, 'Informe a empresa');
+      const cfg = await configDe(ctx, input.empresa_id);
+      const zap = whatsappDoCliente(ctx, cfg);
+      exigir(zap, 'Conecte primeiro o WhatsApp oficial do cliente');
+      const nome = zap.modelo;
+      const atual = (await zap.wa.modelo(cfg.zap_waba_id, nome)).data?.find((x) => x.name === nome && x.language === 'pt_BR');
       if (atual || input.criar !== true) return { nome, status: atual?.status || 'NAO_CRIADO', corpo: CORPO_MODELO };
-      const r = await wa.criarModelo(waba, definicaoModelo(nome));
+      const r = await zap.wa.criarModelo(cfg.zap_waba_id, definicaoModelo(nome));
       return { nome, status: r.status || 'PENDING', corpo: CORPO_MODELO };
     },
   },

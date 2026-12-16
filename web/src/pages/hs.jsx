@@ -20,6 +20,44 @@ const pixDaEmpresa = (e) => {
   return `Ativo · ${TIPO_PIX[e.pix_tipo] || 'chave'} ${oculta} · recebedor ${e.pix_nome || '—'}${e.pix_cidade ? `, ${e.pix_cidade}` : ''}`;
 };
 
+/** WhatsApp oficial do cliente: a equipe Acorly cadastra na contratação (número e custos da Meta são do cliente). */
+function WhatsAppDoCliente({ empresaId }) {
+  const { executar, enviando } = useExecutar();
+  const confirmar = useConfirm();
+  const st = useApi('whatsappDoClienteStatus', { empresa_id: empresaId });
+  const [f, setF] = useState({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' });
+  const [modelo, setModelo] = useState(null);
+  const set = (k) => (ev) => setF((x) => ({ ...x, [k]: ev.target.value }));
+  const d = st.data;
+  return (
+    <div className="stack">
+      <h3>WhatsApp oficial do cliente</h3>
+      {!d ? <p className="small muted">Carregando…</p> : d.conectado ? (
+        <>
+          <div className="aviso ok small">Conectado: {d.numero}{d.nome ? ` (${d.nome})` : ''} · modelo de lembrete "{d.modelo}" · desde {dataHora(d.conectado_em)}. Lembretes e mensagens de cobrança deste cliente saem por este número; as respostas voltam para ele.</div>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button className="btn sm" onClick={async () => setModelo(await executar('modeloLembreteMeta', { empresa_id: empresaId }))}>Situação do modelo</button>
+            <button className="btn sm" onClick={async () => setModelo(await executar('modeloLembreteMeta', { empresa_id: empresaId, criar: true }, 'Modelo enviado para aprovação da Meta'))}>Criar o modelo na Meta</button>
+            <button className="btn sm perigo" onClick={async () => { if (await confirmar({ titulo: 'Desconectar o número do cliente?', perigo: true, mensagem: 'Os lembretes deste cliente passam a ir só por e-mail e a cobrança pelo WhatsApp volta ao envio manual.' })) { await executar('desconectarWhatsAppEmpresa', { empresa_id: empresaId }, 'Número desconectado'); st.recarregar(); } }}>Desconectar</button>
+          </div>
+          {modelo && <div className="aviso small">Modelo "{modelo.nome}": {modelo.status === 'APPROVED' ? 'aprovado pela Meta' : modelo.status === 'NAO_CRIADO' ? 'ainda não criado' : modelo.status === 'REJECTED' ? 'recusado pela Meta' : 'em análise pela Meta'}.</div>}
+        </>
+      ) : (
+        <>
+          <p className="small">Cadastre quando o cliente contratar. A conta do WhatsApp (WABA) é do cliente, com o cartão dele para os custos da Meta, e precisa estar ligada ao app da Acorly para as respostas chegarem aqui. O número da Acorly nunca é usado com os clientes do cliente.</p>
+          <div className="grid g2">
+            <div className="campo"><label>ID do número de telefone</label><input value={f.phone_number_id} onChange={set('phone_number_id')} /></div>
+            <div className="campo"><label>ID da conta do WhatsApp (WABA)</label><input value={f.waba_id} onChange={set('waba_id')} /></div>
+            <div className="campo"><label>Token permanente (usuário do sistema)</label><input type="password" autoComplete="off" value={f.token} onChange={set('token')} /></div>
+            <div className="campo"><label>Nome do modelo de lembrete</label><input value={f.modelo} onChange={set('modelo')} /></div>
+          </div>
+          <div><button className="btn prim" disabled={!f.phone_number_id || !f.waba_id || !f.token || enviando} onClick={async () => { const r = await executar('conectarWhatsAppEmpresa', { empresa_id: empresaId, ...f }, 'Número do cliente conectado'); if (r?.aviso) window.alert(r.aviso); setF({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' }); st.recarregar(); }}>Conectar o número do cliente</button></div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
   const { executar } = useExecutar();
   const confirmar = useConfirm();
@@ -55,6 +93,7 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
         <table><tbody>{(usuarios.data?.itens || []).map((u) => <tr key={u.id}><td>{u.nome}</td><td>{u.email}</td><td>{rotulo(u.perfil)}</td><td><Badge status={u.status} /></td></tr>)}</tbody></table>
         <h3>Assinatura</h3>
         <p>{ass.data?.atual ? `${ass.data.plano?.nome} · ${brl(ass.data.atual.valor_contratado_centavos)} · vence ${data(ass.data.atual.data_vencimento)}` : 'Sem assinatura ativa'}</p>
+        <WhatsAppDoCliente empresaId={e.id} />
         <h3>Contratos de cobrança</h3>
         {(contratos.data?.itens || []).length ? <table><tbody>{contratos.data.itens.map((c) => <tr key={c.id}><td>{rotulo(c.modalidade)}</td><td>{brl(c.valor_contratado_centavos)}</td><td><Badge status={c.status} /></td></tr>)}</tbody></table> : <p className="muted">Nenhum</p>}
       </div>

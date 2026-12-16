@@ -6,6 +6,7 @@ import { diasAtraso } from '../../core/dates.js';
 import { formatBRL } from '../../core/money.js';
 import { validarCarteira } from '../../core/portfolio.js';
 import { comissaoDoCaso } from './comercial.js';
+import { whatsappDoCliente, configDe } from '../mensalidades.js';
 import {
   AccessError, ValidationError, requirePerm, getById, find, criar, alterar, auditar, carregarCaso, empresaAlvo,
   paginar, filtrosPermitidos, exigir, notificar, comNomes,
@@ -141,7 +142,7 @@ export const actions = {
         parcelas: parcelas.filter((p) => p.status !== 'SUBSTITUIDA'),
         atribuicoes: await Promise.all(atribuicoes.map(async (a) => ({ ...a, operador_nome: (await getById(ctx, 'UsuarioPlataforma', a.operador_id))?.nome, atribuido_por_nome: (await getById(ctx, 'UsuarioPlataforma', a.atribuido_por))?.nome }))),
         email_cobranca: !!ctx.email?.cobrancaDisponivel,
-        integracao_whatsapp: ctx.whatsapp?.disponivel && caso.modalidade_cobranca === 'HS_GERENCIADA' && isHS(ctx.user) ? 'API' : 'MANUAL',
+        integracao_whatsapp: caso.modalidade_cobranca === 'HS_GERENCIADA' && isHS(ctx.user) && whatsappDoCliente(ctx, await configDe(ctx, caso.empresa_id)) ? 'API' : 'MANUAL',
       };
     },
   },

@@ -5,7 +5,7 @@ import { formatBRL } from '../../core/money.js';
 import { AccessError, ValidationError, getById, find, exigir, carregarCaso, auditar, notificar, paginar, requirePerm } from '../context.js';
 import { actions as operacoes } from './operacoes.js';
 import { receberMensagemCliente } from '../atendimento.js';
-import { respostaAoLembrete } from '../mensalidades.js';
+import { respostaAoLembrete, whatsappDoCliente, configDe, empresaDoNumero } from '../mensalidades.js';
 
 const OPT_OUT = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|nao quero mais|não quero mais)\s*[.!]*\s*$/i;
 
@@ -22,13 +22,17 @@ export const actions = {
       return { url: await ctx.files.signedUrl(i.arquivo_uri, 300) };
     },
   },
-  /** Envio pela API oficial (somente casos Acorly, quando a integração está configurada). */
+  /**
+   * Envio pela API oficial, sempre pelo número oficial do CLIENTE (cadastrado pela Acorly na contratação).
+   * O número da Acorly não fala com devedores: é só para a Acorly conseguir clientes.
+   */
   enviarWhatsApp: {
     perm: 'interacao.registrar',
     async run(ctx, input) {
-      if (!ctx.whatsapp?.disponivel) throw new ValidationError('Integração do WhatsApp Business indisponível. Use o envio manual.');
       const caso = await carregarCaso(ctx, input.caso_id);
       exigir(caso.modalidade_cobranca === 'HS_GERENCIADA' && ctx.user.perfil !== 'ADMIN_EMPRESA', 'O envio pela API é usado nos casos conduzidos pela equipe Acorly');
+      const zap = whatsappDoCliente(ctx, await configDe(ctx, caso.empresa_id));
+      if (!zap) throw new ValidationError('O WhatsApp oficial deste cliente ainda não foi conectado (ficha da empresa). Use o envio manual.');
       const devedor = await getById(ctx, 'Devedor', caso.devedor_id);
       const fone = telefoneBR(devedor.whatsapp) || telefoneBR(devedor.telefone);
       exigir(fone, 'Devedor sem WhatsApp válido');
@@ -52,8 +56,8 @@ export const actions = {
       const inter = await operacoes.registrarInteracao.run(ctx, { caso_id: caso.id, canal: 'WHATSAPP', tipo_interacao: 'MENSAGEM_ENVIADA', mensagem: texto });
       const parametros = usarModeloMeta ? [...modelo.conteudo.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => vars[m[1]] ?? '') : [];
       const id = usarModeloMeta
-        ? await ctx.whatsapp.enviarModelo(fone, modelo.nome_template_meta, modelo.idioma_template || 'pt_BR', parametros)
-        : await ctx.whatsapp.enviarTexto(fone, texto);
+        ? await zap.wa.enviarModelo(fone, modelo.nome_template_meta, modelo.idioma_template || 'pt_BR', parametros)
+        : await zap.wa.enviarTexto(fone, texto);
       await ctx.db.Interacao.update(inter.id, { envio_automatico: true, mensagem_externa_id: id, telefone_destino: fone, status_entrega: 'sent' });
       return { ok: true, mensagem_externa_id: id, modo: usarModeloMeta ? 'MODELO_META' : 'TEXTO' };
     },
@@ -116,6 +120,8 @@ export async function processarWebhookWhatsApp(ctx, payload) {
   for (const entry of payload?.entry || []) {
     for (const change of entry.changes || []) {
       const v = change.value || {};
+      // Número de um cliente (escola, clínica…): as mensagens são do cliente, nunca do atendimento da Acorly
+      const doCliente = await empresaDoNumero(ctx, v.metadata?.phone_number_id);
       for (const st of v.statuses || []) {
         const inter = (await find(ctx, 'Interacao', { mensagem_externa_id: st.id }))[0];
         if (inter) { await ctx.db.Interacao.update(inter.id, { status_entrega: st.status }); r.status++; }
@@ -129,27 +135,33 @@ export async function processarWebhookWhatsApp(ctx, payload) {
         const texto = m.text?.body || m.button?.text || m.interactive?.button_reply?.title || m.interactive?.list_reply?.title
           || (midia ? `[${m.type}] ${midia.arquivo_nome}${mid.caption ? ` — ${mid.caption}` : ''}` : `[${m.type}]`);
         const quando = m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : ctx.now().toISOString();
+        const daEmpresa = (x) => !doCliente || x.empresa_id === doCliente.empresa_id;
         // 1) caso da última mensagem enviada pela API para este número
-        const enviadas = (await find(ctx, 'Interacao', { telefone_destino: tel })).filter((i) => i.envio_automatico).sort((a, b) => (a.data_hora < b.data_hora ? 1 : -1));
+        const enviadas = (await find(ctx, 'Interacao', { telefone_destino: tel })).filter((i) => i.envio_automatico && daEmpresa(i)).sort((a, b) => (a.data_hora < b.data_hora ? 1 : -1));
         let caso = null;
         for (const i of enviadas) { const c = await getById(ctx, 'CasoCobranca', i.caso_id); if (c && casoAtivo(c)) { caso = c; break; } }
         // 2) único caso ativo de devedor com esse número
         let devs = [];
         if (!caso) {
-          devs = (await find(ctx, 'Devedor')).filter((d) => telefoneBR(d.whatsapp) === tel || telefoneBR(d.telefone) === tel);
+          devs = (await find(ctx, 'Devedor')).filter((d) => daEmpresa(d) && (telefoneBR(d.whatsapp) === tel || telefoneBR(d.telefone) === tel));
           const casos = [];
           for (const d of devs) casos.push(...(await find(ctx, 'CasoCobranca', { devedor_id: d.id })).filter((c) => casoAtivo(c) && c.modalidade_cobranca === 'HS_GERENCIADA'));
           if (casos.length === 1) caso = casos[0];
         }
         if (caso) { await registrarResposta(ctx, caso, texto, quando, midia); r.mensagens++; if (midia) r.midias = (r.midias || 0) + 1; }
-        else if (!devs.length && !enviadas.length) {
+        else if (doCliente && devs.length && await respostaAoLembrete(ctx, doCliente.empresa_id, devs, tel, texto)) {
+          r.mensalidades = (r.mensalidades || 0) + 1; // responsável respondeu ao lembrete de mensalidade
+        } else if (doCliente) {
+          // mensagem no número do cliente sem caso nem lembrete: avisa o cliente (não entra no atendimento da Acorly)
+          const nome = (v.contacts || []).find((x) => somenteDigitos(x.wa_id) === tel)?.profile?.name || tel;
+          await notificar(ctx, doCliente.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'WHATSAPP_RECEBIDO', titulo: `Mensagem no seu WhatsApp oficial: ${nome}`, mensagem: `"${String(texto).slice(0, 300)}" (${tel})` });
+          r.cliente = (r.cliente || 0) + 1;
+        } else if (!devs.length && !enviadas.length) {
           // 3) não é devedor: atendimento comercial (IA qualifica e passa para a equipe)
           const nome = (v.contacts || []).find((x) => somenteDigitos(x.wa_id) === tel)?.profile?.name || '';
           await receberMensagemCliente(ctx, { telefone: tel, texto, quando, nome, externo_id: m.id, midia });
           if (midia) r.midias = (r.midias || 0) + 1;
           r.atendimento = (r.atendimento || 0) + 1;
-        } else if (devs.length && await respostaAoLembrete(ctx, devs, tel, texto)) {
-          r.mensalidades = (r.mensalidades || 0) + 1; // responsável respondeu ao lembrete de mensalidade
         } else {
           await ctx.db.LogIntegracao.create({ empresa_id: null, integracao: 'WHATSAPP', direcao: 'ENTRADA', status: 'TRIAGEM', data_hora: quando, payload_resumo: JSON.stringify({ de: tel, texto: String(texto).slice(0, 2000), recebido_em: quando }) });
           r.triagem++;

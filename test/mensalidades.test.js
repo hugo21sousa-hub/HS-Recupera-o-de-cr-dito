@@ -13,6 +13,9 @@ function zapFalso() {
 }
 const cofreFalso = { cifrar: (t) => `c:${t}`, decifrar: (t) => String(t).slice(2), hash: (t) => `h:${t}`, token: () => 'tok123' };
 
+const acorlyArmadilha = { disponivel: true, enviarModelo: async () => { throw new Error('número da Acorly usado com cliente'); }, enviarTexto: async () => { throw new Error('número da Acorly usado com cliente'); } };
+const doCliente = (zap) => ({ whatsapp: acorlyArmadilha, cofre: cofreFalso, whatsappDe: ({ token, phoneId }) => { assert.equal(token, 'tok-escola'); assert.equal(phoneId, '5550001112'); return zap; } });
+
 async function rodar(t, quando, extras = {}) {
   const pos = [];
   const ctx = { db: t.db, user: SISTEMA, authEmail: 'sistema', now: () => new Date(quando), urlBase: 'https://acorly.com.br', aposConfirmar: pos, ...extras };
@@ -25,6 +28,8 @@ async function preparar() {
   const t = await cenario();
   const A = t.empresas.A;
   await t.db.Empresa.update(A.empresa.id, { pix_chave: PIX, pix_nome: 'Loja A', pix_cidade: 'Salvador' });
+  // número oficial do cliente, cadastrado pela equipe Acorly
+  await t.db.ConfiguracaoEmpresa.create({ empresa_id: A.empresa.id, zap_phone_id: '5550001112', zap_waba_id: '5550009999', zap_token_cifrado: 'c:tok-escola', zap_conectado_em: '2026-11-01T00:00:00Z' });
   return { t, A };
 }
 
@@ -48,8 +53,8 @@ test('mensalidade recorrente: gera o mês, lembra 2 dias antes com Pix, atrasa e
 
   // 3 dias antes: nada; 2 dias antes: lembrete com o link de pagamento
   const zap = zapFalso();
-  assert.equal((await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap })).lembretes, 0);
-  assert.equal((await rodar(t, '2026-11-13T14:00:00Z', { whatsapp: zap })).lembretes, 1);
+  assert.equal((await rodar(t, '2026-11-12T14:00:00Z', doCliente(zap))).lembretes, 0);
+  assert.equal((await rodar(t, '2026-11-13T14:00:00Z', doCliente(zap))).lembretes, 1);
   assert.equal(zap.enviados.length, 1);
   const env = zap.enviados[0];
   assert.equal(env.para, '5571988887777');
@@ -64,12 +69,12 @@ test('mensalidade recorrente: gera o mês, lembra 2 dias antes com Pix, atrasa e
   assert.equal(pub.valor_centavos, 85000);
   assert.match(pub.pix_copia_cola, /^000201/);
   // não repete
-  assert.equal((await rodar(t, '2026-11-14T14:00:00Z', { whatsapp: zap })).lembretes, 0);
+  assert.equal((await rodar(t, '2026-11-14T14:00:00Z', doCliente(zap))).lembretes, 0);
 
   // venceu e não pagou: atrasada; no 5º dia vira dívida e vai para a cobrança da Acorly
-  assert.equal((await rodar(t, '2026-11-16T14:00:00Z', { whatsapp: zap })).atrasadas, 1);
-  assert.equal((await rodar(t, '2026-11-19T14:00:00Z', { whatsapp: zap })).com_acorly, 0);
-  const r = await rodar(t, '2026-11-20T14:00:00Z', { whatsapp: zap });
+  assert.equal((await rodar(t, '2026-11-16T14:00:00Z', doCliente(zap))).atrasadas, 1);
+  assert.equal((await rodar(t, '2026-11-19T14:00:00Z', doCliente(zap))).com_acorly, 0);
+  const r = await rodar(t, '2026-11-20T14:00:00Z', doCliente(zap));
   assert.equal(r.com_acorly, 1);
   m = (await t.db.Mensalidade.filter({ id: ms[0].id }))[0];
   assert.equal(m.status, 'COM_ACORLY');
@@ -92,7 +97,7 @@ test('sem passagem automática: atraso vira dívida da própria empresa; segurar
   const c = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Caio Reis', cpf_cnpj: cpf(95), whatsapp: '71955554444', descricao: 'Curso de inglês', valor_centavos: 30000, vencimento: '2026-11-12' });
   await t.ok(A.fin, 'segurarMensalidade', { mensalidade_id: b.mensalidade.id });
   await t.ok(A.fin, 'marcarMensalidadePaga', { mensalidade_id: c.mensalidade.id });
-  await rodar(t, '2026-11-16T14:00:00Z', { whatsapp: zapFalso() });
+  await rodar(t, '2026-11-16T14:00:00Z', doCliente(zapFalso()));
   const [ma, mb, mc] = await Promise.all([a, b, c].map(async (x) => (await t.db.Mensalidade.filter({ id: x.mensalidade.id }))[0]));
   assert.equal(ma.status, 'ATRASADA');
   assert.ok(ma.divida_id, 'virou dívida');
@@ -126,7 +131,7 @@ test('Asaas da escola: conecta, cria a cobrança no lembrete e dá baixa pelo we
   await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
   const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Paula Dias', cpf_cnpj: cpf(96), whatsapp: '71944443333', descricao: 'Matrícula 2027', valor_centavos: 50000, vencimento: '2026-11-13' });
   const zap = zapFalso();
-  await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap, cofre: cofreFalso, asaasDe: asaasFalso });
+  await rodar(t, '2026-11-12T14:00:00Z', { ...doCliente(zap), asaasDe: asaasFalso });
   assert.equal(zap.enviados[0].params[5], 'https://www.asaas.com/i/pay_1');
   assert.deepEqual(chamadas.find((c) => c[0] === 'cobranca')[1].valorCentavos, 50000);
   let m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
@@ -141,20 +146,21 @@ test('Asaas da escola: conecta, cria a cobrança no lembrete e dá baixa pelo we
   assert.equal(m.pago_valor_centavos, 50000);
 });
 
-test('responsável responde ao lembrete no WhatsApp da Acorly: resposta automática e aviso à escola', async () => {
+test('responsável responde ao lembrete no WhatsApp oficial da escola: resposta automática e aviso à escola', async () => {
   const { t, A } = await preparar();
   await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
   await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Carla Nunes', cpf_cnpj: cpf(97), whatsapp: '71933332222', descricao: 'Mensalidade', valor_centavos: 70000, vencimento: '2026-11-13' });
   const zap = zapFalso();
-  await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap });
+  await rodar(t, '2026-11-12T14:00:00Z', doCliente(zap));
   const pos = [];
-  const ctx = { db: t.db, user: SISTEMA, now: () => new Date('2026-11-12T16:00:00Z'), whatsapp: zap, aposConfirmar: pos };
-  const r = await processarWebhookWhatsApp(ctx, { entry: [{ changes: [{ value: { messages: [{ id: 'm1', from: '5571933332222', type: 'text', text: { body: 'Já paguei ontem' } }] } }] }] });
+  const ctx = { db: t.db, user: SISTEMA, now: () => new Date('2026-11-12T16:00:00Z'), ...doCliente(zap), aposConfirmar: pos };
+  const r = await processarWebhookWhatsApp(ctx, { entry: [{ changes: [{ value: { metadata: { phone_number_id: '5550001112' }, messages: [{ id: 'm1', from: '5571933332222', type: 'text', text: { body: 'Já paguei ontem' } }] } }] }] });
   for (const f of pos) await f();
   assert.equal(r.mensalidades, 1);
-  assert.match(zap.enviados.at(-1).texto, /lembretes de pagamento em nome da Loja A/);
+  assert.match(zap.enviados.at(-1).texto, /já avisamos a equipe da Loja A/);
   assert.ok((await t.db.Notificacao.filter({ empresa_id: A.empresa.id })).some((n) => n.tipo === 'MENSALIDADE_RESPOSTA' && /Já paguei/.test(n.mensagem)));
-  assert.equal(await respostaAoLembrete(ctx, [], '5571900000000', 'oi'), false);
+  assert.equal(await respostaAoLembrete(ctx, A.empresa.id, [], '5571900000000', 'oi'), false);
+  assert.equal((await t.db.ConversaWhatsApp.filter({})).length, 0, 'nada no atendimento da Acorly');
 });
 
 test('ligar o lembrete exige forma de pagamento; importação para no limite do plano', async () => {
@@ -217,4 +223,24 @@ test('baixa pelo extrato (OFX e CSV de qualquer banco): automática quando é se
   assert.equal(r2.creditos, 1);
   assert.equal(r2.baixados.length, 1);
   assert.equal((await t.db.Mensalidade.filter({ id: joao.id }))[0].status, 'PAGA');
+});
+
+test('sem o número oficial do cliente o lembrete não usa o da Acorly; só a equipe Acorly cadastra o número', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  await t.db.Empresa.update(A.empresa.id, { pix_chave: PIX });
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
+  const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Lia Prado', cpf_cnpj: cpf(71), whatsapp: '71911110000', descricao: 'Mensalidade', valor_centavos: 50000, vencimento: '2026-11-13' });
+  const r = await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: acorlyArmadilha });
+  assert.equal(r.lembretes, 0);
+  assert.match((await t.db.Mensalidade.filter({ id: mensalidade.id }))[0].lembrete_falha, /ainda não conectado pela Acorly/);
+
+  const zap = { ...zapFalso(), statusNumero: async () => ({ display_phone_number: '+55 71 3333-4444', verified_name: 'Loja A' }), assinarApp: async () => ({ success: true }) };
+  t.estado.extras = { cofre: cofreFalso, whatsappDe: () => zap };
+  const dados = { empresa_id: A.empresa.id, phone_number_id: '5550001112', waba_id: '5550009999', token: 'x'.repeat(60) };
+  await t.falha(A.adm, 'conectarWhatsAppEmpresa', dados, 403);
+  const c = await t.ok('super@hs.com', 'conectarWhatsAppEmpresa', dados);
+  assert.equal(c.numero, '+55 71 3333-4444');
+  assert.match((await t.falha('super@hs.com', 'conectarWhatsAppEmpresa', { ...dados, empresa_id: t.empresas.B.empresa.id }, 422)).error, /outra empresa/);
+  assert.equal((await t.ok('super@hs.com', 'whatsappDoClienteStatus', { empresa_id: A.empresa.id })).conectado, true);
 });
