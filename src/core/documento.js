@@ -38,6 +38,19 @@ export function telefoneBR(v) {
   return '55' + local;
 }
 
+/**
+ * Formas do mesmo celular brasileiro: o WhatsApp muitas vezes informa o número SEM o 9 da frente
+ * (55 71 8888-7777 em vez de 55 71 98888-7777). Devolve as duas formas, com 55.
+ */
+export function variantesCelularBR(v) {
+  const d = telefoneBR(v) || (() => { const x = somenteDigitos(v); return x.startsWith('55') && (x.length === 12 || x.length === 13) ? x : null; })();
+  if (!d) return [];
+  const out = new Set([d]);
+  if (d.length === 13 && d[4] === '9') out.add(d.slice(0, 4) + d.slice(5));
+  if (d.length === 12 && /[6-9]/.test(d[4])) out.add(`${d.slice(0, 4)}9${d.slice(4)}`);
+  return [...out];
+}
+
 export function emailValido(v) {
   return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
 }

@@ -1,4 +1,4 @@
-import { telefoneBR, somenteDigitos } from '../../core/documento.js';
+import { telefoneBR, somenteDigitos, variantesCelularBR } from '../../core/documento.js';
 import { verificarMensagem, preencherModelo } from '../../core/compliance.js';
 import { transicao, podeTransitar, casoAtivo } from '../../core/caseStatus.js';
 import { formatBRL } from '../../core/money.js';
@@ -138,13 +138,17 @@ export async function processarWebhookWhatsApp(ctx, payload) {
         const quando = m.timestamp ? new Date(Number(m.timestamp) * 1000).toISOString() : ctx.now().toISOString();
         const daEmpresa = (x) => !doCliente || x.empresa_id === doCliente.empresa_id;
         // 1) caso da última mensagem enviada pela API para este número
-        const enviadas = (await find(ctx, 'Interacao', { telefone_destino: tel })).filter((i) => i.envio_automatico && daEmpresa(i)).sort((a, b) => (a.data_hora < b.data_hora ? 1 : -1));
+        const formas = variantesCelularBR(tel).length ? variantesCelularBR(tel) : [tel];
+        const enviadas = [];
+        for (const f of formas) enviadas.push(...(await find(ctx, 'Interacao', { telefone_destino: f })));
+        enviadas.sort((a, b) => (a.data_hora < b.data_hora ? 1 : -1));
+        for (let i = enviadas.length - 1; i >= 0; i--) if (!enviadas[i].envio_automatico || !daEmpresa(enviadas[i])) enviadas.splice(i, 1);
         let caso = null;
         for (const i of enviadas) { const c = await getById(ctx, 'CasoCobranca', i.caso_id); if (c && casoAtivo(c)) { caso = c; break; } }
         // 2) único caso ativo de devedor com esse número
         let devs = [];
         if (!caso) {
-          devs = (await find(ctx, 'Devedor')).filter((d) => daEmpresa(d) && (telefoneBR(d.whatsapp) === tel || telefoneBR(d.telefone) === tel));
+          devs = (await find(ctx, 'Devedor')).filter((d) => daEmpresa(d) && (formas.includes(telefoneBR(d.whatsapp)) || formas.includes(telefoneBR(d.telefone))));
           const casos = [];
           for (const d of devs) casos.push(...(await find(ctx, 'CasoCobranca', { devedor_id: d.id })).filter((c) => casoAtivo(c) && c.modalidade_cobranca === 'HS_GERENCIADA'));
           if (casos.length === 1) caso = casos[0];

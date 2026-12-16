@@ -108,3 +108,17 @@ test('agente desligado: a mensagem fica para a equipe; empresa e operador só ve
   await t.falha(A.adm, 'configurarAgenteCliente', { empresa_id: A.empresa.id, ativo: true }, 403);
   assert.equal((await t.ok('super@hs.com', 'configurarAgenteCliente', { empresa_id: A.empresa.id, ativo: true, nome: 'Bia' })).ativo, true);
 });
+
+test('celular que a Meta manda sem o 9 da frente é reconhecido como o mesmo cliente', async () => {
+  const { t, receber, decisoes, rodar, enviados } = await montar();
+  const r = await receber('in.1', 'oi');
+  assert.equal(r.agente, 1);
+  // mesma pessoa, mas o WhatsApp informa 55 11 8888-7777 (sem o 9)
+  const { processarWebhookWhatsApp } = await import('../src/app/actions/whatsapp.js');
+  const ctx = { db: t.db, user: SISTEMA, now: () => AGORA, aposConfirmar: [] };
+  const r2 = await processarWebhookWhatsApp(ctx, { entry: [{ changes: [{ value: { metadata: { phone_number_id: NUMERO }, messages: [{ id: 'in.sem9', from: '551188887777', type: 'text', text: { body: 'quanto devo?' } }] } }] }] });
+  assert.equal(r2.mensagens, 1, 'reconheceu o caso do devedor');
+  decisoes.push({ resposta: 'Olá!', acao: 'NENHUMA', data_promessa: '', motivo: '', resumo: '' }, { resposta: 'Olá de novo!', acao: 'NENHUMA', data_promessa: '', motivo: '', resumo: '' });
+  await rodar();
+  assert.ok(enviados.length >= 1);
+});
