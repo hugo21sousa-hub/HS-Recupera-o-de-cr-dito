@@ -7,9 +7,10 @@ import { aparelhoIgnorado } from './visitas.js';
 export const ID_GOOGLE_ADS = 'AW-18599699879';
 // Tag do Google gerada pelo Google Ads (contêiner gerenciado no próprio Google Ads): o Ads reconhece a instalação por ela.
 export const TAG_GOOGLE = 'GTM-MRKPSBGQ';
-// Rótulos das ações de conversão criadas no Google Ads (Metas → Conversões). Sem rótulo, a conversão não é enviada.
+// Rótulos das ações de conversão criadas no Google Ads (Metas → Conversões). Sem rótulo, a conversão não é enviada:
+// crie no Google Ads as ações "Reunião agendada", "Cadastro" e "WhatsApp" e cole aqui o rótulo de cada uma.
 const ROTULOS = { DIAGNOSTICO: 'PbcxCILThsMdEKfLg6VF' };
-const CONVERSOES = { DIAGNOSTICO: 'diagnostico', CADASTRO: 'cadastro', WHATSAPP: 'whatsapp' };
+const CONVERSOES = { DIAGNOSTICO: 'diagnostico', AGENDAMENTO: 'agendamento', CADASTRO: 'cadastro', WHATSAPP: 'whatsapp' };
 
 let carregado = false;
 const desligado = () => DEMO || typeof window === 'undefined' || navigator.doNotTrack === '1' || navigator.webdriver || aparelhoIgnorado();

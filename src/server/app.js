@@ -44,6 +44,7 @@ import { inicioPortal, conferirCodigo, dadosPortal, aceitarOferta, buscarPorDocu
 import { enviarPlanoDoDia } from '../app/planoDia.js';
 import { horariosLivres, contatoDoToken, marcarHorario, lembretesReunioes } from '../app/agendamento.js';
 import { exemplosPublicos, MODELOS_PADRAO } from '../app/actions/mensagens.js';
+import { aplicarSeo } from './seo.js';
 
 // WhatsApp oficial da Acorly (botão flutuante do site e assinatura dos e-mails); CONTATO_WHATSAPP no Render substitui.
 const WHATSAPP_ACORLY = '71920054062';
@@ -250,6 +251,8 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       return req.method === 'HEAD' ? res.end() : createReadStream(p).pipe(res);
     }
     res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': p.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    // Páginas públicas: título, descrição e texto já no HTML, para o Google e as prévias de link
+    if (p === join(raiz, 'index.html')) return res.end(aplicarSeo(readFileSync(p, 'utf8'), decodeURIComponent(caminho)));
     res.end(readFileSync(p));
   }
 

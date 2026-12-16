@@ -34,7 +34,9 @@ export function Diagnostico() {
   const daCalc = new URLSearchParams(window.location.search);
   const calcDev = (daCalc.get('devedores') || '').replace(/\D/g, '').slice(0, 6);
   const calcValor = (daCalc.get('valor') || '').replace(/\D/g, '').slice(0, 10);
-  const [v, setV] = useState({ nome: '', empresa: '', email: '', whatsapp: '', cidade: '', segmento: '', qtd_devedores: calcDev, valor_aberto: calcValor ? Number(calcValor).toLocaleString('pt-BR') + ',00' : '', mensagem: '', aceite_privacidade: false, site: '' });
+  // Vindo de uma página de segmento (/escolas, /condominios...): já marca o segmento
+  const segUrl = SEGMENTOS.some(([k]) => k === daCalc.get('segmento')) ? daCalc.get('segmento') : '';
+  const [v, setV] = useState({ nome: '', empresa: '', email: '', whatsapp: '', cidade: '', segmento: segUrl, qtd_devedores: calcDev, valor_aberto: calcValor ? Number(calcValor).toLocaleString('pt-BR') + ',00' : '', mensagem: '', aceite_privacidade: false, site: '' });
   const [arquivo, setArquivo] = useState(null);
   const [anonimo, setAnonimo] = useState(null);
   const [lendo, setLendo] = useState(false);
@@ -67,10 +69,13 @@ export function Diagnostico() {
       if (anonimo) payload.arquivo = { nome: 'diagnostico-anonimo.csv', conteudo: await paraBase64(new Blob([anonimo.csv], { type: 'text/csv' })) };
       await enviarDiagnostico(payload);
       anuncioConversao('DIAGNOSTICO');
+      // A página de agendamento já abre preenchida com estes dados (só nesta aba do navegador)
+      try { sessionStorage.setItem('acorly_agendar', JSON.stringify({ nome: v.nome, empresa: v.empresa, email: v.email, whatsapp: v.whatsapp, segmento: v.segmento })); } catch { /* sem armazenamento */ }
       setFeito(true);
       window.scrollTo(0, 0);
     } catch (err) { setErro(err.message); } finally { setEnviando(false); }
   };
+  const valorInformado = Number(String(v.valor_aberto).replace(/[^\d,]/g, '').replace(',', '.')) || 0;
   const modelo = () => { try { baixarArquivo('modelo-carteira-acorly.csv', '﻿' + MODELO, 'text/csv;charset=utf-8'); } catch (err) { setErro(err.message); } };
 
   return (
@@ -79,15 +84,17 @@ export function Diagnostico() {
       {feito ? (
         <div className="card stack" style={{ textAlign: 'center', padding: 32 }}>
           <h1 style={{ margin: 0 }}>Pedido recebido!</h1>
-          <p style={{ margin: 0 }}>Em até <strong>2 dias úteis</strong> a nossa equipe entra em contato com a análise da sua carteira: quanto pode ser recuperado, em quanto tempo e como funcionaria a cobrança.</p>
-          <p className="muted small" style={{ margin: 0 }}>Enviamos uma confirmação para o seu e-mail.</p>
-          <div className="row" style={{ justifyContent: 'center' }}><a className="btn prim" href="/demonstracao">Ver a demonstração</a><Link className="btn" to="/cadastro">Criar conta grátis</Link></div>
+          {valorInformado > 0 && <p style={{ margin: 0, fontSize: 18 }}>Hoje são cerca de <strong>{valorInformado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })}</strong> parados. Cada mês sem contato com o devedor torna esse dinheiro mais difícil de recuperar.</p>}
+          <p style={{ margin: 0 }}><strong>Não precisa esperar:</strong> marque agora uma conversa de 15 minutos por vídeo e veja os números da sua carteira com a nossa equipe.</p>
+          <div className="row" style={{ justifyContent: 'center' }}><Link className="btn prim" to="/agendar">Marcar a conversa agora</Link></div>
+          <p className="muted small" style={{ margin: 0 }}>Prefere receber por escrito? Em até 2 dias úteis enviamos a análise da carteira para o seu e-mail. Enviamos uma confirmação para você.</p>
+          <div className="row" style={{ justifyContent: 'center' }}><a className="btn" href="/demonstracao">Ver a demonstração</a><Link className="btn" to="/cadastro">Criar conta grátis</Link></div>
         </div>
       ) : (
         <form className="card stack" onSubmit={enviar} noValidate>
           <div>
             <h1 style={{ margin: '0 0 6px' }}>Diagnóstico gratuito da sua carteira</h1>
-            <p className="muted" style={{ margin: 0 }}>Em até 2 dias úteis você recebe <strong>quanto da sua carteira pode ser recuperado</strong>, em quanto tempo e quanto custaria. Sem compromisso e <strong>sem nenhum dado pessoal dos seus clientes</strong>: só o valor e o vencimento de cada atraso.</p>
+            <p className="muted" style={{ margin: 0 }}>Descubra <strong>quanto da sua carteira pode ser recuperado</strong>, em quanto tempo e quanto custaria: logo depois de enviar você já pode marcar uma conversa de 15 minutos. Sem compromisso e <strong>sem nenhum dado pessoal dos seus clientes</strong>: só o valor e o vencimento de cada atraso.</p>
           </div>
           <div className="form-grid">
             <div className="campo"><label htmlFor="d-nome">Seu nome *</label><input id="d-nome" value={v.nome} onChange={set('nome')} autoComplete="name" required /></div>

@@ -8,6 +8,7 @@ import { WhatsAppFlutuante, linkWhatsApp } from '../whatsapp.jsx';
 import { registrarVisita } from '../visitas.js';
 import { brl, rotulo, mascaraFone, pct } from '../format.js';
 import { Calculadora } from '../calculadora.jsx';
+import { SEGMENTOS_SITE } from '../../../src/core/segmentos.js';
 import { Carrossel, Faixa, useRevelar, IlustraResultado, IlustraDiagnostico, IlustraMensagens, IlustraEquipe } from '../siteVisual.jsx';
 
 const SERVICOS = [
@@ -206,6 +207,15 @@ export function Site() {
         </div>
       </section>
 
+      <section id="para-quem" className="site-secao">
+        <div className="site-largura">
+          <h2 className="site-titulo">Feito para quem vive de mensalidade e parcela</h2>
+          <div className="site-piloto-passos">
+            {SEGMENTOS_SITE.map((x) => <Link key={x.slug} to={`/${x.slug}`} className="site-cartao" style={{ textDecoration: 'none', color: 'inherit' }}><h3>{x.nome}</h3><p>{x.sub.split('. ')[0]}.</p><span className="small" style={{ color: 'var(--azul)', fontWeight: 600 }}>Ver como funciona</span></Link>)}
+          </div>
+        </div>
+      </section>
+
       <section id="diagnostico" className="site-secao site-chamada">
         <div className="site-largura site-estreita" style={{ textAlign: 'center' }}>
           <span className="site-selo" style={{ background: 'var(--azul-claro)', color: 'var(--azul)' }}>Gratuito e sem compromisso</span>
@@ -286,6 +296,7 @@ export function Site() {
           </div>
           <div className="stack small" style={{ gap: 6 }}>
             <Link to="/negociar"><strong>Negociar meu débito</strong></Link>
+            {SEGMENTOS_SITE.map((x) => <Link key={x.slug} to={`/${x.slug}`}>{x.nome}</Link>)}
             <Link to="/termos">Termos de Uso</Link>
             <Link to="/privacidade">Política de Privacidade</Link>
           </div>

@@ -5,6 +5,14 @@ import { Link, useParams } from 'react-router-dom';
 import { CalendarCheck, Video, MessageCircle, ArrowLeft, Clock } from 'lucide-react';
 import { Marca } from '../layout.jsx';
 import { Ic } from '../icones.jsx';
+import { anuncioConversao } from '../anuncios.js';
+
+const SEGMENTOS_AGENDA = [['ESCOLA_CURSO', 'Escola ou curso'], ['CONDOMINIO', 'Condomínio ou administradora'], ['COOPERATIVA_CREDITO', 'Cooperativa de crédito'], ['SAUDE', 'Clínica, consultório ou laboratório'], ['VAREJO', 'Loja com crediário'], ['OUTRO', 'Outro tipo de empresa']];
+
+/** Dados de quem acabou de pedir o diagnóstico nesta aba: a agenda já abre preenchida. */
+function dadosDoDiagnostico() {
+  try { return JSON.parse(sessionStorage.getItem('acorly_agendar') || 'null'); } catch { return null; }
+}
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const rotuloDia = (dia, semana) => { const [, m, d] = dia.split('-'); return { semana: semana.charAt(0).toUpperCase() + semana.slice(1, 3), data: `${Number(d)} ${MESES[Number(m) - 1]}` }; };
@@ -27,8 +35,8 @@ export function Agendar() {
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'Não foi possível carregar a agenda.');
       setDados(j.data);
-      const c = j.data.contato;
-      if (c) setF((x) => ({ ...x, nome: c.nome || '', empresa: c.empresa || '', email: c.email || '', whatsapp: c.whatsapp ? mascaraFone(String(c.whatsapp).replace(/^55/, '')) : '', segmento: ['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO'].includes(c.segmento) ? c.segmento : '' }));
+      const c = j.data.contato || dadosDoDiagnostico();
+      if (c) setF((x) => ({ ...x, nome: c.nome || '', empresa: c.empresa || '', email: c.email || '', whatsapp: c.whatsapp ? mascaraFone(String(c.whatsapp).replace(/^55/, '')) : '', segmento: SEGMENTOS_AGENDA.some(([k]) => k === c.segmento) ? c.segmento : '' }));
       if (j.data.dias?.length) setDia((d) => d && j.data.dias.some((x) => x.dia === d) ? d : j.data.dias[0].dia);
     } catch (e) { setErroCarga(e.message); }
   };
@@ -43,6 +51,7 @@ export function Agendar() {
         if (/ocupad/i.test(j.error || '')) { setHora(null); carregar(); }
         throw new Error(j.error || 'Não foi possível marcar agora. Tente de novo.');
       }
+      anuncioConversao('AGENDAMENTO');
       setPronto(j.data);
     } catch (er) { setErro(er.message); } finally { setEnviando(false); }
   };
@@ -82,9 +91,9 @@ export function Agendar() {
               <button type="button" className="btn sm" onClick={() => setHora(null)}><Ic i={ArrowLeft} /> Trocar horário</button>
             </div>
             <div className="campo"><label htmlFor="ag-nome">Seu nome</label><input id="ag-nome" autoComplete="name" value={f.nome} onChange={set('nome')} /></div>
-            <div className="campo"><label htmlFor="ag-empresa">Escola, condomínio ou administradora</label><input id="ag-empresa" autoComplete="organization" value={f.empresa} onChange={set('empresa')} /></div>
+            <div className="campo"><label htmlFor="ag-empresa">Empresa, escola ou condomínio</label><input id="ag-empresa" autoComplete="organization" value={f.empresa} onChange={set('empresa')} /></div>
             <div className="campo"><label htmlFor="ag-seg">Você fala por</label>
-              <select id="ag-seg" value={f.segmento} onChange={set('segmento')}><option value="">Escolha</option><option value="ESCOLA_CURSO">Escola ou curso</option><option value="CONDOMINIO">Condomínio ou administradora</option><option value="COOPERATIVA_CREDITO">Cooperativa de crédito</option></select></div>
+              <select id="ag-seg" value={f.segmento} onChange={set('segmento')}><option value="">Escolha</option>{SEGMENTOS_AGENDA.map(([k, r]) => <option key={k} value={k}>{r}</option>)}</select></div>
             <div className="campo"><label htmlFor="ag-email">E-mail (para o convite)</label><input id="ag-email" type="email" autoComplete="email" value={f.email} onChange={set('email')} /></div>
             <div className="campo"><label htmlFor="ag-zap">WhatsApp (para o lembrete)</label><input id="ag-zap" inputMode="tel" autoComplete="tel" value={f.whatsapp} onChange={set('whatsapp')} placeholder="(00) 00000-0000" /></div>
             <div className="campo"><label htmlFor="ag-obs">Quer adiantar algo? (opcional)</label><textarea id="ag-obs" rows={2} maxLength={500} value={f.observacao} onChange={set('observacao')} placeholder="Ex.: quantos alunos/unidades, quanto está em atraso" /></div>

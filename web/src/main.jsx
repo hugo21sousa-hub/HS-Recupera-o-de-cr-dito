@@ -29,6 +29,8 @@ import { SalaDeVendas } from './pages/vendas.jsx';
 import { Negociar } from './pages/negociar.jsx';
 import { Agendar } from './pages/agendar.jsx';
 import { CalculadoraPagina } from './pages/calculadoraPagina.jsx';
+import { PaginaSegmento } from './pages/segmento.jsx';
+import { SEGMENTOS_SITE } from '../../src/core/segmentos.js';
 import { Leads } from './pages/leads.jsx';
 import { AtendimentoWhatsApp } from './pages/atendimento.jsx';
 import { Conteudo } from './pages/conteudo.jsx';
@@ -81,6 +83,7 @@ function Raiz() {
         <Route path="/agendar" element={<Agendar />} />
         <Route path="/agendar/:token" element={<Agendar />} />
         <Route path="/calculadora" element={<CalculadoraPagina />} />
+        {SEGMENTOS_SITE.map((x) => <Route key={x.slug} path={`/${x.slug}`} element={<PaginaSegmento />} />)}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </>
@@ -90,6 +93,7 @@ function Raiz() {
   if (loc.pathname === '/termos' || loc.pathname === '/privacidade') return <Documento tipo={loc.pathname.slice(1)} />;
   if (loc.pathname === '/diagnostico') return <Diagnostico />;
   if (loc.pathname === '/calculadora') return <CalculadoraPagina />;
+  if (SEGMENTOS_SITE.some((x) => loc.pathname === `/${x.slug}`)) return <PaginaSegmento />;
   if (loc.pathname.startsWith('/pagar/')) return <Routes><Route path="/pagar/:token" element={<PagarPix />} /></Routes>;
   if (loc.pathname.startsWith('/acordo/')) return <Routes><Route path="/acordo/:token" element={<TermoPublico />} /></Routes>;
   if (loc.pathname.startsWith('/portal/')) return <Routes><Route path="/portal/:token" element={<PortalDevedor />} /></Routes>;
