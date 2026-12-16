@@ -55,6 +55,24 @@ function WhatsAppDoCliente({ empresaId }) {
           <div><button className="btn prim" disabled={!f.phone_number_id || !f.waba_id || !f.token || enviando} onClick={async () => { const r = await executar('conectarWhatsAppEmpresa', { empresa_id: empresaId, ...f }, 'Número do cliente conectado'); if (r?.aviso) window.alert(r.aviso); setF({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' }); st.recarregar(); }}>Conectar o número do cliente</button></div>
         </>
       )}
+      <DiagnosticoWhatsApp />
+    </div>
+  );
+}
+
+/** Diagnóstico: o que a Meta mandou ao sistema nas últimas notificações. */
+const STATUS_WEBHOOK = { OK: 'recebida', ASSINATURA_INVALIDA: 'RECUSADA: assinatura inválida (confira o WHATSAPP_APP_SECRET no Render: precisa ser a chave secreta do mesmo app da Meta)', WHATSAPP_NAO_CONFIGURADO: 'RECUSADA: WhatsApp da Acorly não configurado no servidor' };
+function DiagnosticoWhatsApp() {
+  const { executar } = useExecutar();
+  const [d, setD] = useState(null);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div><button className="btn sm" onClick={async () => setD(await executar('diagnosticoWhatsApp', {}))}>Diagnóstico: últimas notificações da Meta</button></div>
+      {d && (d.itens.length ? (
+        <table className="small"><tbody>{d.itens.map((x, i) => (
+          <tr key={i}><td>{dataHora(x.em)}</td><td>Número: {x.numero_de}{x.numero ? ` (${x.numero})` : ''}</td><td>{x.mensagens ? `mensagem de …${x.de_final}` : x.status_entrega ? 'status de entrega' : '—'}</td><td>{STATUS_WEBHOOK[x.status] || x.status}</td></tr>
+        ))}</tbody></table>
+      ) : <div className="aviso small">Nenhuma notificação da Meta desde a última publicação do sistema. Mande uma mensagem e clique de novo. Se continuar vazio, a Meta não está enviando: confira no app da Meta → WhatsApp → Configuração → Webhook a URL https://acorly.com.br/webhooks/whatsapp e o campo "messages" assinado.</div>)}
     </div>
   );
 }

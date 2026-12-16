@@ -355,6 +355,18 @@ export const actions = {
     },
   },
 
+  /** Últimas notificações que a Meta mandou ao sistema (para descobrir por que uma mensagem não chegou). */
+  diagnosticoWhatsApp: {
+    perm: 'empresa.gerenciar_todas',
+    async run(ctx) {
+      const d = ctx.diagWhatsApp ? ctx.diagWhatsApp() : { itens: [] };
+      const cfgs = await find(ctx, 'ConfiguracaoEmpresa', {});
+      const dono = new Map();
+      for (const c of cfgs.filter((x) => x.zap_phone_id && x.zap_conectado_em)) dono.set(c.zap_phone_id, nomeEmpresa(await getById(ctx, 'Empresa', c.empresa_id)));
+      return { ...d, itens: d.itens.map((x) => ({ ...x, numero_de: !x.numero ? '—' : x.numero === d.numero_acorly ? 'Acorly' : dono.get(x.numero) || 'número não conectado a nenhuma empresa' })) };
+    },
+  },
+
   /** Equipe Acorly liga/desliga o agente do cliente e define o nome e as informações extras. */
   configurarAgenteCliente: {
     perm: 'empresa.gerenciar_todas',

@@ -105,7 +105,11 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   const cofre = { ...cifrador(`${segredo}:cofre`), hash: (t) => createHash('sha256').update(String(t)).digest('hex'), token: () => randomBytes(24).toString('hex') };
   const asaasDe = (chave, ambiente) => criarAsaas({ config: configAsaasEscola({ chave, ambiente }), fetchImpl: fetchImpl || fetch });
   const whatsappDe = ({ token, phoneId }) => criarWhatsApp({ config: { token, phoneId, versao: whatsCfg?.versao || env.WHATSAPP_API_VERSION || 'v21.0', base: whatsCfg?.base || 'https://graph.facebook.com' }, fetchImpl: fetchImpl || fetch });
-  const integracoes = { cofre, asaasDe, whatsappDe, modeloLembrete: env.WHATSAPP_MODELO_LEMBRETE || 'lembrete_mensalidade', wabaAcorly: env.WHATSAPP_WABA_ID || null, email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia, googleAgenda };
+  // Diagnóstico: últimas notificações recebidas da Meta (memória; sem o número de quem escreveu, só o final)
+  const webhooksWhatsApp = [];
+  const anotarWebhook = (x) => { webhooksWhatsApp.unshift({ em: new Date().toISOString(), ...x }); webhooksWhatsApp.length = Math.min(webhooksWhatsApp.length, 30); };
+  const diagWhatsApp = () => ({ itens: webhooksWhatsApp.slice(), numero_acorly: whatsCfg?.phoneId || null, app_secret: !!whatsCfg?.appSecret });
+  const integracoes = { diagWhatsApp, cofre, asaasDe, whatsappDe, modeloLembrete: env.WHATSAPP_MODELO_LEMBRETE || 'lembrete_mensalidade', wabaAcorly: env.WHATSAPP_WABA_ID || null, email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia, googleAgenda };
 
   /** Executa em transação; efeitos externos (e-mails) só depois do COMMIT. */
   async function transacao(fn) {
@@ -557,11 +561,17 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       return res.end(ch || 'forbidden');
     }
     if (rota === 'POST /webhooks/whatsapp') {
-      if (!whatsapp.disponivel) return json(res, 404, { ok: false });
+      if (!whatsapp.disponivel) { anotarWebhook({ status: 'WHATSAPP_NAO_CONFIGURADO' }); return json(res, 404, { ok: false }); }
       const bruto = await lerCorpo(req, 2 * 1024 * 1024);
-      if (!whatsapp.assinaturaValida(bruto, req.headers['x-hub-signature-256'])) return json(res, 401, { ok: false });
+      const resumo = () => { try { const v = JSON.parse(bruto.toString('utf8'))?.entry?.[0]?.changes?.[0]?.value || {}; return { numero: v.metadata?.phone_number_id || null, mensagens: (v.messages || []).length, de_final: v.messages?.[0]?.from ? String(v.messages[0].from).slice(-4) : null, status_entrega: (v.statuses || []).length }; } catch { return {}; } };
+      if (!whatsapp.assinaturaValida(bruto, req.headers['x-hub-signature-256'])) {
+        console.warn('[whatsapp] webhook recusado: assinatura inválida (confira WHATSAPP_APP_SECRET no Render)');
+        anotarWebhook({ status: 'ASSINATURA_INVALIDA', ...resumo() });
+        return json(res, 401, { ok: false });
+      }
       let payload; try { payload = JSON.parse(bruto.toString('utf8')); } catch { return json(res, 400, { ok: false }); }
       const r = await transacao((pos) => processarWebhookWhatsApp(ctxSistema(pos), payload));
+      anotarWebhook({ status: 'OK', ...resumo(), resultado: r });
       if (r.atendimento) agendarAtendimento();
       if (r.agente) agendarAgente();
       if (r.midias) baixarMidias();
