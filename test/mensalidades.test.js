@@ -169,3 +169,52 @@ test('ligar o lembrete exige forma de pagamento; importação para no limite do 
   assert.equal(r.importadas, 1);
   assert.equal(r.erros.length, 2);
 });
+
+test('baixa pelo extrato (OFX e CSV de qualquer banco): automática quando é seguro, sugestão quando há dúvida', async () => {
+  const { lerExtrato, valorExtrato, nomeConfere } = await import('../src/core/extrato.js');
+  assert.equal(valorExtrato('1.234,56'), 123456);
+  assert.equal(valorExtrato('-50,00'), -5000);
+  assert.equal(valorExtrato('850.00'), 85000);
+  assert.equal(valorExtrato('120,00 D'), -12000);
+  assert.equal(nomeConfere('Maria Souza Lima', 'PIX RECEBIDO MARIA S LIMA'), 2);
+
+  const { t, A } = await preparar();
+  const cad = async (nome, seed, valor, venc) => (await t.ok(A.adm, 'salvarClienteMensalidade', { nome, cpf_cnpj: cpf(seed), whatsapp: `7198888${String(seed).padStart(4, '0')}`, descricao: 'Mensalidade', valor_centavos: valor, vencimento: venc })).mensalidade;
+  const maria = await cad('Maria Souza Lima', 61, 85000, '2026-11-10');
+  const joao = await cad('João Pedro Alves', 62, 60000, '2026-11-10');
+  const rita = await cad('Rita Gomes', 63, 60000, '2026-11-10');
+
+  const ofx = `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261109120000[-3:BRT]<TRNAMT>850.00<FITID>A1<MEMO>PIX RECEBIDO - MARIA S LIMA</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261110<TRNAMT>600.00<FITID>A2<MEMO>PIX RECEBIDO - FULANO DE TAL</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261110<TRNAMT>-600.00<FITID>A3<MEMO>PAGAMENTO FORNECEDOR</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261110<TRNAMT>1999.00<FITID>A4<MEMO>TED RECEBIDA</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+  assert.equal(lerExtrato(ofx).length, 4);
+  await t.falha(A.vis, 'importarExtrato', { conteudo: ofx, nome_arquivo: 'extrato.ofx' }, 403);
+  const r = await t.ok(A.fin, 'importarExtrato', { conteudo: ofx, nome_arquivo: 'extrato.ofx' });
+  assert.equal(r.creditos, 3);
+  assert.equal(r.baixados.length, 1, 'Maria: valor + nome');
+  assert.equal(r.sugestoes, 1, '600 de "Fulano": João ou Rita, a empresa confirma');
+  assert.equal(r.sem_par, 1);
+  assert.equal((await t.db.Mensalidade.filter({ id: maria.id }))[0].baixa, 'EXTRATO');
+
+  // o mesmo arquivo de novo não dá baixa em dobro
+  assert.equal((await t.ok(A.fin, 'importarExtrato', { conteudo: ofx, nome_arquivo: 'extrato.ofx' })).repetidos, 3);
+
+  const conf = await t.ok(A.fin, 'conferenciaExtrato');
+  assert.equal(conf.itens.length, 1);
+  assert.deepEqual(conf.itens[0].opcoes.map((o) => o.id).sort(), [joao.id, rita.id].sort());
+  await t.falha(t.empresas.B.adm, 'confirmarExtrato', { lancamento_id: conf.itens[0].id, mensalidade_id: rita.id }, 404);
+  await t.ok(A.fin, 'confirmarExtrato', { lancamento_id: conf.itens[0].id, mensalidade_id: rita.id });
+  assert.equal((await t.db.Mensalidade.filter({ id: rita.id }))[0].status, 'PAGA');
+  assert.equal((await t.db.Mensalidade.filter({ id: joao.id }))[0].status, 'ATRASADA', 'João ainda não pagou');
+
+  // CSV com colunas de crédito e débito e linhas do banco antes do cabeçalho
+  const csv = 'Banco Exemplo;Conta 123\nPeríodo: 01/11 a 30/11\nData;Histórico;Crédito;Débito\n12/11/2026;PIX REC JOAO PEDRO ALVES;600,00;\n12/11/2026;TARIFA;;12,90\n';
+  const r2 = await t.ok(A.fin, 'importarExtrato', { conteudo: csv, nome_arquivo: 'extrato.csv' });
+  assert.equal(r2.creditos, 1);
+  assert.equal(r2.baixados.length, 1);
+  assert.equal((await t.db.Mensalidade.filter({ id: joao.id }))[0].status, 'PAGA');
+});

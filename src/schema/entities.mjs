@@ -402,10 +402,19 @@ export const ENTITIES = {
       status: e(['A_VENCER', 'PAGA', 'ATRASADA', 'COM_ACORLY', 'CANCELADA'], 'Situação', 'A_VENCER'), forma: e(['ASAAS', 'PIX_CHAVE', 'NENHUMA'], 'Forma de pagamento'),
       pix_copia_cola: s('Pix copia e cola'), link_pagamento: s('Link de pagamento'), boleto_url: s('Link do boleto'), asaas_cobranca_id: s('Id da cobrança no Asaas da empresa'), token_publico: s('Token da página de pagamento'), txid: s('Identificador do Pix'),
       lembrete_em: ts('Lembrete enviado em'), lembrete_canal: s('Canal do lembrete'), lembrete_falha: s('Falha no lembrete'), mensagem_id: s('Id da mensagem no WhatsApp'), resposta_auto_em: ts('Resposta automática ao responsável enviada em'),
-      pago_em: ts('Pago em'), pago_valor_centavos: c('Valor pago'), baixa: e(['MANUAL', 'ASAAS'], 'Como foi a baixa'), baixa_por: s('Quem deu baixa'),
+      pago_em: ts('Pago em'), pago_valor_centavos: c('Valor pago'), baixa: e(['MANUAL', 'ASAAS', 'EXTRATO'], 'Como foi a baixa'), baixa_por: s('Quem deu baixa'),
       divida_id: ref('Divida criada no atraso'), enviada_acorly_em: ts('Passada para a cobrança da Acorly em'), passagem_falha: s('Por que não passou para a Acorly'), segurar: b('Segurar: não passar para a cobrança', false), motivo_cancelamento: s('Motivo do cancelamento'), criada_em: ts('Criada em'),
     },
     required: ['empresa_id', 'devedor_id', 'valor_centavos', 'vencimento', 'status'],
+  },
+  LancamentoExtrato: {
+    description: 'Crédito lido do extrato bancário da empresa e a mensalidade que ele pagou (conciliação)',
+    properties: {
+      ...EMP, chave: s('Identificação única do lançamento (FITID ou data|valor|descrição)'), data: dt('Data do crédito'), valor_centavos: c('Valor'), descricao: s('Descrição do banco'),
+      situacao: e(['BAIXADO', 'SUGESTAO', 'SEM_PAR', 'IGNORADO'], 'Situação'), mensalidade_id: ref('Mensalidade paga'), candidatas: arr('Mensalidades possíveis (para confirmar)'),
+      motivo: s('Como foi conciliado'), arquivo: s('Nome do arquivo'), importado_em: ts('Importado em'), importado_por: s('Quem importou'),
+    },
+    required: ['empresa_id', 'chave', 'data', 'valor_centavos', 'situacao'],
   },
   LogIntegracao: {
     description: 'Logs de integrações externas (futuro)',

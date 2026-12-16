@@ -6,7 +6,7 @@ import { hs } from '../api.js';
 import { useSessao } from '../sessao.jsx';
 import { Tabela, Badge, Cabecalho, FormModal, useApi, useToast, useConfirm, Carregando, ErroCarga, Abas, Stat, Spinner, useExecutar } from '../ui.jsx';
 import { brl, data, dataHora, reaisParaCentavos, centavosParaTexto } from '../format.js';
-import { lerPlanilha } from '../planilha.js';
+import { lerPlanilha, planilhaParaCSV } from '../planilha.js';
 
 const SITUACAO = { A_VENCER: 'A vencer', PAGA: 'Paga', ATRASADA: 'Atrasada', COM_ACORLY: 'Com a Acorly', CANCELADA: 'Cancelada' };
 const TOM = { A_VENCER: 'EM_ABERTO', PAGA: 'PAGA', ATRASADA: 'REJEITADA', COM_ACORLY: 'AGUARDANDO_OPERADOR', CANCELADA: 'CANCELADA' };
@@ -43,9 +43,10 @@ export function Mensalidades() {
           </div>
         </>
       )}
-      <Abas abas={[{ id: 'lista', rotulo: 'Mensalidades' }, { id: 'clientes', rotulo: 'Clientes e valores' }, { id: 'config', rotulo: 'Configurar' }]} ativa={aba} onChange={setAba} />
+      <Abas abas={[{ id: 'lista', rotulo: 'Mensalidades' }, { id: 'clientes', rotulo: 'Clientes e valores' }, { id: 'extrato', rotulo: 'Baixa pelo extrato' }, { id: 'config', rotulo: 'Configurar' }]} ativa={aba} onChange={setAba} />
       {aba === 'lista' && <Lista rec={rec} aoMudar={atualizar} />}
       {aba === 'clientes' && <Clientes rec={rec} aoMudar={atualizar} />}
+      {aba === 'extrato' && <Extrato rec={rec} aoMudar={atualizar} />}
       {aba === 'config' && painel.data && <Configurar p={painel.data} aoMudar={atualizar} />}
     </div>
   );
@@ -56,7 +57,7 @@ function Avisos({ p, irPara }) {
   if (!c.ativo) return <div className="aviso alerta">Os lembretes automáticos estão <strong>desligados</strong>. <button className="btn sm" onClick={() => irPara('config')}>Ligar em Configurar</button></div>;
   return (
     <>
-      {!c.asaas && <div className="aviso">Sem Asaas conectado, quem paga pelo Pix com a sua chave precisa ter a <strong>baixa feita por você</strong> (botão "Pagou"). Conecte o Asaas em Configurar para a baixa ser automática.</div>}
+      {!c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
       {!c.whatsapp_proprio && !c.whatsapp_acorly && <div className="aviso alerta">Nenhum WhatsApp oficial disponível: os lembretes vão só por e-mail.</div>}
       {p.lembretes_com_falha > 0 && <div className="aviso alerta">{p.lembretes_com_falha} lembrete(s) não puderam ser enviados. Veja a coluna "Lembrete".</div>}
     </>
@@ -188,6 +189,69 @@ function Clientes({ rec, aoMudar }) {
 }
 
 // ---------- Configurar ----------
+/** Lê o arquivo do banco como texto: OFX/CSV em UTF-8 ou no padrão antigo dos bancos (Windows-1252); Excel vira CSV. */
+async function textoDoExtrato(file) {
+  if (/\.xlsx$/i.test(file.name)) return planilhaParaCSV(file);
+  const buf = await file.arrayBuffer();
+  const utf8 = new TextDecoder('utf-8').decode(buf);
+  return utf8.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buf) : utf8;
+}
+
+function Extrato({ rec, aoMudar }) {
+  const toast = useToast();
+  const { executar } = useExecutar();
+  const [enviando, setEnviando] = useState(false);
+  const [r, setR] = useState(null);
+  const [rec2, setRec2] = useState(0);
+  const enviar = async (file) => {
+    if (!file) return;
+    setEnviando(true); setR(null);
+    try {
+      const conteudo = await textoDoExtrato(file);
+      setR(await hs('importarExtrato', { conteudo, nome_arquivo: file.name }));
+      setRec2((x) => x + 1); aoMudar();
+    } catch (e) { toast.erro(e); } finally { setEnviando(false); }
+  };
+  const feito = () => { setRec2((x) => x + 1); aoMudar(); };
+  return (
+    <div className="stack">
+      <div className="card stack">
+        <h2>Dar baixa com o extrato do seu banco</h2>
+        <p className="small">Funciona com <strong>qualquer banco</strong>. No internet banking, exporte o extrato do período (de preferência em <strong>OFX</strong>, também chamado "Money" ou "Quicken"; ou em CSV/Excel) e envie aqui. O sistema lê só os créditos e reconhece as mensalidades pagas pelo valor e pelo nome de quem pagou. Quando houver dúvida, você confirma com um clique. Pode enviar o mesmo período de novo: nada é baixado duas vezes.</p>
+        <div className="row">
+          <label className="btn prim">Enviar extrato<input type="file" hidden accept=".ofx,.csv,.txt,.xlsx" onChange={(e) => { enviar(e.target.files[0]); e.target.value = ''; }} /></label>
+          {enviando && <Spinner />}
+        </div>
+        {r && (
+          <div className="stack">
+            <div className="grid g4">
+              <Stat rotulo="Créditos no extrato" valor={r.creditos} ajuda={r.repetidos ? `${r.repetidos} já enviados antes` : null} />
+              <Stat rotulo="Baixas automáticas" valor={r.baixados.length} tom="ok" />
+              <Stat rotulo="Para você confirmar" valor={r.sugestoes} tom={r.sugestoes ? 'alerta' : ''} />
+              <Stat rotulo="Não são mensalidade" valor={r.sem_par} ajuda="Outras entradas: não mexemos" />
+            </div>
+            {r.baixados.length > 0 && <div className="aviso ok">Baixadas: {r.baixados.slice(0, 8).map((b) => `${b.nome} (${brl(b.valor_centavos)})`).join(', ')}{r.baixados.length > 8 ? ` e mais ${r.baixados.length - 8}` : ''}.</div>}
+          </div>
+        )}
+      </div>
+      <h2>Para confirmar</h2>
+      <Tabela acao="conferenciaExtrato" recarregar={rec + rec2} busca={false}
+        vazio={<div className="vazio"><p>Nada para confirmar.</p></div>}
+        colunas={[
+          { titulo: 'Data', render: (l) => data(l.data) },
+          { titulo: 'No extrato', render: (l) => <span className="small">{l.descricao || '—'}</span> },
+          { titulo: 'Valor', num: true, render: (l) => brl(l.valor_centavos) },
+          { titulo: 'É a mensalidade de…', render: (l) => (
+            <div className="stack" style={{ gap: 4 }}>
+              {l.opcoes.map((o) => <button key={o.id} className="btn sm" onClick={async () => { await executar('confirmarExtrato', { lancamento_id: l.id, mensalidade_id: o.id }, `Baixa: ${o.nome}`); feito(); }}>{o.nome} · venc. {data(o.vencimento)}</button>)}
+              <button className="btn sm" onClick={async () => { await executar('ignorarExtrato', { lancamento_id: l.id }, 'Ignorado'); feito(); }}>Não é mensalidade</button>
+            </div>
+          ) },
+        ]} />
+    </div>
+  );
+}
+
 function Configurar({ p, aoMudar }) {
   const c = p.configuracao;
   const { executar, enviando } = useExecutar();

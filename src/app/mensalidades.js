@@ -160,14 +160,14 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
 }
 
 // ---------------- Baixa ----------------
-async function darBaixa(ctx, m, { valor = null, quando = null, baixa, por }) {
+export async function darBaixa(ctx, m, { valor = null, quando = null, baixa, por }) {
   const patch = { status: 'PAGA', pago_em: quando || ctx.now().toISOString(), pago_valor_centavos: valor ?? m.valor_centavos, baixa, baixa_por: por };
   const atualizada = await ctx.db.Mensalidade.update(m.id, patch);
   if (m.divida_id) {
     // Já tinha virado dívida/cobrança: avisa para registrar o pagamento no caso (não some sozinho do caso)
     const quem = m.status === 'COM_ACORLY' ? ['GESTOR_OPERACOES_HS', 'SUPERADMIN_HS'] : null;
     const devedor = await getById(ctx, 'Devedor', m.devedor_id);
-    const msg = `${devedor?.nome || 'Responsável'} pagou ${m.descricao} (${formatBRL(patch.pago_valor_centavos)}) ${baixa === 'ASAAS' ? 'pelo Asaas' : '(baixa manual)'}. A cobrança dessa mensalidade já estava aberta: registre o pagamento na dívida.`;
+    const msg = `${devedor?.nome || 'Responsável'} pagou ${m.descricao} (${formatBRL(patch.pago_valor_centavos)}) ${baixa === 'ASAAS' ? 'pelo Asaas' : baixa === 'EXTRATO' ? '(conferido no extrato do banco)' : '(baixa manual)'}. A cobrança dessa mensalidade já estava aberta: registre o pagamento na dívida.`;
     await notificar(ctx, m.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_PAGA', titulo: 'Mensalidade em cobrança foi paga', mensagem: msg, link: `/dividas/${m.divida_id}` });
     if (quem) await notificar(ctx, null, { perfis: quem, tipo: 'MENSALIDADE_PAGA', titulo: 'Mensalidade em cobrança foi paga', mensagem: msg });
   }

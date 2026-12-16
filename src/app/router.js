@@ -34,8 +34,9 @@ import { actions as portalDevedor } from './actions/portalDevedor.js';
 import { actions as vendas } from './actions/vendas.js';
 import { actions as copiloto } from './actions/copiloto.js';
 import { actions as mensalidades } from './mensalidades.js';
+import { actions as extrato } from './extrato.js';
 
-export const ACTIONS = { ...empresa, ...devedores, ...carteiras, ...operacoes, ...negociacao, ...pagamentos, ...relatorios, ...comercial, ...lgpd, ...whatsapp, ...mensagens, ...negocio, ...boletos, ...leads, ...conteudo, ...prospeccao, ...prospects, ...acompanhamento, ...campanhas, ...sdr, ...planoDia, ...atendimento, ...visitas, ...financeiroHS, ...resultados, ...fila, ...termo, ...agenda, ...portalDevedor, ...vendas, ...copiloto , ...mensalidades };
+export const ACTIONS = { ...empresa, ...devedores, ...carteiras, ...operacoes, ...negociacao, ...pagamentos, ...relatorios, ...comercial, ...lgpd, ...whatsapp, ...mensagens, ...negocio, ...boletos, ...leads, ...conteudo, ...prospeccao, ...prospects, ...acompanhamento, ...campanhas, ...sdr, ...planoDia, ...atendimento, ...visitas, ...financeiroHS, ...resultados, ...fila, ...termo, ...agenda, ...portalDevedor, ...vendas, ...copiloto , ...mensalidades, ...extrato };
 
 // Ações permitidas mesmo com empresa suspensa/cancelada (somente consulta essencial)
 const LIBERADAS_EMPRESA_BLOQUEADA = new Set(['meuPerfil', 'minhaAssinatura', 'listarNotificacoes', 'marcarNotificacaoLida', 'listarContratos', 'exportarDadosTitular']);
