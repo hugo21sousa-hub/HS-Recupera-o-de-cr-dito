@@ -41,6 +41,7 @@ function WhatsAppDoCliente({ empresaId }) {
             <button className="btn sm perigo" onClick={async () => { if (await confirmar({ titulo: 'Desconectar o número do cliente?', perigo: true, mensagem: 'Os lembretes deste cliente passam a ir só por e-mail e a cobrança pelo WhatsApp volta ao envio manual.' })) { await executar('desconectarWhatsAppEmpresa', { empresa_id: empresaId }, 'Número desconectado'); st.recarregar(); } }}>Desconectar</button>
           </div>
           {modelo && <div className="aviso small">Modelo "{modelo.nome}": {modelo.status === 'APPROVED' ? 'aprovado pela Meta' : modelo.status === 'NAO_CRIADO' ? 'ainda não criado' : modelo.status === 'REJECTED' ? 'recusado pela Meta' : 'em análise pela Meta'}.</div>}
+          <AgenteDoCliente empresaId={empresaId} agente={d.agente} onFeito={st.recarregar} />
         </>
       ) : (
         <>
@@ -54,6 +55,28 @@ function WhatsAppDoCliente({ empresaId }) {
           <div><button className="btn prim" disabled={!f.phone_number_id || !f.waba_id || !f.token || enviando} onClick={async () => { const r = await executar('conectarWhatsAppEmpresa', { empresa_id: empresaId, ...f }, 'Número do cliente conectado'); if (r?.aviso) window.alert(r.aviso); setF({ phone_number_id: '', waba_id: '', token: '', modelo: 'lembrete_mensalidade' }); st.recarregar(); }}>Conectar o número do cliente</button></div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Agente de IA de cobrança no número do cliente: liga/desliga, nome e informações extras. */
+function AgenteDoCliente({ empresaId, agente, onFeito }) {
+  const { executar, enviando } = useExecutar();
+  const [f, setF] = useState({ nome: agente?.nome || '', instrucoes: agente?.instrucoes || '' });
+  const salvar = async (extra, msg) => { await executar('configurarAgenteCliente', { empresa_id: empresaId, nome: f.nome, instrucoes: f.instrucoes, ...extra }, msg); onFeito(); };
+  return (
+    <div className="card stack" style={{ padding: 12 }}>
+      <strong>Agente de IA de cobrança</strong>
+      {!agente?.ia_configurada && <div className="aviso alerta small">A chave da IA (ANTHROPIC_API_KEY) não está configurada no servidor: o agente não responde até ela ser cadastrada no Render.</div>}
+      <p className="small">{agente?.ativo ? 'Ligado: responde os devedores deste cliente no número dele, manda o link de pagamento ou de negociação (só as condições autorizadas), registra promessas e chama a equipe quando precisa.' : 'Desligado: as mensagens dos devedores ficam para a equipe em Conversas de cobrança.'}</p>
+      <div className="grid g2">
+        <div className="campo"><label>Nome do agente</label><input value={f.nome} maxLength={40} onChange={(ev) => setF((x) => ({ ...x, nome: ev.target.value }))} placeholder="Ex.: Ana" /></div>
+        <div className="campo"><label>Informações para o agente (opcional)</label><textarea value={f.instrucoes} maxLength={1500} onChange={(ev) => setF((x) => ({ ...x, instrucoes: ev.target.value }))} placeholder="Ex.: secretaria atende de 8h às 17h; segunda via na recepção; dúvidas de matrícula pelo (71) 3333-4444" /></div>
+      </div>
+      <div className="row">
+        <button className="btn" disabled={enviando} onClick={() => salvar({}, 'Agente atualizado')}>Salvar</button>
+        <button className={`btn ${agente?.ativo ? 'perigo' : 'prim'}`} disabled={enviando} onClick={() => salvar({ ativo: !agente?.ativo }, agente?.ativo ? 'Agente desligado' : 'Agente ligado')}>{agente?.ativo ? 'Desligar o agente' : 'Ligar o agente'}</button>
+      </div>
     </div>
   );
 }

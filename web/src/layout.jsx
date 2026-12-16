@@ -20,6 +20,7 @@ export const MENU_EMPRESA = [
   { secao: 'Cobrança', itens: [
     { to: '/cobrancas', r: 'Minhas cobranças', p: 'caso.ler_empresa' },
     { to: '/mensagens', r: 'Central de mensagens', p: 'interacao.registrar' },
+    { to: '/conversas', r: 'Conversas no WhatsApp', p: 'interacao.registrar' },
     { to: '/cobranca-hs', r: 'Cobranças Acorly', p: 'caso.ler_empresa' },
     { to: '/carteiras', r: 'Carteiras', p: 'carteira.ler', recurso: 'carteiras' },
     { to: '/negociacoes', r: 'Negociações', p: 'negociacao.ler', contador: 'aprovacoes' },
@@ -54,6 +55,7 @@ export const MENU_HS = [
     { to: '/hs/tarefas', r: 'Tarefas', p: 'tarefa.gerenciar' },
     { to: '/hs/relatorios', r: 'Relatórios', p: 'prestacao.gerar' },
     { to: '/hs/operadores', r: 'Operadores', p: 'caso.distribuir' },
+    { to: '/hs/conversas', r: 'Conversas de cobrança', p: 'interacao.registrar' },
     { to: '/hs/whatsapp', r: 'WhatsApp sem caso', p: 'caso.distribuir' },
   ] },
   { secao: 'Administração Acorly', itens: [

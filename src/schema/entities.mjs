@@ -383,7 +383,8 @@ export const ENTITIES = {
       mens_ativo: b('Mensalidades: lembrete automático ligado', false), mens_dias_antes: n('Mensalidades: dias antes do vencimento para o lembrete'), mens_dias_acorly: n('Mensalidades: dias de atraso para virar cobrança'),
       mens_passar_auto: b('Mensalidades: passar os atrasos para a cobrança da Acorly automaticamente', false), mens_passar_aceite_em: ts('Aceite da passagem automática'), mens_passar_aceite_nome: s('Quem aceitou a passagem automática'), mens_passar_aceite_id: ref('UsuarioPlataforma que aceitou'), mens_passar_texto: s('Texto aceito da passagem automática'),
       asaas_chave_cifrada: s('Chave de API do Asaas da empresa (cifrada)'), asaas_ambiente: e(['sandbox', 'producao'], 'Ambiente do Asaas da empresa'), asaas_webhook_hash: s('SHA-256 do token do webhook do Asaas da empresa'), asaas_conta_nome: s('Nome da conta Asaas'), asaas_conectado_em: ts('Asaas conectado em'),
-      zap_phone_id: s('WhatsApp próprio: phone_number_id'), zap_waba_id: s('WhatsApp próprio: WABA id'), zap_token_cifrado: s('WhatsApp próprio: token (cifrado)'), zap_numero: s('WhatsApp próprio: número'), zap_nome: s('WhatsApp próprio: nome aprovado'), zap_modelo: s('WhatsApp próprio: nome do modelo de lembrete'), zap_conectado_em: ts('WhatsApp próprio conectado em'), retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO'),
+      zap_phone_id: s('WhatsApp próprio: phone_number_id'), zap_waba_id: s('WhatsApp próprio: WABA id'), zap_token_cifrado: s('WhatsApp próprio: token (cifrado)'), zap_numero: s('WhatsApp próprio: número'), zap_nome: s('WhatsApp próprio: nome aprovado'), zap_modelo: s('WhatsApp próprio: nome do modelo de lembrete'), zap_conectado_em: ts('WhatsApp próprio conectado em'),
+      agente_ativo: b('Agente de IA de cobrança ligado no WhatsApp do cliente', false), agente_nome: s('Nome do agente (ex.: Ana)'), agente_instrucoes: s('Informações extras para o agente (horários, contatos, dúvidas frequentes)'), retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO'),
       portal_ativo: b('Portal do devedor ativo', true), portal_desconto_avista_bps: n('Desconto à vista que o devedor pode aceitar sozinho (bps)'), portal_max_parcelas: n('Máximo de pagamentos no parcelamento pelo portal (entrada + parcelas)'), portal_entrada_min_bps: n('Entrada mínima no parcelamento pelo portal (bps)'), portal_parcela_min_centavos: c('Valor mínimo de cada parcela no portal') },
     required: ['empresa_id'],
   },
@@ -406,6 +407,21 @@ export const ENTITIES = {
       divida_id: ref('Divida criada no atraso'), enviada_acorly_em: ts('Passada para a cobrança da Acorly em'), passagem_falha: s('Por que não passou para a Acorly'), segurar: b('Segurar: não passar para a cobrança', false), motivo_cancelamento: s('Motivo do cancelamento'), criada_em: ts('Criada em'),
     },
     required: ['empresa_id', 'devedor_id', 'valor_centavos', 'vencimento', 'status'],
+  },
+  ConversaCobranca: {
+    description: 'Conversa do agente de IA de cobrança com um devedor, no WhatsApp oficial do cliente',
+    properties: {
+      ...EMP, telefone: s('WhatsApp do devedor'), devedor_id: ref('Devedor'), caso_id: ref('CasoCobranca (se houver)'), mensalidade_id: ref('Mensalidade (se houver)'),
+      status: e(['IA', 'HUMANO', 'ENCERRADA'], 'Quem conduz', 'IA'), pendente_ia: b('Esperando resposta do agente', false), respostas_ia: n('Respostas do agente nesta conversa'),
+      ultima_cliente_em: ts('Última mensagem do devedor'), ultima_mensagem_em: ts('Última mensagem'), motivo_humano: s('Por que foi para a equipe'), resumo: s('Resumo do agente'),
+      promessa_data: dt('Data prometida pelo devedor'), assumida_por: ref('UsuarioPlataforma que assumiu'), lida_em: ts('Lida pela equipe em'), criada_em: ts('Criada em'),
+    },
+    required: ['empresa_id', 'telefone', 'status'],
+  },
+  MensagemCobranca: {
+    description: 'Mensagem de uma conversa de cobrança no WhatsApp do cliente',
+    properties: { ...EMP, conversa_id: ref('ConversaCobranca'), de: e(['DEVEDOR', 'AGENTE', 'EQUIPE', 'SISTEMA'], 'Quem escreveu'), texto: s('Texto'), em: ts('Quando'), externo_id: s('Id na Meta'), erro: s('Falha no envio'), autor_id: ref('UsuarioPlataforma (equipe)') },
+    required: ['empresa_id', 'conversa_id', 'de', 'texto'],
   },
   LancamentoExtrato: {
     description: 'Crédito lido do extrato bancário da empresa e a mensalidade que ele pagou (conciliação)',

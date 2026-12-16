@@ -3,6 +3,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 export const MODELO_IA = 'claude-haiku-5-5';
+/** Agente de cobrança no WhatsApp dos clientes: conversa sobre dinheiro com o devedor, por isso o modelo mais capaz. */
+export const MODELO_AGENTE = 'claude-opus-5-5';
 
 /** Formato da resposta da IA (saída estruturada): o texto para o cliente e as decisões. */
 export const ESQUEMA_RESPOSTA = {
@@ -54,6 +56,25 @@ export function criarIA(env = process.env, { Cliente = Anthropic } = {}) {
       const texto = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
       if (r.stop_reason === 'max_tokens') throw new Error('Resposta da IA cortada (max_tokens)');
       return { ...JSON.parse(texto), uso: r.usage };
+    },
+    /**
+     * Agente de cobrança: resposta estruturada (esquema) com o modelo do agente. Se o modelo recusar por segurança,
+     * a própria API refaz o pedido num modelo de reserva (fallbacks "default").
+     */
+    async agente({ sistema, mensagens, esquema, maxTokens = 4000 }) {
+      const modelo = env.IA_MODELO_AGENTE || MODELO_AGENTE;
+      const r = await client.beta.messages.create({
+        model: modelo,
+        max_tokens: maxTokens,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system: sistema,
+        messages: mensagens,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: esquema } },
+      });
+      if (r.stop_reason === 'refusal') return { recusa: true, uso: r.usage, modelo: r.model };
+      if (r.stop_reason === 'max_tokens') throw new Error('Resposta da IA cortada (max_tokens)');
+      return { ...JSON.parse(r.content.filter((b) => b.type === 'text').map((b) => b.text).join('')), uso: r.usage, modelo: r.model || modelo };
     },
     /** Resposta estruturada com um esquema qualquer (copiloto da ligação). */
     async gerar({ sistema, mensagens, esquema, maxTokens = 2000 }) {

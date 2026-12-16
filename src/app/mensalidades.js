@@ -293,8 +293,10 @@ export async function respostaAoLembrete(ctx, empresa_id, devedores, tel, texto)
   if (!alvo) return false;
   const { m, d } = alvo;
   const empresa = await getById(ctx, 'Empresa', empresa_id);
+  if ((await configDe(ctx, empresa_id))?.agente_ativo) return true; // o agente de IA responde e chama a equipe se precisar
   await notificar(ctx, empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_RESPOSTA', titulo: `${d.nome} respondeu ao lembrete`, mensagem: `"${String(texto).slice(0, 300)}" (WhatsApp ${tel}).`, link: '/mensalidades' });
-  const zap = !m.resposta_auto_em && whatsappDoCliente(ctx, await configDe(ctx, empresa_id));
+  const cfgEmp = await configDe(ctx, empresa_id);
+  const zap = !m.resposta_auto_em && !cfgEmp?.agente_ativo && whatsappDoCliente(ctx, cfgEmp);
   if (zap) {
     await ctx.db.Mensalidade.update(m.id, { resposta_auto_em: ctx.now().toISOString() });
     const pago = m.status === 'PAGA';
@@ -582,7 +584,7 @@ export const actions = {
     async run(ctx, input) {
       exigir(input.empresa_id, 'Informe a empresa');
       const cfg = await configDe(ctx, input.empresa_id);
-      return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, phone_number_id: cfg.zap_phone_id, waba_id: cfg.zap_waba_id, modelo: cfg.zap_modelo || MODELO_LEMBRETE, conectado_em: cfg.zap_conectado_em } : { conectado: false };
+      return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, phone_number_id: cfg.zap_phone_id, waba_id: cfg.zap_waba_id, modelo: cfg.zap_modelo || MODELO_LEMBRETE, conectado_em: cfg.zap_conectado_em, agente: { ativo: !!cfg.agente_ativo, nome: cfg.agente_nome || '', instrucoes: cfg.agente_instrucoes || '', ia_configurada: !!ctx.ia?.agente } } : { conectado: false };
     },
   },
 

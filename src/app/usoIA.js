@@ -8,16 +8,20 @@ export const LIMITE_COPILOTO_DIA = 400;
 const diaBR = (d) => new Date(d.getTime() - 3 * 3600e3).toISOString().slice(0, 10);
 
 /** Custo (US$) de uma chamada, a partir do `usage` devolvido pela API. */
-export function custoIA(uso = {}) {
+// Agente de cobrança (Claude Opus 5.5), em US$ por milhão de tokens
+export const PRECO_AGENTE_USD = { entrada: 4, saida: 20, cache_lido: 0.2, cache_criado: 5 };
+
+export function custoIA(uso = {}, modelo = '') {
   const t = { entrada: uso.input_tokens || 0, saida: uso.output_tokens || 0, cache_lido: uso.cache_read_input_tokens || 0, cache_criado: uso.cache_creation_input_tokens || 0 };
-  const usd = Object.entries(t).reduce((soma, [k, v]) => soma + (v * PRECO_IA_USD[k]) / 1e6, 0);
+  const preco = /opus/.test(String(modelo)) ? PRECO_AGENTE_USD : PRECO_IA_USD;
+  const usd = Object.entries(t).reduce((soma, [k, v]) => soma + (v * preco[k]) / 1e6, 0);
   return { ...t, custo_usd: Math.round(usd * 1e7) / 1e7 };
 }
 
-export async function registrarUsoIA(ctx, recurso, uso, usuario_id = null) {
+export async function registrarUsoIA(ctx, recurso, uso, usuario_id = null, modelo = '') {
   const agora = ctx.now();
   const dia = diaBR(agora);
-  return ctx.db.UsoIA.create({ usuario_id, recurso, ...custoIA(uso), em: agora.toISOString(), dia, mes: dia.slice(0, 7) });
+  return ctx.db.UsoIA.create({ usuario_id, recurso, ...custoIA(uso, modelo), em: agora.toISOString(), dia, mes: dia.slice(0, 7) });
 }
 
 /** Resumo do gasto do mês (e de hoje) por recurso. */

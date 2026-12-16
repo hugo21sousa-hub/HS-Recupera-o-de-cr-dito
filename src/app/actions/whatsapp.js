@@ -6,6 +6,7 @@ import { AccessError, ValidationError, getById, find, exigir, carregarCaso, audi
 import { actions as operacoes } from './operacoes.js';
 import { receberMensagemCliente } from '../atendimento.js';
 import { respostaAoLembrete, whatsappDoCliente, configDe, empresaDoNumero } from '../mensalidades.js';
+import { receberMensagemDevedor, agenteDaEmpresa } from '../agenteCobranca.js';
 
 const OPT_OUT = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|nao quero mais|não quero mais)\s*[.!]*\s*$/i;
 
@@ -152,9 +153,10 @@ export async function processarWebhookWhatsApp(ctx, payload) {
         else if (doCliente && devs.length && await respostaAoLembrete(ctx, doCliente.empresa_id, devs, tel, texto)) {
           r.mensalidades = (r.mensalidades || 0) + 1; // responsável respondeu ao lembrete de mensalidade
         } else if (doCliente) {
-          // mensagem no número do cliente sem caso nem lembrete: avisa o cliente (não entra no atendimento da Acorly)
+          // mensagem no número do cliente sem caso nem lembrete: avisa o cliente (não entra no atendimento da Acorly);
+          // se for um devedor dele e o agente de IA estiver ligado, quem responde é o agente
           const nome = (v.contacts || []).find((x) => somenteDigitos(x.wa_id) === tel)?.profile?.name || tel;
-          await notificar(ctx, doCliente.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'WHATSAPP_RECEBIDO', titulo: `Mensagem no seu WhatsApp oficial: ${nome}`, mensagem: `"${String(texto).slice(0, 300)}" (${tel})` });
+          if (!devs.length || !await agenteDaEmpresa(ctx, doCliente.empresa_id)) await notificar(ctx, doCliente.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'WHATSAPP_RECEBIDO', titulo: `Mensagem no seu WhatsApp oficial: ${nome}`, mensagem: `"${String(texto).slice(0, 300)}" (${tel})` });
           r.cliente = (r.cliente || 0) + 1;
         } else if (!devs.length && !enviadas.length) {
           // 3) não é devedor: atendimento comercial (IA qualifica e passa para a equipe)
@@ -165,6 +167,11 @@ export async function processarWebhookWhatsApp(ctx, payload) {
         } else {
           await ctx.db.LogIntegracao.create({ empresa_id: null, integracao: 'WHATSAPP', direcao: 'ENTRADA', status: 'TRIAGEM', data_hora: quando, payload_resumo: JSON.stringify({ de: tel, texto: String(texto).slice(0, 2000), recebido_em: quando }) });
           r.triagem++;
+        }
+        if (doCliente && (caso || devs.length)) {
+          const devedor = caso ? await getById(ctx, 'Devedor', caso.devedor_id) : devs[0];
+          const conv = await receberMensagemDevedor(ctx, { empresa_id: doCliente.empresa_id, devedor, caso, tel, texto, quando, externo_id: m.id });
+          if (conv.pendente_ia) r.agente = (r.agente || 0) + 1;
         }
       }
     }

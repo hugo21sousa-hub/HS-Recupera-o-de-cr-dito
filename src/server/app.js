@@ -31,6 +31,7 @@ import { criarWhatsApp, configWhatsApp } from './whatsapp.js';
 import { criarAsaas, configAsaas, configAsaasEscola } from './asaas.js';
 import { cifrador } from './totp.js';
 import { processarWebhookAsaasEmpresa, mensalidadePublica } from '../app/mensalidades.js';
+import { processarAgenteCobranca } from '../app/agenteCobranca.js';
 import { criarDescadastro, paginaDescadastro } from './descadastro.js';
 import { getById, alterar, notificar } from '../app/context.js';
 import { processarWebhookWhatsApp } from '../app/actions/whatsapp.js';
@@ -120,6 +121,15 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     .then((r) => { if (r.respondidas || r.passadas || r.erros) console.log('[atendimento]', r); }).catch((e) => console.error('[atendimento]', e.message));
   const baixarMidias = () => baixarMidiasPendentes({ transacao, ctxDe: ctxSistema, whatsapp: whatsapp.disponivel ? whatsapp : null, arquivos })
     .then((r) => { if (r.baixadas || r.erros) console.log('[whatsapp] mídias', r); }).catch((e) => console.error('[whatsapp] mídias', e.message));
+  // Agente de IA de cobrança (WhatsApp oficial de cada cliente): responde poucos segundos depois da última mensagem
+  let timerAgente = null;
+  const rodarAgente = () => processarAgenteCobranca({ transacao, ctxDe: ctxSistema, ia })
+    .then((r) => { if (r.respondidas || r.passadas || r.erros) console.log('[agente cobrança]', r); }).catch((e) => console.error('[agente cobrança]', e.message));
+  const agendarAgente = (ms = Number(env.IA_ESPERA_MS ?? 6000)) => {
+    if (timerAgente) clearTimeout(timerAgente);
+    timerAgente = setTimeout(() => { timerAgente = null; rodarAgente(); }, ms);
+    timerAgente.unref?.();
+  };
   const agendarAtendimento = (ms = Number(env.IA_ESPERA_MS ?? 6000)) => {
     if (timerAtendimento) clearTimeout(timerAtendimento);
     timerAtendimento = setTimeout(() => { timerAtendimento = null; rodarAtendimento(); }, ms);
@@ -553,6 +563,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       let payload; try { payload = JSON.parse(bruto.toString('utf8')); } catch { return json(res, 400, { ok: false }); }
       const r = await transacao((pos) => processarWebhookWhatsApp(ctxSistema(pos), payload));
       if (r.atendimento) agendarAtendimento();
+      if (r.agente) agendarAgente();
       if (r.midias) baixarMidias();
       return json(res, 200, { ok: true, ...r });
     }
@@ -766,6 +777,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     const lerCaixa = () => sincronizarCaixa({ caixa: caixaEntrada, transacao, ctxDe: ctxSistema }).then((r) => { if (r && (r.respostas || r.devolvidas || r.nao_quer)) console.log('[sdr] caixa', r); }).catch((e) => console.error('[sdr] caixa', e.message));
     if (caixaEntrada) { setTimeout(lerCaixa, 90e3).unref(); setInterval(lerCaixa, 3600e3).unref(); }
     if (ia && whatsapp.disponivel) setInterval(rodarAtendimento, 5 * 60e3).unref(); // repescagem (falhas de rede)
+    if (ia) setInterval(rodarAgente, 5 * 60e3).unref(); // agente de cobrança: repescagem e mensagens que chegaram fora do horário
     if (whatsapp.disponivel) setInterval(baixarMidias, 10 * 60e3).unref(); // mídias que falharam no download
     // Lembretes das reuniões (véspera e 1 hora antes): a cada 10 minutos, a qualquer hora
     const lembrarReunioes = () => transacao((pos) => lembretesReunioes(ctxSistema(pos))).then((r) => { if (r && (r.vespera || r.uma_hora)) console.log('[reunioes]', r); }).catch((e) => console.error('[reunioes]', e.message));
@@ -777,7 +789,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     timerLembretes = setInterval(lembrar, 3600e3);
     timerLembretes.unref();
   };
-  server.on('close', () => { if (timer) clearInterval(timer); if (timerLembretes) clearInterval(timerLembretes); if (timerAtendimento) clearTimeout(timerAtendimento); });
+  server.on('close', () => { if (timer) clearInterval(timer); if (timerLembretes) clearInterval(timerLembretes); if (timerAtendimento) clearTimeout(timerAtendimento); if (timerAgente) clearTimeout(timerAgente); });
 
   /**
    * Primeiro acesso sem terminal (ex.: Render grátis): com SUPERADMIN_EMAIL definido, cria o superadmin,
