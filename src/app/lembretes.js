@@ -14,6 +14,7 @@ import { emailValido, identificacaoCredor } from '../core/documento.js';
 import { formatBRL } from '../core/money.js';
 import { LIMITE_CONTATOS_DIA } from '../core/compliance.js';
 import { prestacoesDoMes, mesAnterior } from './actions/relatorios.js';
+import { rodarMensalidades } from './mensalidades.js';
 import { dadosPagamentoParcela } from './actions/boletos.js';
 
 export const DIAS_ANTES_MENSALIDADE = 3;
@@ -127,5 +128,5 @@ export async function prestacoesAutomaticas(ctx) {
 export async function rodarLembretes(ctx, { ignorarHorario = false } = {}) {
   const horaBrasilia = (ctx.now().getUTCHours() + 21) % 24;
   if (!ignorarHorario && (horaBrasilia < 9 || horaBrasilia >= 18)) return null;
-  return { mensalidade: await lembretesMensalidade(ctx), teste: await lembretesTeste(ctx), parcelas: await lembretesParcelas(ctx), prestacoes: await prestacoesAutomaticas(ctx), followups: await avisoFollowups(ctx), campanhas: await processarCampanhas(ctx), sdr: await rodarSdr(ctx), contas: await avisoContasPagar(ctx), pilotos: await avisosPilotos(ctx) };
+  return { mensalidade: await lembretesMensalidade(ctx), teste: await lembretesTeste(ctx), parcelas: await lembretesParcelas(ctx), prestacoes: await prestacoesAutomaticas(ctx), followups: await avisoFollowups(ctx), campanhas: await processarCampanhas(ctx), sdr: await rodarSdr(ctx), contas: await avisoContasPagar(ctx), pilotos: await avisosPilotos(ctx), mensalidades: await rodarMensalidades(ctx) };
 }

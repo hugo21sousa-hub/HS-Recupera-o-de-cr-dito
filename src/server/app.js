@@ -28,7 +28,9 @@ import { criarIA } from './ia.js';
 import { processarAtendimentos, baixarMidiasPendentes } from '../app/atendimento.js';
 import { sincronizarCaixa, respostasPendentes, registrarEventoEmail, classificarRespostas } from '../app/sdr.js';
 import { criarWhatsApp, configWhatsApp } from './whatsapp.js';
-import { criarAsaas, configAsaas } from './asaas.js';
+import { criarAsaas, configAsaas, configAsaasEscola } from './asaas.js';
+import { cifrador } from './totp.js';
+import { processarWebhookAsaasEmpresa, mensalidadePublica } from '../app/mensalidades.js';
 import { criarDescadastro, paginaDescadastro } from './descadastro.js';
 import { getById, alterar, notificar } from '../app/context.js';
 import { processarWebhookWhatsApp } from '../app/actions/whatsapp.js';
@@ -98,7 +100,11 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
   // Materiais comerciais que a equipe envia pelo WhatsApp (arquivos públicos do site)
   const MATERIAIS = { CARTA: ['carta-apresentacao-acorly.pdf', 'Carta de apresentação - Acorly.pdf'], MANUAL: ['manual-acorly.pdf', 'Manual do Cliente - Acorly.pdf'] };
   const materialComercial = async (id) => { const m = MATERIAIS[id]; if (!m) return null; try { return { buffer: await readFile(join(webDir, m[0])), mime: 'application/pdf', nome: m[1] }; } catch { return null; } };
-  const integracoes = { email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia, googleAgenda };
+  // Cofre: chaves das empresas (Asaas, WhatsApp próprio) guardadas cifradas no banco
+  const cofre = { ...cifrador(`${segredo}:cofre`), hash: (t) => createHash('sha256').update(String(t)).digest('hex'), token: () => randomBytes(24).toString('hex') };
+  const asaasDe = (chave, ambiente) => criarAsaas({ config: configAsaasEscola({ chave, ambiente }), fetchImpl: fetchImpl || fetch });
+  const whatsappDe = ({ token, phoneId }) => criarWhatsApp({ config: { token, phoneId, versao: whatsCfg?.versao || env.WHATSAPP_API_VERSION || 'v21.0', base: whatsCfg?.base || 'https://graph.facebook.com' }, fetchImpl: fetchImpl || fetch });
+  const integracoes = { cofre, asaasDe, whatsappDe, modeloLembrete: env.WHATSAPP_MODELO_LEMBRETE || 'lembrete_mensalidade', wabaAcorly: env.WHATSAPP_WABA_ID || null, email, descadastro, urlBase, manualCliente, materialComercial, contato: { email: env.CONTATO_EMAIL || 'contato@acorly.com.br', whatsapp: env.CONTATO_WHATSAPP || WHATSAPP_ACORLY }, whatsapp: whatsapp.disponivel ? whatsapp : null, asaas: asaas.disponivel ? asaas : null, caixaEntrada, ia, googleAgenda };
 
   /** Executa em transação; efeitos externos (e-mails) só depois do COMMIT. */
   async function transacao(fn) {
@@ -512,7 +518,7 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
     if (req.method === 'GET' && url.pathname.startsWith('/api/publico/pagar/')) {
       // Página pública de pagamento de uma parcela (Pix gerado com a chave do credor); sem dados do devedor
       const token = url.pathname.split('/').pop();
-      const r = await transacao(async (pos) => ({ status: 200, body: { ok: true, data: await pagamentoPublico(ctxSistema(pos), token) } }));
+      const r = await transacao(async (pos) => ({ status: 200, body: { ok: true, data: (await pagamentoPublico(ctxSistema(pos), token)) || (await mensalidadePublica(ctxSistema(pos), token)) } }));
       if (!r.body.data) return json(res, 404, { ok: false, error: 'Link de pagamento inválido.' });
       return json(res, 200, r.body, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
     }
@@ -549,6 +555,22 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       if (r.atendimento) agendarAtendimento();
       if (r.midias) baixarMidias();
       return json(res, 200, { ok: true, ...r });
+    }
+    if (req.method === 'POST' && /^\/webhooks\/asaas-empresa\/[A-Za-z0-9_-]{3,60}$/.test(url.pathname)) {
+      // Asaas da empresa cliente: pagamento de mensalidade recebido = baixa automática
+      const empresa_id = url.pathname.split('/').pop();
+      const token = String(req.headers['asaas-access-token'] || '');
+      const bruto = await lerCorpo(req, 1024 * 1024);
+      let ev; try { ev = JSON.parse(bruto.toString('utf8')); } catch { return json(res, 400, { ok: false }); }
+      const r = await transacao(async (pos) => {
+        const ctx = ctxSistema(pos);
+        const cfg = (await db.ConfiguracaoEmpresa.filter({ empresa_id }))[0];
+        if (!token || !cfg?.asaas_webhook_hash) return { status: 401 };
+        const a = Buffer.from(cofre.hash(token)); const b = Buffer.from(cfg.asaas_webhook_hash);
+        if (a.length !== b.length || !timingSafeEqual(a, b)) return { status: 401 };
+        return { status: 200, data: await processarWebhookAsaasEmpresa(ctx, empresa_id, ev) };
+      });
+      return json(res, r.status, { ok: r.status === 200, ...(r.data || {}) });
     }
     if (rota === 'POST /webhooks/asaas') {
       if (!asaas.disponivel || !asaas.webhookValido(req.headers['asaas-access-token'])) return json(res, 401, { ok: false });

@@ -1,0 +1,171 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cenario, cpf } from './helpers.js';
+import { rodarMensalidades, processarWebhookAsaasEmpresa, mensalidadePublica, respostaAoLembrete, vencimentoNoMes } from '../src/app/mensalidades.js';
+import { processarWebhookWhatsApp } from '../src/app/actions/whatsapp.js';
+
+const SISTEMA = { id: 'sistema', nome: 'Sistema', email: 'sistema', perfil: 'SISTEMA', status: 'ATIVO' };
+const PIX = '11222333000181';
+
+function zapFalso() {
+  const enviados = [];
+  return { enviados, disponivel: true, enviarModelo: async (para, nome, idioma, params) => { enviados.push({ para, nome, params }); return `wamid.${enviados.length}`; }, enviarTexto: async (para, texto) => { enviados.push({ para, texto }); return 'wamid.t'; } };
+}
+const cofreFalso = { cifrar: (t) => `c:${t}`, decifrar: (t) => String(t).slice(2), hash: (t) => `h:${t}`, token: () => 'tok123' };
+
+async function rodar(t, quando, extras = {}) {
+  const pos = [];
+  const ctx = { db: t.db, user: SISTEMA, authEmail: 'sistema', now: () => new Date(quando), urlBase: 'https://acorly.com.br', aposConfirmar: pos, ...extras };
+  const r = await rodarMensalidades(ctx);
+  for (const f of pos) await f();
+  return r;
+}
+
+async function preparar() {
+  const t = await cenario();
+  const A = t.empresas.A;
+  await t.db.Empresa.update(A.empresa.id, { pix_chave: PIX, pix_nome: 'Loja A', pix_cidade: 'Salvador' });
+  return { t, A };
+}
+
+test('vencimento no mês respeita o último dia', () => {
+  assert.equal(vencimentoNoMes('2027-02', 28), '2027-02-28');
+  assert.equal(vencimentoNoMes('2026-12', 5), '2026-12-05');
+});
+
+test('mensalidade recorrente: gera o mês, lembra 2 dias antes com Pix, atrasa e passa para a Acorly', async () => {
+  const { t, A } = await preparar();
+  assert.match((await t.falha(A.adm, 'configurarMensalidades', { passar_auto: true }, 422)).error, /confirme a autorização/);
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true, passar_auto: true, aceite: true });
+  const { devedor } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Maria Souza', cpf_cnpj: cpf(91), whatsapp: '71988887777', descricao: 'Mensalidade - Ana (5º ano)', valor_centavos: 85000, dia_vencimento: 15 });
+  const ms = (await t.db.Mensalidade.filter({ devedor_id: devedor.id })).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  assert.deepEqual(ms.map((m) => m.vencimento), ['2026-11-15', '2026-12-15']);
+  assert.equal(ms[0].status, 'A_VENCER');
+
+  // visualizador não cadastra; outra empresa não mexe
+  await t.falha(A.vis, 'salvarClienteMensalidade', { nome: 'X', cpf_cnpj: cpf(92), valor_centavos: 100, dia_vencimento: 5 }, 403);
+  await t.falha(t.empresas.B.adm, 'marcarMensalidadePaga', { mensalidade_id: ms[0].id }, 404);
+
+  // 3 dias antes: nada; 2 dias antes: lembrete com o link de pagamento
+  const zap = zapFalso();
+  assert.equal((await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap })).lembretes, 0);
+  assert.equal((await rodar(t, '2026-11-13T14:00:00Z', { whatsapp: zap })).lembretes, 1);
+  assert.equal(zap.enviados.length, 1);
+  const env = zap.enviados[0];
+  assert.equal(env.para, '5571988887777');
+  assert.equal(env.nome, 'lembrete_mensalidade');
+  assert.deepEqual(env.params.slice(0, 5).map((x) => x.replace(/\s/g, ' ')), ['Maria', 'Loja A', 'a mensalidade de novembro', '15/11/2026', 'R$ 850,00']);
+  assert.match(env.params[5], /^https:\/\/acorly\.com\.br\/pagar\/[a-z0-9]+$/);
+  let m = await t.db.Mensalidade.filter({ id: ms[0].id }).then((x) => x[0]);
+  assert.equal(m.forma, 'PIX_CHAVE');
+  assert.equal(m.mensagem_id, 'wamid.1');
+  const pub = await mensalidadePublica({ db: t.db, now: () => new Date('2026-11-13T14:00:00Z') }, m.token_publico);
+  assert.equal(pub.credor, 'Loja A');
+  assert.equal(pub.valor_centavos, 85000);
+  assert.match(pub.pix_copia_cola, /^000201/);
+  // não repete
+  assert.equal((await rodar(t, '2026-11-14T14:00:00Z', { whatsapp: zap })).lembretes, 0);
+
+  // venceu e não pagou: atrasada; no 5º dia vira dívida e vai para a cobrança da Acorly
+  assert.equal((await rodar(t, '2026-11-16T14:00:00Z', { whatsapp: zap })).atrasadas, 1);
+  assert.equal((await rodar(t, '2026-11-19T14:00:00Z', { whatsapp: zap })).com_acorly, 0);
+  const r = await rodar(t, '2026-11-20T14:00:00Z', { whatsapp: zap });
+  assert.equal(r.com_acorly, 1);
+  m = (await t.db.Mensalidade.filter({ id: ms[0].id }))[0];
+  assert.equal(m.status, 'COM_ACORLY');
+  const div = (await t.db.Divida.filter({ id: m.divida_id }))[0];
+  assert.equal(div.valor_original_centavos, 85000);
+  assert.equal(div.modalidade_cobranca, 'HS_GERENCIADA');
+  assert.equal((await t.db.CasoCobranca.filter({ divida_id: div.id }))[0].status_operacional, 'AGUARDANDO_VALIDACAO');
+  assert.ok((await t.db.Notificacao.filter({ empresa_id: A.empresa.id })).some((n) => n.tipo === 'MENSALIDADES_ATRASADAS'));
+
+  const painel = await t.ok(A.fin, 'painelMensalidades');
+  assert.equal(painel.mes.com_acorly.qtd, 1);
+  assert.equal(painel.configuracao.passar_auto, true);
+});
+
+test('sem passagem automática: atraso vira dívida da própria empresa; segurar e baixa manual impedem a cobrança', async () => {
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true, dias_acorly: 3 });
+  const a = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'João Lima', cpf_cnpj: cpf(93), whatsapp: '71977776666', descricao: 'Curso de inglês', valor_centavos: 30000, vencimento: '2026-11-12' });
+  const b = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Rita Alves', cpf_cnpj: cpf(94), whatsapp: '71966665555', descricao: 'Curso de inglês', valor_centavos: 30000, vencimento: '2026-11-12' });
+  const c = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Caio Reis', cpf_cnpj: cpf(95), whatsapp: '71955554444', descricao: 'Curso de inglês', valor_centavos: 30000, vencimento: '2026-11-12' });
+  await t.ok(A.fin, 'segurarMensalidade', { mensalidade_id: b.mensalidade.id });
+  await t.ok(A.fin, 'marcarMensalidadePaga', { mensalidade_id: c.mensalidade.id });
+  await rodar(t, '2026-11-16T14:00:00Z', { whatsapp: zapFalso() });
+  const [ma, mb, mc] = await Promise.all([a, b, c].map(async (x) => (await t.db.Mensalidade.filter({ id: x.mensalidade.id }))[0]));
+  assert.equal(ma.status, 'ATRASADA');
+  assert.ok(ma.divida_id, 'virou dívida');
+  assert.equal((await t.db.Divida.filter({ id: ma.divida_id }))[0].modalidade_cobranca, 'AUTOCONTRATADA');
+  assert.ok(!mb.divida_id, 'segurada');
+  assert.equal(mc.status, 'PAGA');
+  assert.equal(mc.baixa, 'MANUAL');
+});
+
+test('Asaas da escola: conecta, cria a cobrança no lembrete e dá baixa pelo webhook', async () => {
+  const { t, A } = await preparar();
+  const chamadas = [];
+  const asaasFalso = (chave, ambiente) => ({
+    saldo: async () => { chamadas.push(['saldo', chave, ambiente]); return { balance: 0 }; },
+    dadosConta: async () => ({ companyName: 'Loja A Ltda' }),
+    criarWebhook: async (w) => { chamadas.push(['webhook', w]); return { id: 'wh1' }; },
+    criarClienteSemAvisos: async (c) => { chamadas.push(['cliente', c]); return { id: 'cus_1' }; },
+    criarCobranca: async (c) => { chamadas.push(['cobranca', c]); return { id: 'pay_1', invoiceUrl: 'https://www.asaas.com/i/pay_1', bankSlipUrl: 'https://www.asaas.com/b/pay_1' }; },
+    cobranca: async () => ({ status: 'PENDING' }),
+  });
+  t.estado.extras = { cofre: cofreFalso, asaasDe: asaasFalso, urlBase: 'https://acorly.com.br' };
+  const r = await t.ok(A.adm, 'conectarAsaasEmpresa', { chave: '$aact_prod_000000000000000000000000000000', ambiente: 'producao' });
+  assert.equal(r.conta, 'Loja A Ltda');
+  const wh = chamadas.find((c) => c[0] === 'webhook')[1];
+  assert.equal(wh.url, `https://acorly.com.br/webhooks/asaas-empresa/${A.empresa.id}`);
+  const cfg = (await t.db.ConfiguracaoEmpresa.filter({ empresa_id: A.empresa.id }))[0];
+  assert.equal(cfg.asaas_chave_cifrada, 'c:$aact_prod_000000000000000000000000000000');
+  assert.equal(cfg.asaas_webhook_hash, 'h:tok123');
+  assert.ok(!JSON.stringify(await t.db.HistoricoAuditoria.filter({})).includes('aact_'), 'chave fora da auditoria');
+
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
+  const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Paula Dias', cpf_cnpj: cpf(96), whatsapp: '71944443333', descricao: 'Matrícula 2027', valor_centavos: 50000, vencimento: '2026-11-13' });
+  const zap = zapFalso();
+  await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap, cofre: cofreFalso, asaasDe: asaasFalso });
+  assert.equal(zap.enviados[0].params[5], 'https://www.asaas.com/i/pay_1');
+  assert.deepEqual(chamadas.find((c) => c[0] === 'cobranca')[1].valorCentavos, 50000);
+  let m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  assert.equal(m.forma, 'ASAAS');
+
+  const ctx = { db: t.db, user: SISTEMA, now: () => new Date('2026-11-13T15:00:00Z'), aposConfirmar: [] };
+  assert.equal((await processarWebhookAsaasEmpresa(ctx, t.empresas.B.empresa.id, { event: 'PAYMENT_RECEIVED', payment: { id: 'pay_1', value: 500 } })).ignorado, true, 'cobrança de outra empresa');
+  assert.equal((await processarWebhookAsaasEmpresa(ctx, A.empresa.id, { event: 'PAYMENT_RECEIVED', payment: { id: 'pay_1', value: 500, paymentDate: '2026-11-13' } })).baixa, true);
+  m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  assert.equal(m.status, 'PAGA');
+  assert.equal(m.baixa, 'ASAAS');
+  assert.equal(m.pago_valor_centavos, 50000);
+});
+
+test('responsável responde ao lembrete no WhatsApp da Acorly: resposta automática e aviso à escola', async () => {
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
+  await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Carla Nunes', cpf_cnpj: cpf(97), whatsapp: '71933332222', descricao: 'Mensalidade', valor_centavos: 70000, vencimento: '2026-11-13' });
+  const zap = zapFalso();
+  await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: zap });
+  const pos = [];
+  const ctx = { db: t.db, user: SISTEMA, now: () => new Date('2026-11-12T16:00:00Z'), whatsapp: zap, aposConfirmar: pos };
+  const r = await processarWebhookWhatsApp(ctx, { entry: [{ changes: [{ value: { messages: [{ id: 'm1', from: '5571933332222', type: 'text', text: { body: 'Já paguei ontem' } }] } }] }] });
+  for (const f of pos) await f();
+  assert.equal(r.mensalidades, 1);
+  assert.match(zap.enviados.at(-1).texto, /lembretes de pagamento em nome da Loja A/);
+  assert.ok((await t.db.Notificacao.filter({ empresa_id: A.empresa.id })).some((n) => n.tipo === 'MENSALIDADE_RESPOSTA' && /Já paguei/.test(n.mensagem)));
+  assert.equal(await respostaAoLembrete(ctx, [], '5571900000000', 'oi'), false);
+});
+
+test('ligar o lembrete exige forma de pagamento; importação para no limite do plano', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  assert.match((await t.falha(A.adm, 'configurarMensalidades', { ativo: true }, 422)).error, /chave Pix/);
+  const r = await t.ok(A.adm, 'importarMensalidades', { linhas: [
+    { nome: 'Ana', cpf_cnpj: cpf(98), whatsapp: '71922221111', descricao: 'Mensalidade', valor_centavos: 40000, dia_vencimento: 20 },
+    { nome: 'Bia', cpf_cnpj: '123', whatsapp: '71922221112', valor_centavos: 40000, dia_vencimento: 20 },
+    { nome: 'Cid', cpf_cnpj: cpf(99), whatsapp: '71922221113', valor_centavos: 40000, dia_vencimento: 40 },
+  ] });
+  assert.equal(r.importadas, 1);
+  assert.equal(r.erros.length, 2);
+});

@@ -35,6 +35,7 @@ import { Conteudo } from './pages/conteudo.jsx';
 import { IndicadoresNegocio } from './pages/negocio.jsx';
 import { FinanceiroHS } from './pages/financeiroHS.jsx';
 import { Usuarios, Contratos, Assinatura, Configuracoes, MinhaConta, Modelos } from './pages/gestao.jsx';
+import { Mensalidades } from './pages/mensalidades.jsx';
 import { TriagemWhatsApp } from './pages/hs.jsx';
 import { Empresas, EmpresasAtendidas, CarteirasRecebidas, Validacao, Distribuicao, MeusCasos, TodosCasos, Interacoes, Tarefas, Operadores, ContratosHS, Planos, Auditoria } from './pages/hs.jsx';
 
@@ -112,6 +113,7 @@ function Raiz() {
         {!s.ehHS && <>
           <Route path="/hoje" element={P('interacao.registrar', <CobrarHoje />)} />
           <Route path="/painel" element={P('relatorio.empresa', <PainelEmpresa />)} />
+          <Route path="/mensalidades" element={P('divida.ler', <Mensalidades />)} />
           <Route path="/devedores" element={P('devedor.ler', <Devedores />)} />
           <Route path="/devedores/:id" element={P('devedor.ler', <DevedorDetalhe />)} />
           <Route path="/dividas" element={P('divida.ler', <Dividas />)} />

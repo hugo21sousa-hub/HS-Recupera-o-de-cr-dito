@@ -88,6 +88,9 @@ export function criarWhatsApp({ config, fetchImpl = fetch } = {}) {
     registrar: (pin) => graph('POST', `${config.phoneId}/register`, { messaging_product: 'whatsapp', pin: String(pin) }),
     /** Liga a conta do WhatsApp (WABA) ao app, para o webhook receber as mensagens. */
     assinarApp: (wabaId) => graph('POST', `${wabaId}/subscribed_apps`),
+    /** Modelos de mensagem da conta (WABA): criar e consultar a aprovação. */
+    criarModelo: (wabaId, def) => graph('POST', `${wabaId}/message_templates`, def),
+    modelo: (wabaId, nome) => graph('GET', `${wabaId}/message_templates?name=${encodeURIComponent(nome)}&fields=name,status,category,language`),
     enviarTexto: (para, texto) => postar({ messaging_product: 'whatsapp', recipient_type: 'individual', to: para, type: 'text', text: { preview_url: false, body: texto } }),
     enviarModelo: (para, nome, idioma, parametros) => postar({
       messaging_product: 'whatsapp', to: para, type: 'template',

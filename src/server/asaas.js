@@ -10,6 +10,11 @@ export function configAsaas(env = process.env) {
   };
 }
 
+/** Conta Asaas da própria empresa cliente (mensalidades dos clientes dela): o dinheiro cai na conta da empresa. */
+export function configAsaasEscola({ chave, ambiente }) {
+  return { chave, base: ambiente === 'producao' ? 'https://api.asaas.com/v3' : 'https://api-sandbox.asaas.com/v3', webhookToken: '', ambiente: ambiente === 'producao' ? 'producao' : 'sandbox' };
+}
+
 export function criarAsaas({ config, fetchImpl = fetch } = {}) {
   async function req(metodo, caminho, corpo) {
     let r;
@@ -57,5 +62,17 @@ export function criarAsaas({ config, fetchImpl = fetch } = {}) {
       return notifications.length;
     },
     webhookValido: (token) => !!config?.webhookToken && token === config.webhookToken,
+    // ---- Conta da empresa cliente (mensalidades) ----
+    saldo: () => req('GET', '/finance/balance'),
+    dadosConta: () => req('GET', '/myAccount/commercialInfo'),
+    /** Cliente da empresa no Asaas, sem os avisos do próprio Asaas (o lembrete sai pelo WhatsApp da Acorly/da empresa). */
+    criarClienteSemAvisos: ({ nome, cpfCnpj, email, telefone, referencia }) => req('POST', '/customers', { name: nome, cpfCnpj, email: email || undefined, mobilePhone: telefone || undefined, externalReference: referencia, notificationDisabled: true }),
+    /** Cobrança avulsa: o pagador escolhe Pix, boleto ou cartão na fatura do Asaas. */
+    criarCobranca: ({ cliente, valorCentavos, vencimento, descricao, referencia }) => req('POST', '/payments', { customer: cliente, billingType: 'UNDEFINED', value: reais(valorCentavos), dueDate: vencimento, description: descricao, externalReference: referencia }),
+    cobranca: (id) => req('GET', `/payments/${encodeURIComponent(id)}`),
+    criarWebhook: ({ url, email, token }) => req('POST', '/webhooks', {
+      name: 'Acorly - mensalidades', url, email, enabled: true, interrupted: false, authToken: token, sendType: 'SEQUENTIALLY',
+      events: ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED_IN_CASH_UNDONE', 'PAYMENT_REFUNDED', 'PAYMENT_DELETED'],
+    }),
   };
 }

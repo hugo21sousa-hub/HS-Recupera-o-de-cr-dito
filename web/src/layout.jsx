@@ -11,6 +11,7 @@ import { Bell, Lock, Menu, ExternalLink } from 'lucide-react';
 export const MENU_EMPRESA = [
   { secao: 'Visão geral', itens: [{ to: '/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' }, { to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' }] },
   { secao: 'Cadastros', itens: [
+    { to: '/mensalidades', r: 'Mensalidades', p: 'divida.ler' },
     { to: '/devedores', r: 'Clientes e devedores', p: 'devedor.ler' },
     { to: '/dividas', r: 'Dívidas', p: 'divida.ler' },
     { to: '/parcelas', r: 'Parcelas', p: 'divida.ler' },

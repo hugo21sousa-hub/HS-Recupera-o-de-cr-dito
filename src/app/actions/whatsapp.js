@@ -5,6 +5,7 @@ import { formatBRL } from '../../core/money.js';
 import { AccessError, ValidationError, getById, find, exigir, carregarCaso, auditar, notificar, paginar, requirePerm } from '../context.js';
 import { actions as operacoes } from './operacoes.js';
 import { receberMensagemCliente } from '../atendimento.js';
+import { respostaAoLembrete } from '../mensalidades.js';
 
 const OPT_OUT = /^\s*(parar|pare|sair|stop|cancelar|descadastrar|nao quero mais|não quero mais)\s*[.!]*\s*$/i;
 
@@ -147,6 +148,8 @@ export async function processarWebhookWhatsApp(ctx, payload) {
           await receberMensagemCliente(ctx, { telefone: tel, texto, quando, nome, externo_id: m.id, midia });
           if (midia) r.midias = (r.midias || 0) + 1;
           r.atendimento = (r.atendimento || 0) + 1;
+        } else if (devs.length && await respostaAoLembrete(ctx, devs, tel, texto)) {
+          r.mensalidades = (r.mensalidades || 0) + 1; // responsável respondeu ao lembrete de mensalidade
         } else {
           await ctx.db.LogIntegracao.create({ empresa_id: null, integracao: 'WHATSAPP', direcao: 'ENTRADA', status: 'TRIAGEM', data_hora: quando, payload_resumo: JSON.stringify({ de: tel, texto: String(texto).slice(0, 2000), recebido_em: quando }) });
           r.triagem++;

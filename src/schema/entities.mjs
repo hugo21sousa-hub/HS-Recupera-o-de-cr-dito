@@ -77,7 +77,7 @@ export const ENTITIES = {
     properties: {
       ...EMP, nome: s('Nome / razão social'), tipo_pessoa: e(['PF', 'PJ'], 'Tipo de pessoa'), cpf_cnpj: s('CPF/CNPJ (dígitos)'), telefone: s('Telefone'), whatsapp: s('WhatsApp'),
       email: s('E-mail'), endereco: s('Endereço'), observacoes: s('Observações'), canal_preferido: s('Canal preferido'), base_legal: s('Base legal do tratamento', { default: 'EXERCICIO_REGULAR_DIREITO_CREDITO' }),
-      nao_contatar: b('Pediu interrupção de contato'), motivo_nao_contatar: s('Motivo/registro do pedido'), nao_contatar_email: b('Pediu para não receber e-mails'), email_descadastrado_em: ts('Quando pediu para não receber e-mails'),
+      nao_contatar: b('Pediu interrupção de contato'), motivo_nao_contatar: s('Motivo/registro do pedido'), nao_contatar_email: b('Pediu para não receber e-mails'), email_descadastrado_em: ts('Quando pediu para não receber e-mails'), asaas_cliente_id: s('Id do cliente no Asaas da empresa'),
       status: e(['ATIVO', 'INATIVO', 'ANONIMIZADO'], 'Status', 'ATIVO'), data_anonimizacao: ts('Anonimização'),
     },
     required: ['empresa_id', 'nome', 'tipo_pessoa', 'cpf_cnpj'],
@@ -379,9 +379,33 @@ export const ENTITIES = {
   },
   ConfiguracaoEmpresa: {
     description: 'Configurações da empresa (retenção, DPO, regras)',
-    properties: { ...EMP, retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO'),
+    properties: { ...EMP,
+      mens_ativo: b('Mensalidades: lembrete automático ligado', false), mens_dias_antes: n('Mensalidades: dias antes do vencimento para o lembrete'), mens_dias_acorly: n('Mensalidades: dias de atraso para virar cobrança'),
+      mens_passar_auto: b('Mensalidades: passar os atrasos para a cobrança da Acorly automaticamente', false), mens_passar_aceite_em: ts('Aceite da passagem automática'), mens_passar_aceite_nome: s('Quem aceitou a passagem automática'), mens_passar_aceite_id: ref('UsuarioPlataforma que aceitou'), mens_passar_texto: s('Texto aceito da passagem automática'),
+      asaas_chave_cifrada: s('Chave de API do Asaas da empresa (cifrada)'), asaas_ambiente: e(['sandbox', 'producao'], 'Ambiente do Asaas da empresa'), asaas_webhook_hash: s('SHA-256 do token do webhook do Asaas da empresa'), asaas_conta_nome: s('Nome da conta Asaas'), asaas_conectado_em: ts('Asaas conectado em'),
+      zap_phone_id: s('WhatsApp próprio: phone_number_id'), zap_waba_id: s('WhatsApp próprio: WABA id'), zap_token_cifrado: s('WhatsApp próprio: token (cifrado)'), zap_numero: s('WhatsApp próprio: número'), zap_nome: s('WhatsApp próprio: nome aprovado'), zap_modelo: s('WhatsApp próprio: nome do modelo de lembrete'), zap_conectado_em: ts('WhatsApp próprio conectado em'), retencao_meses_apos_quitacao: n('Retenção após quitação (meses)'), exigir_documento_hs: b('Exigir documento para encaminhar ao Acorly', false), encarregado_dpo_nome: s('Encarregado (DPO)'), encarregado_dpo_email: s('E-mail do DPO'),
       portal_ativo: b('Portal do devedor ativo', true), portal_desconto_avista_bps: n('Desconto à vista que o devedor pode aceitar sozinho (bps)'), portal_max_parcelas: n('Máximo de pagamentos no parcelamento pelo portal (entrada + parcelas)'), portal_entrada_min_bps: n('Entrada mínima no parcelamento pelo portal (bps)'), portal_parcela_min_centavos: c('Valor mínimo de cada parcela no portal') },
     required: ['empresa_id'],
+  },
+  ContratoMensalidade: {
+    description: 'Mensalidade recorrente de um cliente da empresa (gera uma cobrança por mês)',
+    properties: {
+      ...EMP, devedor_id: ref('Devedor (responsável financeiro)'), descricao: s('Descrição (ex.: Mensalidade - Ana, 5º ano)'), valor_centavos: c('Valor mensal'), dia_vencimento: n('Dia do vencimento (1 a 28)'),
+      inicio: dt('Primeiro vencimento possível'), fim: dt('Último vencimento (opcional)'), status: e(['ATIVO', 'ENCERRADO'], 'Status', 'ATIVO'), criado_em: ts('Criado em'),
+    },
+    required: ['empresa_id', 'devedor_id', 'valor_centavos', 'dia_vencimento', 'status'],
+  },
+  Mensalidade: {
+    description: 'Cobrança a vencer de um cliente da empresa: lembrete antes do vencimento, baixa e passagem para a cobrança',
+    properties: {
+      ...EMP, devedor_id: ref('Devedor'), contrato_id: ref('ContratoMensalidade (vazio = avulsa)'), competencia: s('Mês de referência AAAA-MM'), descricao: s('Descrição'), valor_centavos: c('Valor'), vencimento: dt('Vencimento'),
+      status: e(['A_VENCER', 'PAGA', 'ATRASADA', 'COM_ACORLY', 'CANCELADA'], 'Situação', 'A_VENCER'), forma: e(['ASAAS', 'PIX_CHAVE', 'NENHUMA'], 'Forma de pagamento'),
+      pix_copia_cola: s('Pix copia e cola'), link_pagamento: s('Link de pagamento'), boleto_url: s('Link do boleto'), asaas_cobranca_id: s('Id da cobrança no Asaas da empresa'), token_publico: s('Token da página de pagamento'), txid: s('Identificador do Pix'),
+      lembrete_em: ts('Lembrete enviado em'), lembrete_canal: s('Canal do lembrete'), lembrete_falha: s('Falha no lembrete'), mensagem_id: s('Id da mensagem no WhatsApp'), resposta_auto_em: ts('Resposta automática ao responsável enviada em'),
+      pago_em: ts('Pago em'), pago_valor_centavos: c('Valor pago'), baixa: e(['MANUAL', 'ASAAS'], 'Como foi a baixa'), baixa_por: s('Quem deu baixa'),
+      divida_id: ref('Divida criada no atraso'), enviada_acorly_em: ts('Passada para a cobrança da Acorly em'), passagem_falha: s('Por que não passou para a Acorly'), segurar: b('Segurar: não passar para a cobrança', false), motivo_cancelamento: s('Motivo do cancelamento'), criada_em: ts('Criada em'),
+    },
+    required: ['empresa_id', 'devedor_id', 'valor_centavos', 'vencimento', 'status'],
   },
   LogIntegracao: {
     description: 'Logs de integrações externas (futuro)',

@@ -1,0 +1,630 @@
+// Mensalidades: a empresa (ex.: escola) cadastra os clientes e o que cada um paga por mês.
+// O sistema manda o lembrete pelo WhatsApp alguns dias antes do vencimento, com o link de pagamento,
+// controla quem pagou (baixa automática pelo Asaas da empresa ou manual) e, depois de alguns dias de atraso,
+// transforma a mensalidade em dívida e passa para a cobrança da Acorly (se a empresa autorizou).
+// O dinheiro sempre vai direto para a conta da empresa. Os custos da Meta são da empresa.
+import { somenteDigitos, telefoneBR, emailValido } from '../core/documento.js';
+import { formatBRL } from '../core/money.js';
+import { brCodePix, txidPix } from '../core/pix.js';
+import {
+  AccessError, ValidationError, requirePerm, getById, find, criar, alterar, auditar, notificar, empresaAlvo, paginar, exigir,
+} from './context.js';
+import { criarDevedorInterno, criarDividaInterna } from './actions/devedores.js';
+import { actions as carteiras } from './actions/carteiras.js';
+
+export const DIAS_ANTES_PADRAO = 2;
+export const DIAS_ACORLY_PADRAO = 5;
+export const MODELO_LEMBRETE = 'lembrete_mensalidade';
+const ABERTAS = ['A_VENCER', 'ATRASADA'];
+export const TEXTO_PASSAGEM = 'Autorizo a HS Recuperação de Crédito (Acorly) a cobrar, de forma extrajudicial e cordial, em nome da minha empresa, as mensalidades que continuarem sem pagamento depois do prazo configurado, nos limites da minha última autorização de cobrança (ou, sem ela, até 20% de desconto, 6 parcelas e entrada mínima de 10%). O pagamento continua indo direto para a conta da minha empresa, e a comissão da Acorly incide somente sobre o que for recuperado. Posso desligar a passagem automática a qualquer momento.';
+
+/** Texto do modelo de lembrete (categoria Utilidade) que precisa ser aprovado pela Meta. */
+export const CORPO_MODELO = 'Olá, {{1}}! Aqui é da {{2}}. Passando para lembrar que {{3}} vence em {{4}}, no valor de {{5}}. Para pagar com Pix ou boleto, use este link: {{6}} Se já pagou, por favor desconsidere esta mensagem. Obrigado!';
+export const EXEMPLO_MODELO = ['Maria', 'Escola Exemplo', 'a mensalidade de dezembro', '10/12/2026', 'R$ 850,00', 'https://acorly.com.br/pagar/exemplo'];
+export const definicaoModelo = (nome = MODELO_LEMBRETE) => ({
+  name: nome, language: 'pt_BR', category: 'UTILITY',
+  components: [{ type: 'BODY', text: CORPO_MODELO, example: { body_text: [EXEMPLO_MODELO] } }],
+});
+
+const hojeDe = (ctx) => new Date(ctx.now().getTime() - 3 * 3600e3).toISOString().slice(0, 10); // dia em Brasília
+const somaDias = (iso, d) => new Date(Date.parse(`${iso}T12:00:00Z`) + d * 864e5).toISOString().slice(0, 10);
+const dataBR = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem';
+const nomeEmpresa = (e) => e?.nome_fantasia || e?.razao_social || 'sua escola';
+const novoToken = () => { const b = new Uint8Array(18); globalThis.crypto.getRandomValues(b); return [...b].map((x) => x.toString(36).padStart(2, '0')).join('').slice(0, 24); };
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** Vencimento do mês (AAAA-MM) no dia escolhido, sem passar do último dia do mês. */
+export function vencimentoNoMes(competencia, dia) {
+  const [a, m] = competencia.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return `${competencia}-${String(Math.min(dia, ultimo)).padStart(2, '0')}`;
+}
+const proximoMes = (comp) => { const [a, m] = comp.split('-').map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`; };
+
+// ---------------- Configuração ----------------
+export async function configDe(ctx, empresa_id) {
+  return (await find(ctx, 'ConfiguracaoEmpresa', { empresa_id }))[0] || null;
+}
+async function garantirConfig(ctx, empresa_id) {
+  return (await configDe(ctx, empresa_id)) || ctx.db.ConfiguracaoEmpresa.create({ empresa_id });
+}
+const diasAntes = (cfg) => (Number.isInteger(cfg?.mens_dias_antes) ? cfg.mens_dias_antes : DIAS_ANTES_PADRAO);
+const diasAcorly = (cfg) => (Number.isInteger(cfg?.mens_dias_acorly) ? cfg.mens_dias_acorly : DIAS_ACORLY_PADRAO);
+
+function asaasDaEmpresa(ctx, cfg) {
+  if (!cfg?.asaas_chave_cifrada || !ctx.cofre || !ctx.asaasDe) return null;
+  try { return ctx.asaasDe(ctx.cofre.decifrar(cfg.asaas_chave_cifrada), cfg.asaas_ambiente); } catch { return null; }
+}
+/** WhatsApp que envia o lembrete: o número oficial da empresa, se conectado; senão, o da Acorly. */
+function whatsappDaEmpresa(ctx, cfg) {
+  if (cfg?.zap_phone_id && cfg?.zap_token_cifrado && ctx.cofre && ctx.whatsappDe) {
+    try { return { wa: ctx.whatsappDe({ token: ctx.cofre.decifrar(cfg.zap_token_cifrado), phoneId: cfg.zap_phone_id }), modelo: cfg.zap_modelo || MODELO_LEMBRETE, canal: 'WHATSAPP_EMPRESA' }; } catch { /* token ilegível: usa o da Acorly */ }
+  }
+  if (ctx.whatsapp?.disponivel) return { wa: ctx.whatsapp, modelo: ctx.modeloLembrete || MODELO_LEMBRETE, canal: 'WHATSAPP_ACORLY' };
+  return null;
+}
+
+// ---------------- Geração das cobranças do mês ----------------
+export async function gerarMensalidades(ctx, { empresa_id = null } = {}) {
+  const hoje = hojeDe(ctx);
+  const limite = somaDias(hoje, 40);
+  let n = 0;
+  const contratos = (await find(ctx, 'ContratoMensalidade', empresa_id ? { empresa_id, status: 'ATIVO' } : { status: 'ATIVO' }));
+  for (const k of contratos) {
+    const existentes = new Set((await find(ctx, 'Mensalidade', { contrato_id: k.id })).map((m) => m.competencia));
+    let comp = hoje.slice(0, 7);
+    for (let i = 0; i < 2; i++, comp = proximoMes(comp)) {
+      if (existentes.has(comp)) continue;
+      const venc = vencimentoNoMes(comp, k.dia_vencimento);
+      if (venc < (k.inicio || hoje) || venc > limite || (k.fim && venc > k.fim)) continue;
+      const [a, m] = comp.split('-').map(Number);
+      await ctx.db.Mensalidade.create({
+        empresa_id: k.empresa_id, devedor_id: k.devedor_id, contrato_id: k.id, competencia: comp,
+        descricao: `${k.descricao || 'Mensalidade'} (${MESES[m - 1]}/${a})`, valor_centavos: k.valor_centavos, vencimento: venc,
+        status: 'A_VENCER', segurar: false, criada_em: ctx.now().toISOString(),
+      });
+      n++;
+    }
+  }
+  return n;
+}
+
+// ---------------- Forma de pagamento ----------------
+/** Garante o link de pagamento: cobrança no Asaas da empresa (baixa automática) ou Pix com a chave da empresa. */
+export async function prepararPagamento(ctx, m, { empresa = null, cfg = null } = {}) {
+  if (m.link_pagamento || m.pix_copia_cola) return m;
+  empresa ||= await getById(ctx, 'Empresa', m.empresa_id);
+  cfg ||= await configDe(ctx, m.empresa_id);
+  const asaas = asaasDaEmpresa(ctx, cfg);
+  const devedor = await getById(ctx, 'Devedor', m.devedor_id);
+  let falha = null;
+  if (asaas && somenteDigitos(devedor?.cpf_cnpj)) {
+    try {
+      let cliente = devedor.asaas_cliente_id;
+      if (!cliente) {
+        cliente = (await asaas.criarClienteSemAvisos({ nome: devedor.nome, cpfCnpj: somenteDigitos(devedor.cpf_cnpj), email: emailValido(devedor.email) ? devedor.email : '', telefone: somenteDigitos(devedor.whatsapp || devedor.telefone), referencia: devedor.id })).id;
+        await ctx.db.Devedor.update(devedor.id, { asaas_cliente_id: cliente });
+      }
+      const c = await asaas.criarCobranca({ cliente, valorCentavos: m.valor_centavos, vencimento: m.vencimento, descricao: `${m.descricao} - ${nomeEmpresa(empresa)}`, referencia: m.id });
+      return ctx.db.Mensalidade.update(m.id, { forma: 'ASAAS', asaas_cobranca_id: c.id, link_pagamento: c.invoiceUrl || null, boleto_url: c.bankSlipUrl || null });
+    } catch (e) { falha = `Asaas: ${e.message}`.slice(0, 300); }
+  } else if (asaas) falha = 'Sem CPF/CNPJ do responsável: o Asaas exige o documento; usado o Pix com a chave da escola.';
+  if (empresa?.pix_chave) {
+    const token = m.token_publico || novoToken();
+    const pix = brCodePix({ chave: empresa.pix_chave, nome: empresa.pix_nome || nomeEmpresa(empresa), cidade: empresa.pix_cidade, valorCentavos: m.valor_centavos, txid: txidPix(m.id) });
+    return ctx.db.Mensalidade.update(m.id, { forma: 'PIX_CHAVE', pix_copia_cola: pix, txid: txidPix(m.id), token_publico: token, link_pagamento: `${ctx.urlBase || 'https://acorly.com.br'}/pagar/${token}`, lembrete_falha: falha });
+  }
+  return ctx.db.Mensalidade.update(m.id, { forma: 'NENHUMA', lembrete_falha: falha });
+}
+
+// ---------------- Lembrete ----------------
+/** Envia o lembrete (WhatsApp; sem WhatsApp, e-mail). O envio acontece depois do COMMIT. */
+export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forcar = false } = {}) {
+  empresa ||= await getById(ctx, 'Empresa', m.empresa_id);
+  cfg ||= await configDe(ctx, m.empresa_id);
+  if (m.lembrete_em && !forcar) return { enviado: false, motivo: 'Lembrete já enviado' };
+  const devedor = await getById(ctx, 'Devedor', m.devedor_id);
+  if (!devedor || devedor.nao_contatar || devedor.status !== 'ATIVO') return { enviado: false, motivo: 'Responsável pediu para não ser contatado' };
+  m = await prepararPagamento(ctx, m, { empresa, cfg });
+  const link = m.link_pagamento || `fale com a ${nomeEmpresa(empresa)}${empresa.telefone ? ` (${empresa.telefone})` : ''}`;
+  const [a, mes] = String(m.competencia || m.vencimento).split('-').map(Number);
+  const oque = m.contrato_id ? `a mensalidade de ${MESES[mes - 1]}` : m.descricao;
+  const params = [primeiroNome(devedor.nome), nomeEmpresa(empresa), oque, dataBR(m.vencimento), formatBRL(m.valor_centavos), link];
+  const fone = telefoneBR(devedor.whatsapp || devedor.telefone);
+  const zap = fone && whatsappDaEmpresa(ctx, cfg);
+  const agora = ctx.now().toISOString();
+  if (zap) {
+    await ctx.db.Mensalidade.update(m.id, { lembrete_em: agora, lembrete_canal: zap.canal, lembrete_falha: null });
+    ctx.aposConfirmar.push(async () => {
+      try {
+        const id = await zap.wa.enviarModelo(fone, zap.modelo, 'pt_BR', params);
+        await ctx.db.Mensalidade.update(m.id, { mensagem_id: id });
+      } catch (e) {
+        await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null });
+      }
+    });
+    return { enviado: true, canal: zap.canal };
+  }
+  if (emailValido(devedor.email) && ctx.email?.enviar) {
+    await ctx.db.Mensalidade.update(m.id, { lembrete_em: agora, lembrete_canal: 'EMAIL', lembrete_falha: null });
+    ctx.aposConfirmar.push(() => ctx.email.enviar({
+      para: devedor.email, assunto: `${nomeEmpresa(empresa)}: ${oque} vence em ${dataBR(m.vencimento)}`, titulo: `Lembrete de pagamento - ${nomeEmpresa(empresa)}`,
+      paragrafos: [`Olá, ${primeiroNome(devedor.nome)}!`, `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}.`, 'Se já pagou, por favor desconsidere esta mensagem. Obrigado!'],
+      ...(m.link_pagamento ? { botao: { texto: 'Pagar com Pix ou boleto', url: m.link_pagamento } } : {}),
+    }).catch(async (e) => { await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null }); }));
+    return { enviado: true, canal: 'EMAIL' };
+  }
+  await ctx.db.Mensalidade.update(m.id, { lembrete_falha: fone ? 'WhatsApp da API não configurado e responsável sem e-mail' : 'Responsável sem WhatsApp válido e sem e-mail' });
+  return { enviado: false, motivo: 'Sem WhatsApp nem e-mail para enviar' };
+}
+
+// ---------------- Baixa ----------------
+async function darBaixa(ctx, m, { valor = null, quando = null, baixa, por }) {
+  const patch = { status: 'PAGA', pago_em: quando || ctx.now().toISOString(), pago_valor_centavos: valor ?? m.valor_centavos, baixa, baixa_por: por };
+  const atualizada = await ctx.db.Mensalidade.update(m.id, patch);
+  if (m.divida_id) {
+    // Já tinha virado dívida/cobrança: avisa para registrar o pagamento no caso (não some sozinho do caso)
+    const quem = m.status === 'COM_ACORLY' ? ['GESTOR_OPERACOES_HS', 'SUPERADMIN_HS'] : null;
+    const devedor = await getById(ctx, 'Devedor', m.devedor_id);
+    const msg = `${devedor?.nome || 'Responsável'} pagou ${m.descricao} (${formatBRL(patch.pago_valor_centavos)}) ${baixa === 'ASAAS' ? 'pelo Asaas' : '(baixa manual)'}. A cobrança dessa mensalidade já estava aberta: registre o pagamento na dívida.`;
+    await notificar(ctx, m.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_PAGA', titulo: 'Mensalidade em cobrança foi paga', mensagem: msg, link: `/dividas/${m.divida_id}` });
+    if (quem) await notificar(ctx, null, { perfis: quem, tipo: 'MENSALIDADE_PAGA', titulo: 'Mensalidade em cobrança foi paga', mensagem: msg });
+  }
+  return atualizada;
+}
+
+const PAGO = new Set(['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED']);
+/** Webhook do Asaas da empresa: pagamento recebido = baixa automática. */
+export async function processarWebhookAsaasEmpresa(ctx, empresa_id, ev) {
+  const p = ev?.payment;
+  if (!p?.id) return { ignorado: true };
+  const m = (await find(ctx, 'Mensalidade', { empresa_id, asaas_cobranca_id: p.id }))[0];
+  if (!m) return { ignorado: true };
+  if (PAGO.has(ev.event)) {
+    if (m.status === 'PAGA' || m.status === 'CANCELADA') return { ja_estava: true };
+    await darBaixa(ctx, m, { valor: Math.round(Number(p.value || 0) * 100) || m.valor_centavos, quando: p.paymentDate ? `${p.paymentDate}T12:00:00.000Z` : null, baixa: 'ASAAS', por: 'Asaas' });
+    return { baixa: true };
+  }
+  if ((ev.event === 'PAYMENT_REFUNDED' || ev.event === 'PAYMENT_RECEIVED_IN_CASH_UNDONE') && m.status === 'PAGA' && m.baixa === 'ASAAS') {
+    await ctx.db.Mensalidade.update(m.id, { status: m.vencimento < hojeDe(ctx) ? 'ATRASADA' : 'A_VENCER', pago_em: null, pago_valor_centavos: null, baixa: null, baixa_por: null });
+    await notificar(ctx, m.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_ESTORNADA', titulo: 'Pagamento de mensalidade estornado', mensagem: `${m.descricao}: o Asaas informou estorno; a mensalidade voltou para em aberto.`, link: '/mensalidades' });
+    return { estornada: true };
+  }
+  return { ignorado: true };
+}
+
+// ---------------- Atraso e passagem para a cobrança ----------------
+/** Mensalidade em atraso vira dívida; com a passagem automática ligada, vai para a cobrança da Acorly. */
+export async function virarCobranca(ctx, m, { cfg = null, empresa = null } = {}) {
+  cfg ||= await configDe(ctx, m.empresa_id);
+  empresa ||= await getById(ctx, 'Empresa', m.empresa_id);
+  // antes de cobrar, confere no Asaas: nunca cobra quem já pagou
+  const asaas = m.asaas_cobranca_id && asaasDaEmpresa(ctx, cfg);
+  if (asaas) {
+    try {
+      const c = await asaas.cobranca(m.asaas_cobranca_id);
+      if (['RECEIVED', 'CONFIRMED', 'RECEIVED_IN_CASH'].includes(c.status)) { await darBaixa(ctx, m, { valor: Math.round(Number(c.value || 0) * 100), baixa: 'ASAAS', por: 'Asaas (conferência)' }); return { paga: true }; }
+    } catch { return { adiada: true }; } // Asaas fora do ar: tenta na próxima rodada
+  }
+  let divida_id = m.divida_id;
+  if (!divida_id) {
+    const div = await criarDividaInterna(ctx, m.empresa_id, m.devedor_id, { valor_original_centavos: m.valor_centavos, data_vencimento: m.vencimento, descricao: m.descricao, origem: 'MENSALIDADE', documento_referencia: `MENS-${m.competencia || m.vencimento}-${m.id}` });
+    divida_id = div.id;
+    await ctx.db.Mensalidade.update(m.id, { divida_id });
+  }
+  if (!cfg?.mens_passar_auto) return { divida_id, passou: false, motivo: 'Passagem automática desligada' };
+  const ctxEmp = { ...ctx, user: { id: 'sistema', nome: `Passagem automática (autorizada por ${cfg.mens_passar_aceite_nome || 'a empresa'})`, perfil: 'ADMIN_EMPRESA', empresa_id: m.empresa_id, status: 'ATIVO' } };
+  try {
+    const r = await carteiras.encaminharAcorly.run(ctxEmp, { empresa_id: m.empresa_id, divida_ids: [divida_id], confirmacao: true });
+    if (r.encaminhado) {
+      await ctx.db.Mensalidade.update(m.id, { status: 'COM_ACORLY', enviada_acorly_em: ctx.now().toISOString(), passagem_falha: null });
+      return { divida_id, passou: true };
+    }
+    await ctx.db.Mensalidade.update(m.id, { passagem_falha: 'Não entrou na cobrança' });
+  } catch (e) {
+    await ctx.db.Mensalidade.update(m.id, { passagem_falha: String(e.message).slice(0, 300) });
+    return { divida_id, passou: false, motivo: e.message };
+  }
+  return { divida_id, passou: false };
+}
+
+/** Rotina (de hora em hora, em horário comercial): gera, lembra, marca atrasos e passa para a cobrança. */
+export async function rodarMensalidades(ctx) {
+  const hoje = hojeDe(ctx);
+  const r = { geradas: await gerarMensalidades(ctx), lembretes: 0, atrasadas: 0, viraram_divida: 0, com_acorly: 0 };
+  const cache = new Map();
+  const dados = async (empresa_id) => {
+    if (!cache.has(empresa_id)) cache.set(empresa_id, { empresa: await getById(ctx, 'Empresa', empresa_id), cfg: await configDe(ctx, empresa_id) });
+    return cache.get(empresa_id);
+  };
+  const resumo = new Map();
+  for (const m of (await find(ctx, 'Mensalidade', {})).filter((x) => ABERTAS.includes(x.status))) {
+    const { empresa, cfg } = await dados(m.empresa_id);
+    if (!cfg?.mens_ativo || !empresa || ['CANCELADA', 'SUSPENSA'].includes(empresa.status)) continue;
+    if (m.status === 'A_VENCER' && !m.lembrete_em && hoje >= somaDias(m.vencimento, -diasAntes(cfg)) && hoje <= m.vencimento) {
+      if ((await enviarLembrete(ctx, m, { empresa, cfg })).enviado) r.lembretes++;
+    }
+    if (m.status === 'A_VENCER' && m.vencimento < hoje) {
+      await ctx.db.Mensalidade.update(m.id, { status: 'ATRASADA' });
+      m.status = 'ATRASADA';
+      r.atrasadas++;
+    }
+    if (m.status === 'ATRASADA' && !m.segurar && !m.enviada_acorly_em && !m.passagem_falha && hoje >= somaDias(m.vencimento, diasAcorly(cfg)) && (!m.divida_id || cfg.mens_passar_auto)) {
+      const v = await virarCobranca(ctx, m, { cfg, empresa });
+      if (v.divida_id && !m.divida_id) r.viraram_divida++;
+      if (v.passou) r.com_acorly++;
+      if (v.divida_id) {
+        const x = resumo.get(m.empresa_id) || { dividas: 0, acorly: 0 };
+        x.dividas += v.divida_id && !m.divida_id ? 1 : 0; x.acorly += v.passou ? 1 : 0;
+        resumo.set(m.empresa_id, x);
+      }
+    }
+  }
+  for (const [empresa_id, x] of resumo) {
+    if (!x.dividas && !x.acorly) continue;
+    await notificar(ctx, empresa_id, {
+      perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADES_ATRASADAS',
+      titulo: x.acorly ? `${x.acorly} mensalidade(s) em atraso passaram para a cobrança da Acorly` : `${x.dividas} mensalidade(s) em atraso viraram dívida`,
+      mensagem: x.acorly ? 'A equipe Acorly começa a cobrar em nome da sua empresa. O pagamento continua indo direto para a sua conta.' : 'Ligue a passagem automática em Mensalidades → Configurar para a Acorly cobrar, ou encaminhe pela tela de Dívidas.',
+      link: '/mensalidades',
+    });
+  }
+  return r;
+}
+
+// ---------------- Resposta do responsável no WhatsApp (agente básico) ----------------
+/**
+ * Responsável respondeu ao lembrete no WhatsApp da Acorly: responde uma vez com o link e o contato da escola
+ * (dentro da janela de 24 h, sem custo) e avisa a escola com a mensagem. Devolve true se tratou.
+ */
+export async function respostaAoLembrete(ctx, devedores, tel, texto) {
+  const desde = new Date(ctx.now().getTime() - 15 * 864e5).toISOString();
+  let alvo = null;
+  for (const d of devedores) {
+    const ms = (await find(ctx, 'Mensalidade', { devedor_id: d.id })).filter((m) => m.lembrete_em && m.lembrete_em >= desde && m.lembrete_canal === 'WHATSAPP_ACORLY').sort((a, b) => (a.lembrete_em < b.lembrete_em ? 1 : -1));
+    if (ms[0] && (!alvo || ms[0].lembrete_em > alvo.m.lembrete_em)) alvo = { m: ms[0], d };
+  }
+  if (!alvo) return false;
+  const { m, d } = alvo;
+  const empresa = await getById(ctx, 'Empresa', m.empresa_id);
+  await notificar(ctx, m.empresa_id, { perfis: ['ADMIN_EMPRESA', 'FINANCEIRO_EMPRESA'], tipo: 'MENSALIDADE_RESPOSTA', titulo: `${d.nome} respondeu ao lembrete`, mensagem: `"${String(texto).slice(0, 300)}" (WhatsApp ${tel}). Responda pelo seu WhatsApp.`, link: '/mensalidades' });
+  if (!m.resposta_auto_em && ctx.whatsapp?.disponivel) {
+    await ctx.db.Mensalidade.update(m.id, { resposta_auto_em: ctx.now().toISOString() });
+    const pago = m.status === 'PAGA';
+    const txt = [
+      `Olá, ${primeiroNome(d.nome)}! Este número envia os lembretes de pagamento em nome da ${nomeEmpresa(empresa)}.`,
+      pago ? 'Seu pagamento já consta como recebido. Obrigado!' : m.link_pagamento ? `Para pagar com Pix ou boleto: ${m.link_pagamento}` : '',
+      `Para outras dúvidas, fale direto com a ${nomeEmpresa(empresa)}${empresa.telefone ? ` pelo ${empresa.telefone}` : ''}. Já avisamos a escola da sua mensagem.`,
+    ].filter(Boolean).join('\n\n');
+    ctx.aposConfirmar.push(() => ctx.whatsapp.enviarTexto(tel, txt).catch(() => {}));
+  }
+  return true;
+}
+
+// ---------------- Página pública de pagamento (Pix com a chave da escola) ----------------
+export async function mensalidadePublica(ctx, token) {
+  const t = String(token || '').trim();
+  if (!/^[a-z0-9]{12,40}$/.test(t)) return null;
+  const m = (await find(ctx, 'Mensalidade', { token_publico: t }))[0];
+  if (!m) return null;
+  const empresa = await getById(ctx, 'Empresa', m.empresa_id);
+  const situacao = m.status === 'PAGA' ? 'PAGA' : m.status === 'CANCELADA' ? 'CANCELADA' : m.status === 'COM_ACORLY' ? 'EXPIRADA' : 'ABERTA';
+  const cnpj = String(empresa.cnpj || '').replace(/\D/g, '').length === 14 ? String(empresa.cnpj).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : null;
+  return {
+    credor: nomeEmpresa(empresa), razao_social: empresa.razao_social, cnpj, descricao: m.descricao, valor_centavos: m.valor_centavos, valor_original_centavos: m.valor_centavos,
+    vencimento: m.vencimento, situacao, pix_copia_cola: situacao === 'ABERTA' ? m.pix_copia_cola : null, linha_digitavel: null, txid: m.txid || null, contato: empresa.telefone || empresa.email || null,
+  };
+}
+
+// ---------------- Ações ----------------
+const CAMPOS_CLIENTE = ['nome', 'cpf_cnpj', 'whatsapp', 'telefone', 'email'];
+function validarValor(v) { exigir(Number.isSafeInteger(v) && v > 0 && v <= 100_000_000, 'Valor da mensalidade inválido'); }
+function validarDia(d) { exigir(Number.isInteger(d) && d >= 1 && d <= 28, 'Dia do vencimento deve ser de 1 a 28'); }
+
+async function salvarClienteMensalidade(ctx, empresa_id, input) {
+  const doc = somenteDigitos(input.cpf_cnpj);
+  const { devedor } = await criarDevedorInterno(ctx, empresa_id, {
+    ...Object.fromEntries(CAMPOS_CLIENTE.map((k) => [k, input[k] || ''])), tipo_pessoa: doc.length === 14 ? 'PJ' : 'PF', base_legal: 'EXECUCAO_CONTRATO',
+  });
+  // atualiza contato (WhatsApp/e-mail novos) de quem já existia
+  const patch = {};
+  if (input.whatsapp && !devedor.whatsapp) patch.whatsapp = input.whatsapp;
+  if (input.email && !devedor.email && emailValido(input.email)) patch.email = input.email;
+  return Object.keys(patch).length ? ctx.db.Devedor.update(devedor.id, patch) : devedor;
+}
+
+async function criarContrato(ctx, empresa_id, devedor_id, { descricao, valor_centavos, dia_vencimento, inicio, fim }) {
+  validarValor(valor_centavos); validarDia(dia_vencimento);
+  const hoje = hojeDe(ctx);
+  if (inicio) exigir(/^\d{4}-\d{2}-\d{2}$/.test(inicio), 'Data de início inválida');
+  if (fim) exigir(/^\d{4}-\d{2}-\d{2}$/.test(fim) && fim >= (inicio || hoje), 'Data de fim inválida');
+  return criar(ctx, 'ContratoMensalidade', { empresa_id, devedor_id, descricao: String(descricao || 'Mensalidade').slice(0, 120), valor_centavos, dia_vencimento, inicio: inicio || hoje, fim: fim || null, status: 'ATIVO', criado_em: ctx.now().toISOString() });
+}
+
+async function criarAvulsa(ctx, empresa_id, devedor_id, { descricao, valor_centavos, vencimento }) {
+  validarValor(valor_centavos);
+  exigir(/^\d{4}-\d{2}-\d{2}$/.test(vencimento || ''), 'Informe o vencimento (AAAA-MM-DD)');
+  return criar(ctx, 'Mensalidade', { empresa_id, devedor_id, contrato_id: null, competencia: vencimento.slice(0, 7), descricao: String(descricao || 'Mensalidade').slice(0, 160), valor_centavos, vencimento, status: vencimento < hojeDe(ctx) ? 'ATRASADA' : 'A_VENCER', segurar: false, criada_em: ctx.now().toISOString() });
+}
+
+function exigirEmpresa(ctx) { if (!ctx.user?.empresa_id) throw new AccessError('Somente a empresa gerencia as mensalidades dos clientes dela'); }
+async function daEmpresa(ctx, id) {
+  const m = await getById(ctx, 'Mensalidade', id);
+  if (!m || m.empresa_id !== ctx.user.empresa_id) throw new AccessError('Mensalidade não encontrada', 404);
+  return m;
+}
+
+export const actions = {
+  /** Painel: números do mês, configuração e lista. */
+  painelMensalidades: {
+    perm: 'divida.ler',
+    async run(ctx, input = {}) {
+      const empresa_id = await empresaAlvo(ctx, input);
+      const cfg = await configDe(ctx, empresa_id);
+      const hoje = hojeDe(ctx);
+      const todas = await find(ctx, 'Mensalidade', { empresa_id });
+      const mes = hoje.slice(0, 7);
+      const doMes = todas.filter((m) => m.vencimento.slice(0, 7) === mes);
+      const soma = (xs) => xs.reduce((a, m) => a + (m.valor_centavos || 0), 0);
+      const por = (st, xs = todas) => xs.filter((m) => m.status === st);
+      const contratos = await find(ctx, 'ContratoMensalidade', { empresa_id, status: 'ATIVO' });
+      return {
+        configuracao: {
+          ativo: !!cfg?.mens_ativo, dias_antes: diasAntes(cfg), dias_acorly: diasAcorly(cfg), passar_auto: !!cfg?.mens_passar_auto, passar_aceite_em: cfg?.mens_passar_aceite_em || null, passar_aceite_nome: cfg?.mens_passar_aceite_nome || null,
+          asaas: cfg?.asaas_conectado_em ? { conta: cfg.asaas_conta_nome || '', ambiente: cfg.asaas_ambiente, conectado_em: cfg.asaas_conectado_em } : null,
+          whatsapp_proprio: cfg?.zap_conectado_em ? { numero: cfg.zap_numero, nome: cfg.zap_nome, modelo: cfg.zap_modelo || MODELO_LEMBRETE } : null,
+          whatsapp_acorly: !!ctx.whatsapp?.disponivel, pix_chave: !!(await getById(ctx, 'Empresa', empresa_id))?.pix_chave,
+          texto_passagem: TEXTO_PASSAGEM, corpo_modelo: CORPO_MODELO,
+        },
+        mes: {
+          a_vencer: { qtd: por('A_VENCER', doMes).length, centavos: soma(por('A_VENCER', doMes)) },
+          pagas: { qtd: por('PAGA', doMes).length, centavos: soma(por('PAGA', doMes)) },
+          atrasadas: { qtd: por('ATRASADA').length, centavos: soma(por('ATRASADA')) },
+          com_acorly: { qtd: por('COM_ACORLY').length, centavos: soma(por('COM_ACORLY')) },
+        },
+        clientes_ativos: new Set(contratos.map((k) => k.devedor_id)).size, recorrentes: contratos.length,
+        lembretes_com_falha: todas.filter((m) => m.lembrete_falha && ABERTAS.includes(m.status)).length,
+      };
+    },
+  },
+
+  listarMensalidades: {
+    perm: 'divida.ler',
+    async run(ctx, input = {}) {
+      const empresa_id = await empresaAlvo(ctx, input);
+      let rows = await find(ctx, 'Mensalidade', { empresa_id });
+      const f = { ...(input.filtros || {}), ...input };
+      if (f.status) rows = rows.filter((m) => m.status === f.status);
+      if (f.mes) rows = rows.filter((m) => m.vencimento.slice(0, 7) === f.mes);
+      const nomes = new Map();
+      for (const m of rows) if (!nomes.has(m.devedor_id)) { const d = await getById(ctx, 'Devedor', m.devedor_id); nomes.set(m.devedor_id, d ? { nome: d.nome, whatsapp: d.whatsapp || d.telefone || '' } : { nome: '—', whatsapp: '' }); }
+      const itens = rows.map((m) => ({ ...m, devedor_nome: nomes.get(m.devedor_id).nome, devedor_whatsapp: nomes.get(m.devedor_id).whatsapp }));
+      return paginar(itens, { ...input, camposBusca: ['devedor_nome', 'descricao'], ordenarPor: input.ordenarPor || 'vencimento', ordem: input.ordem || 'asc' });
+    },
+  },
+
+  /** Cadastra o cliente e a mensalidade (recorrente com dia do vencimento, ou avulsa com data). */
+  salvarClienteMensalidade: {
+    perm: 'devedor.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const empresa_id = ctx.user.empresa_id;
+      const devedor = await salvarClienteMensalidade(ctx, empresa_id, input);
+      if (input.vencimento) return { devedor, mensalidade: await criarAvulsa(ctx, empresa_id, devedor.id, input) };
+      const contrato = await criarContrato(ctx, empresa_id, devedor.id, input);
+      await gerarMensalidades(ctx, { empresa_id });
+      return { devedor, contrato };
+    },
+  },
+
+  /** Importa a planilha: nome, cpf, whatsapp, email, descricao, valor_centavos e dia_vencimento (ou vencimento). */
+  importarMensalidades: {
+    perm: 'devedor.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const empresa_id = ctx.user.empresa_id;
+      exigir(Array.isArray(input.linhas) && input.linhas.length, 'Planilha vazia');
+      exigir(input.linhas.length <= 3000, 'Envie no máximo 3.000 linhas por vez');
+      const r = { importadas: 0, erros: [] };
+      for (const [i, l] of input.linhas.entries()) {
+        try {
+          const devedor = await salvarClienteMensalidade(ctx, empresa_id, l);
+          if (l.vencimento) await criarAvulsa(ctx, empresa_id, devedor.id, l);
+          else await criarContrato(ctx, empresa_id, devedor.id, l);
+          r.importadas++;
+        } catch (e) {
+          if (e instanceof AccessError) throw e;
+          if (/^Limite de \d+ devedores/.test(e.message)) { r.limite = e.message; break; }
+          r.erros.push({ linha: (l.linha || i + 2), erro: e.message });
+        }
+      }
+      await gerarMensalidades(ctx, { empresa_id });
+      return r;
+    },
+  },
+
+  listarContratosMensalidade: {
+    perm: 'divida.ler',
+    async run(ctx, input = {}) {
+      const empresa_id = await empresaAlvo(ctx, input);
+      const rows = [];
+      for (const k of await find(ctx, 'ContratoMensalidade', { empresa_id })) rows.push({ ...k, devedor_nome: (await getById(ctx, 'Devedor', k.devedor_id))?.nome || '—' });
+      return paginar(rows, { ...input, camposBusca: ['devedor_nome', 'descricao'] });
+    },
+  },
+
+  encerrarContratoMensalidade: {
+    perm: 'devedor.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const k = await getById(ctx, 'ContratoMensalidade', input.contrato_id);
+      if (!k || k.empresa_id !== ctx.user.empresa_id) throw new AccessError('Mensalidade não encontrada', 404);
+      await alterar(ctx, 'ContratoMensalidade', k, { status: 'ENCERRADO', fim: hojeDe(ctx) }, 'ENCERRAR_MENSALIDADE');
+      for (const m of (await find(ctx, 'Mensalidade', { contrato_id: k.id })).filter((x) => x.status === 'A_VENCER' && x.vencimento > hojeDe(ctx))) {
+        await ctx.db.Mensalidade.update(m.id, { status: 'CANCELADA', motivo_cancelamento: 'Mensalidade encerrada' });
+      }
+      return { ok: true };
+    },
+  },
+
+  /** Baixa manual (pagou em dinheiro, no banco, Pix com a chave da escola). */
+  marcarMensalidadePaga: {
+    perm: 'pagamento.confirmar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const m = await daEmpresa(ctx, input.mensalidade_id);
+      exigir(['A_VENCER', 'ATRASADA', 'COM_ACORLY'].includes(m.status), 'Esta mensalidade não está em aberto');
+      const valor = input.valor_centavos ?? m.valor_centavos;
+      validarValor(valor);
+      return darBaixa(ctx, m, { valor, baixa: 'MANUAL', por: ctx.user.nome || ctx.user.email });
+    },
+  },
+
+  /** Segurar (não passar para a cobrança) ou liberar de novo. */
+  segurarMensalidade: {
+    perm: 'pagamento.confirmar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const m = await daEmpresa(ctx, input.mensalidade_id);
+      exigir(ABERTAS.includes(m.status), 'Só dá para segurar mensalidade em aberto');
+      return ctx.db.Mensalidade.update(m.id, { segurar: input.segurar !== false, passagem_falha: null });
+    },
+  },
+
+  cancelarMensalidade: {
+    perm: 'devedor.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const m = await daEmpresa(ctx, input.mensalidade_id);
+      exigir(ABERTAS.includes(m.status), 'Só dá para cancelar mensalidade em aberto');
+      exigir(String(input.motivo || '').trim(), 'Informe o motivo');
+      return alterar(ctx, 'Mensalidade', m, { status: 'CANCELADA', motivo_cancelamento: String(input.motivo).slice(0, 300) }, 'CANCELAR_MENSALIDADE');
+    },
+  },
+
+  /** Envia (ou reenvia) o lembrete agora. */
+  enviarLembreteMensalidade: {
+    perm: 'interacao.registrar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const m = await daEmpresa(ctx, input.mensalidade_id);
+      exigir(ABERTAS.includes(m.status), 'Esta mensalidade não está em aberto');
+      const r = await enviarLembrete(ctx, m, { forcar: true });
+      if (!r.enviado) throw new ValidationError(r.motivo);
+      return r;
+    },
+  },
+
+  /** Configuração: lembrete, prazos e passagem automática (com aceite). */
+  configurarMensalidades: {
+    perm: 'empresa.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+      const patch = {};
+      if (input.ativo === true) {
+        const empresa = await getById(ctx, 'Empresa', ctx.user.empresa_id);
+        exigir(empresa?.pix_chave || cfg.asaas_conectado_em, 'Para ligar os lembretes, cadastre a chave Pix da empresa em Configurações ou conecte o Asaas: o lembrete leva o link de pagamento.');
+      }
+      if (input.ativo !== undefined) patch.mens_ativo = input.ativo === true;
+      if (input.dias_antes !== undefined) { exigir(Number.isInteger(input.dias_antes) && input.dias_antes >= 0 && input.dias_antes <= 10, 'Dias antes: de 0 a 10'); patch.mens_dias_antes = input.dias_antes; }
+      if (input.dias_acorly !== undefined) { exigir(Number.isInteger(input.dias_acorly) && input.dias_acorly >= 1 && input.dias_acorly <= 90, 'Dias de atraso: de 1 a 90'); patch.mens_dias_acorly = input.dias_acorly; }
+      if (input.passar_auto === true && !cfg.mens_passar_auto) {
+        exigir(input.aceite === true, 'Para ligar a passagem automática, confirme a autorização');
+        Object.assign(patch, { mens_passar_auto: true, mens_passar_aceite_em: ctx.now().toISOString(), mens_passar_aceite_nome: ctx.user.nome || ctx.user.email, mens_passar_aceite_id: ctx.user.id, mens_passar_texto: TEXTO_PASSAGEM });
+      } else if (input.passar_auto === false) patch.mens_passar_auto = false;
+      return alterar(ctx, 'ConfiguracaoEmpresa', cfg, patch, 'CONFIGURAR_MENSALIDADES');
+    },
+  },
+
+  /** Conecta a conta Asaas da empresa (baixa automática): guarda a chave cifrada e cria o webhook. */
+  conectarAsaasEmpresa: {
+    perm: 'empresa.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      if (!ctx.cofre || !ctx.asaasDe) throw new ValidationError('Conexão com o Asaas indisponível neste servidor.');
+      const chave = String(input.chave || '').trim();
+      exigir(/^\$?aact_[A-Za-z0-9_$:\-]{10,}$/.test(chave) || chave.length >= 30, 'Cole a chave de API completa do Asaas (começa com $aact_)');
+      const ambiente = input.ambiente === 'sandbox' ? 'sandbox' : 'producao';
+      const asaas = ctx.asaasDe(chave, ambiente);
+      await asaas.saldo(); // valida a chave
+      const nome = await asaas.dadosConta().then((d) => d.companyName || d.name || '').catch(() => '');
+      const empresa = await getById(ctx, 'Empresa', ctx.user.empresa_id);
+      const token = ctx.cofre.token();
+      await asaas.criarWebhook({ url: `${ctx.urlBase || 'https://acorly.com.br'}/webhooks/asaas-empresa/${empresa.id}`, email: empresa.email || ctx.user.email, token });
+      const cfg = await garantirConfig(ctx, empresa.id);
+      await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { asaas_chave_cifrada: ctx.cofre.cifrar(chave), asaas_ambiente: ambiente, asaas_webhook_hash: ctx.cofre.hash(token), asaas_conta_nome: String(nome).slice(0, 120), asaas_conectado_em: ctx.now().toISOString() });
+      await auditar(ctx, { acao: 'CONECTAR_ASAAS', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: empresa.id, depois: { ambiente, conta: nome } });
+      return { conectado: true, conta: nome, ambiente };
+    },
+  },
+
+  desconectarAsaasEmpresa: {
+    perm: 'empresa.editar',
+    async run(ctx) {
+      exigirEmpresa(ctx);
+      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+      await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { asaas_chave_cifrada: null, asaas_webhook_hash: null, asaas_conectado_em: null, asaas_conta_nome: null });
+      await auditar(ctx, { acao: 'DESCONECTAR_ASAAS', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: cfg.empresa_id });
+      return { ok: true };
+    },
+  },
+
+  /** Conecta o número oficial da própria empresa (WhatsApp Cloud API da Meta, pago pela empresa). */
+  conectarWhatsAppEmpresa: {
+    perm: 'empresa.editar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      if (!ctx.cofre || !ctx.whatsappDe) throw new ValidationError('Conexão de WhatsApp próprio indisponível neste servidor.');
+      const phoneId = somenteDigitos(input.phone_number_id);
+      const wabaId = somenteDigitos(input.waba_id);
+      const token = String(input.token || '').trim();
+      exigir(phoneId.length >= 10 && wabaId.length >= 10, 'Informe o ID do número e o ID da conta do WhatsApp (WABA), que aparecem no painel da Meta');
+      exigir(token.length >= 50, 'Cole o token permanente do usuário do sistema da Meta');
+      const wa = ctx.whatsappDe({ token, phoneId });
+      const st = await wa.statusNumero();
+      const modelo = String(input.modelo || MODELO_LEMBRETE).trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 60) || MODELO_LEMBRETE;
+      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+      await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { zap_phone_id: phoneId, zap_waba_id: wabaId, zap_token_cifrado: ctx.cofre.cifrar(token), zap_numero: st.display_phone_number || '', zap_nome: st.verified_name || '', zap_modelo: modelo, zap_conectado_em: ctx.now().toISOString() });
+      await auditar(ctx, { acao: 'CONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: cfg.empresa_id, depois: { numero: st.display_phone_number || '', modelo } });
+      return { conectado: true, numero: st.display_phone_number || '', nome: st.verified_name || '', modelo };
+    },
+  },
+
+  desconectarWhatsAppEmpresa: {
+    perm: 'empresa.editar',
+    async run(ctx) {
+      exigirEmpresa(ctx);
+      const cfg = await garantirConfig(ctx, ctx.user.empresa_id);
+      await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { zap_phone_id: null, zap_waba_id: null, zap_token_cifrado: null, zap_conectado_em: null });
+      await auditar(ctx, { acao: 'DESCONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id: cfg.empresa_id });
+      return { ok: true };
+    },
+  },
+
+  /**
+   * Cria (ou consulta) o modelo de lembrete na Meta: no número da empresa (pela própria empresa)
+   * ou no número da Acorly (superadmin, com WHATSAPP_WABA_ID configurado).
+   */
+  modeloLembreteMeta: {
+    perm: 'empresa.ler',
+    async run(ctx, input = {}) {
+      let wa; let waba; let nome;
+      if (ctx.user.empresa_id) {
+        requirePerm(ctx.user, 'empresa.editar');
+        const cfg = await configDe(ctx, ctx.user.empresa_id);
+        exigir(cfg?.zap_conectado_em && ctx.cofre && ctx.whatsappDe, 'Conecte primeiro o WhatsApp oficial da sua empresa');
+        wa = ctx.whatsappDe({ token: ctx.cofre.decifrar(cfg.zap_token_cifrado), phoneId: cfg.zap_phone_id }); waba = cfg.zap_waba_id; nome = cfg.zap_modelo || MODELO_LEMBRETE;
+      } else {
+        exigir(ctx.user.perfil === 'SUPERADMIN_HS', 'Somente o superadmin configura o número da Acorly');
+        exigir(ctx.whatsapp?.disponivel && ctx.wabaAcorly, 'Configure WHATSAPP_WABA_ID no servidor para criar o modelo no número da Acorly');
+        wa = ctx.whatsapp; waba = ctx.wabaAcorly; nome = ctx.modeloLembrete || MODELO_LEMBRETE;
+      }
+      const atual = (await wa.modelo(waba, nome)).data?.find((x) => x.name === nome && x.language === 'pt_BR');
+      if (atual || input.criar !== true) return { nome, status: atual?.status || 'NAO_CRIADO', corpo: CORPO_MODELO };
+      const r = await wa.criarModelo(waba, definicaoModelo(nome));
+      return { nome, status: r.status || 'PENDING', corpo: CORPO_MODELO };
+    },
+  },
+};
