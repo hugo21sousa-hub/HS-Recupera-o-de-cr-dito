@@ -272,3 +272,12 @@ test('cliente cadastrado já em atraso: o sistema avisa e, com um clique, envia 
   assert.equal((await t.ok(A.fin, 'painelMensalidades')).atrasadas_fora.qtd, 0);
   assert.match((await t.falha(A.adm, 'enviarAtrasadasAcorly', {}, 422)).error, /Nenhuma mensalidade em atraso/);
 });
+
+test('extrato: Pix de mensalidade vencida há mais de 2 meses é reconhecido pelo nome', async () => {
+  const { conciliar } = await import('../src/core/extrato.js');
+  const c = conciliar({ data: '2026-12-16', valor_centavos: 78000, descricao: 'PIX RECEBIDO CARLOS PEREIRA' }, [
+    { id: 'velha', valor_centavos: 78000, vencimento: '2026-10-10', nome: 'Carlos Pereira' },
+    { id: 'outro', valor_centavos: 78000, vencimento: '2027-01-10', nome: 'Responsavel 13' },
+  ]);
+  assert.deepEqual([c.tipo, c.mensalidade_id], ['AUTO', 'velha']);
+});

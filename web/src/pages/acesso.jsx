@@ -17,11 +17,11 @@ function TelaAcesso({ children }) {
       <div className="lado">
         <Link to="/" aria-label="Ir para o site" style={{ textDecoration: 'none' }}><Marca /></Link>
         <div>
-          <h2>Recupere seus créditos com organização, transparência e respeito ao devedor.</h2>
+          <h2>Receba em dia, sem correr atrás de ninguém.</h2>
           <ul>
-            <li>Cadastre devedores e dívidas, negocie e acompanhe pagamentos.</li>
-            <li>Ou contrate a equipe Acorly para cobrar por você, acompanhando tudo pelo seu painel.</li>
-            <li>O devedor paga direto à sua empresa. Só você confirma o recebimento.</li>
+            <li>Cadastre seus clientes e vencimentos uma vez, ou importe a sua planilha.</li>
+            <li>Lembrete no WhatsApp oficial da sua empresa e um agente de IA que resolve o pagamento.</li>
+            <li>Quem atrasar, a equipe Acorly cobra. O pagamento cai direto na sua conta.</li>
           </ul>
         </div>
         <div className="small">© Acorly · uma plataforma da HS Recuperação de Crédito</div>

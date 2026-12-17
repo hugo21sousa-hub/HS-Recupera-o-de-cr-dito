@@ -35,6 +35,7 @@ export function Mensalidades() {
       <Cabecalho titulo="Mensalidades" sub="Cadastre seus clientes uma vez. A Acorly lembra cada um pelo WhatsApp antes do vencimento, mostra quem pagou e cobra quem atrasar." />
       {painel.carregando && !painel.data ? <Carregando /> : painel.erro ? <ErroCarga erro={painel.erro} onRetry={painel.recarregar} /> : (
         <>
+          <PrimeirosPassos p={painel.data} irPara={setAba} />
           <Avisos p={painel.data} irPara={setAba} aoMudar={atualizar} />
           <div className="grid g4">
             <Stat rotulo="A vencer neste mês" valor={brl(painel.data.mes.a_vencer.centavos)} ajuda={`${painel.data.mes.a_vencer.qtd} mensalidade(s)`} />
@@ -53,9 +54,35 @@ export function Mensalidades() {
   );
 }
 
+/** Lista do que falta para começar a receber; some quando tudo está pronto. */
+function PrimeirosPassos({ p, irPara }) {
+  const c = p.configuracao;
+  const passos = [
+    { ok: p.clientes_cadastrados > 0, t: 'Cadastre ou importe seus clientes', acao: () => irPara('clientes'), b: 'Cadastrar' },
+    { ok: c.pix_chave || !!c.asaas, t: 'Cadastre a chave Pix ou conecte o Asaas (o lembrete leva o link de pagamento)', acao: () => irPara('config'), b: 'Configurar', link: !c.asaas && !c.pix_chave ? '/configuracoes' : null },
+    { ok: !!c.whatsapp_proprio, t: 'Conecte o WhatsApp oficial da sua empresa (a equipe Acorly ajuda)', acao: () => irPara('config'), b: 'Conectar' },
+    { ok: c.ativo, t: 'Ligue os lembretes automáticos', acao: () => irPara('config'), b: 'Ligar' },
+    { ok: p.contrato_cobranca, t: 'Aceite o contrato de cobrança para a Acorly cobrar quem atrasar', link: '/contratos', b: 'Ver contrato' },
+  ];
+  const feitos = passos.filter((x) => x.ok).length;
+  if (feitos === passos.length) return null;
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <strong>Primeiros passos ({feitos} de {passos.length})</strong>
+      {passos.map((x) => (
+        <div key={x.t} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
+          <span className="small" style={{ textDecoration: x.ok ? 'line-through' : 'none', color: x.ok ? 'var(--texto-2)' : undefined }}>{x.ok ? '✓' : '○'} {x.t}</span>
+          {!x.ok && (x.link ? <Link className="btn sm" to={x.link}>{x.b}</Link> : <button className="btn sm" onClick={x.acao}>{x.b}</button>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Pergunta se a empresa quer enviar para a equipe Acorly cobrar quem já está em atraso. */
 function usePerguntarAtrasadas(aoMudar) {
   const confirmar = useConfirm();
+  const toast = useToast();
   const { executar } = useExecutar();
   return async (qtd, centavos = null) => {
     if (!qtd) return;
@@ -66,7 +93,7 @@ function usePerguntarAtrasadas(aoMudar) {
     if (!ok) return;
     try {
       const r = await executar('enviarAtrasadasAcorly', {}, null);
-      await confirmar({ titulo: 'Enviado para a equipe Acorly', botao: 'Ok', mensagem: `${r.enviadas} mensalidade(s) passaram para a cobrança da Acorly.${r.pagas ? ` ${r.pagas} já constavam como pagas.` : ''}${r.falhas?.length ? ` Algumas não puderam ser enviadas: ${r.falhas.join('; ')}` : ''}` });
+      toast.ok(`${r.enviadas} mensalidade(s) passaram para a cobrança da Acorly.${r.pagas ? ` ${r.pagas} já constavam como pagas.` : ''}${r.falhas?.length ? ` Algumas não puderam ser enviadas: ${r.falhas.join('; ')}` : ''}`);
     } finally { aoMudar(); }
   };
 }
@@ -266,6 +293,7 @@ function Extrato({ rec, aoMudar }) {
           { titulo: 'É a mensalidade de…', render: (l) => (
             <div className="stack" style={{ gap: 4 }}>
               {l.opcoes.map((o) => <button key={o.id} className="btn sm" onClick={async () => { await executar('confirmarExtrato', { lancamento_id: l.id, mensalidade_id: o.id }, `Baixa: ${o.nome}`); feito(); }}>{o.nome} · venc. {data(o.vencimento)}</button>)}
+              {l.outras?.length > 0 && <select defaultValue="" onChange={async (ev) => { if (!ev.target.value) return; await executar('confirmarExtrato', { lancamento_id: l.id, mensalidade_id: ev.target.value }, 'Baixa registrada'); feito(); }}><option value="">Outra mensalidade de {brl(l.valor_centavos)}…</option>{l.outras.map((o) => <option key={o.id} value={o.id}>{o.nome} · venc. {data(o.vencimento)}</option>)}</select>}
               <button className="btn sm" onClick={async () => { await executar('ignorarExtrato', { lancamento_id: l.id }, 'Ignorado'); feito(); }}>Não é mensalidade</button>
             </div>
           ) },

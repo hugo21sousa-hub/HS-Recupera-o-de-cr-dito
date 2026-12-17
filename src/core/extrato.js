@@ -99,7 +99,8 @@ export function conciliar(lanc, candidatas) {
   const porTxid = candidatas.find((c) => c.txid && c.txid.length >= 10 && desc.includes(sem(c.txid)) && c.valor_centavos === lanc.valor_centavos);
   if (porTxid) return { tipo: 'AUTO', mensalidade_id: porTxid.id, motivo: 'Identificador do Pix' };
   const dataL = Date.parse(`${lanc.data}T12:00:00Z`);
-  const mesmoValor = candidatas.filter((c) => c.valor_centavos === lanc.valor_centavos && Math.abs(Date.parse(`${c.vencimento}T12:00:00Z`) - dataL) <= 60 * 864e5);
+  // atrasadas podem ser pagas meses depois (até 1 ano); adiantadas, até 40 dias antes do vencimento
+  const mesmoValor = candidatas.filter((c) => { const dv = (dataL - Date.parse(`${c.vencimento}T12:00:00Z`)) / 864e5; return c.valor_centavos === lanc.valor_centavos && dv <= 365 && dv >= -40; });
   if (!mesmoValor.length) return { tipo: 'SEM_PAR' };
   const pontos = mesmoValor.map((c) => ({ c, p: nomeConfere(c.nome, lanc.descricao) }));
   const melhor = Math.max(...pontos.map((x) => x.p));

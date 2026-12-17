@@ -11,6 +11,7 @@ import {
 } from './context.js';
 import { criarDevedorInterno, criarDividaInterna } from './actions/devedores.js';
 import { actions as carteiras } from './actions/carteiras.js';
+import { contratoAtivoDaEmpresa } from './actions/comercial.js';
 
 export const DIAS_ANTES_PADRAO = 2;
 export const DIAS_ACORLY_PADRAO = 5;
@@ -404,6 +405,7 @@ export const actions = {
           com_acorly: { qtd: por('COM_ACORLY').length, centavos: soma(por('COM_ACORLY')) },
         },
         clientes_ativos: new Set(contratos.map((k) => k.devedor_id)).size, recorrentes: contratos.length,
+        clientes_cadastrados: new Set(todas.map((m) => m.devedor_id)).size, contrato_cobranca: !!(await contratoAtivoDaEmpresa(ctx, empresa_id)),
         lembretes_com_falha: todas.filter((m) => m.lembrete_falha && ABERTAS.includes(m.status)).length,
         // em atraso e ainda fora da cobrança da Acorly (cadastrados já devendo, segurados ou antes do prazo)
         atrasadas_fora: (() => { const xs = todas.filter((m) => m.status === 'ATRASADA' && !m.enviada_acorly_em); return { qtd: xs.length, centavos: xs.reduce((a, m) => a + m.valor_centavos, 0) }; })(),

@@ -135,7 +135,7 @@ function AvisoAssinatura() {
   if (a.modo === 'TESTE') {
     return (
       <div className="aviso info row between aviso-assinatura">
-        <span><strong>Teste grátis:</strong> {a.dias_restantes === 1 ? 'último dia' : `faltam ${a.dias_restantes} dias`} (até {data(a.teste_ate)}). Até lá, você usa todos os recursos{a.limites?.devedores ? `, com até ${a.limites.devedores} devedores` : ''}.</span>
+        <span><strong>Teste grátis:</strong> {a.dias_restantes === 1 ? 'último dia' : `faltam ${a.dias_restantes} dias`} (até {data(a.teste_ate)}). Até lá, você usa todos os recursos{a.limites?.devedores ? `, com até ${a.limites.devedores} clientes cadastrados` : ''}.</span>
         {botao('Ver planos')}
       </div>
     );

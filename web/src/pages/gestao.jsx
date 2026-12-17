@@ -119,11 +119,11 @@ export function Assinatura() {
   if (carregando && !d) return <Carregando />;
   return (
     <div className="stack">
-      <Cabecalho titulo="Assinatura" sub="Plano da plataforma. Não há comissão sobre valores recuperados."><a className="btn" href="/manual-acorly.pdf" target="_blank" rel="noreferrer">Baixar o Manual do Cliente</a></Cabecalho>
+      <Cabecalho titulo="Assinatura" sub="Plano da plataforma: mensalidades, lembretes com as mensagens do WhatsApp inclusas e agente de IA. A comissão existe só sobre o que a equipe Acorly recuperar."><a className="btn" href="/manual-acorly.pdf" target="_blank" rel="noreferrer">Baixar o Manual do Cliente</a></Cabecalho>
       <div className="card">
         {d.atual ? <Dl itens={[['Plano', d.plano?.nome], ['Valor mensal', brl(d.atual.valor_contratado_centavos)], ['Início', data(d.atual.data_inicio)], ['Vencimento', data(d.atual.data_vencimento)], ['Limites', `${d.plano?.limite_devedores || '∞'} devedores · ${d.plano?.limite_usuarios || '∞'} usuários`], ['Status', <Badge key="s" status={d.atual.status} />]]} />
           : d.acesso?.modo === 'TESTE'
-            ? <Vazio titulo={`Teste grátis até ${data(d.acesso.teste_ate)}`}>Você está usando o Acorly de graça por {d.acesso.dias_teste} dias, com todos os recursos{d.acesso.limites?.devedores ? ` e até ${d.acesso.limites.devedores} devedores` : ''}. Escolha um plano abaixo para continuar depois do teste.</Vazio>
+            ? <Vazio titulo={`Teste grátis até ${data(d.acesso.teste_ate)}`}>Você está usando o Acorly de graça por {d.acesso.dias_teste} dias, com todos os recursos{d.acesso.limites?.devedores ? ` e até ${d.acesso.limites.devedores} clientes cadastrados` : ''}. Escolha um plano abaixo para continuar depois do teste.</Vazio>
             : <Vazio titulo="Nenhuma assinatura ativa">{d.acesso?.modo === 'SOMENTE_LEITURA' ? 'O teste grátis terminou e o acesso está somente para consulta. Escolha um plano abaixo para voltar a cadastrar e editar.' : 'Escolha um plano abaixo para ativar.'}</Vazio>}
       </div>
       <div className="grid g4">
@@ -131,7 +131,7 @@ export function Assinatura() {
           <div key={p.id} className="card stack" style={d.plano?.id === p.id ? { borderColor: 'var(--azul)', borderWidth: 2 } : undefined}>
             <div className="row between"><h2 style={{ margin: 0 }}>{p.nome}</h2>{d.plano?.id === p.id && <Badge status="ATIVO">Seu plano</Badge>}</div>
             <div style={{ fontSize: 24, fontWeight: 700 }}>{brl(p.preco_mensal_centavos)}<span className="small muted">/mês</span></div>
-            <div className="small">{p.limite_devedores ? `Até ${p.limite_devedores} devedores` : 'Devedores ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</div>
+            <div className="small">{p.limite_devedores ? `Até ${p.limite_devedores} clientes cadastrados` : 'Clientes ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</div>
             <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{(p.funcionalidades || []).map((f) => <li key={f}>{rotulo(f)}</li>)}</ul>
             {d.gateway === 'ASAAS' && s.pode('assinatura.gerenciar_propria') && d.plano?.id !== p.id && <button className="btn prim" disabled={enviando} onClick={() => assinar(p)}>{d.atual ? 'Mudar para este plano' : 'Assinar'}</button>}
           </div>

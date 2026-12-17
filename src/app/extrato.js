@@ -80,7 +80,13 @@ export const actions = {
           const m = await getById(ctx, 'Mensalidade', id);
           if (m && ABERTAS.includes(m.status)) opcoes.push({ id: m.id, descricao: m.descricao, vencimento: m.vencimento, valor_centavos: m.valor_centavos, nome: (await getById(ctx, 'Devedor', m.devedor_id))?.nome || '—' });
         }
-        itens.push({ ...l, opcoes });
+        // outras mensalidades em aberto com o mesmo valor (caso a sugestão não seja a certa)
+        const ja = new Set(opcoes.map((o) => o.id));
+        const outras = [];
+        for (const m of (await find(ctx, 'Mensalidade', { empresa_id: l.empresa_id })).filter((x) => ABERTAS.includes(x.status) && x.valor_centavos === l.valor_centavos && !ja.has(x.id)).slice(0, 30)) {
+          outras.push({ id: m.id, descricao: m.descricao, vencimento: m.vencimento, nome: (await getById(ctx, 'Devedor', m.devedor_id))?.nome || '—' });
+        }
+        itens.push({ ...l, opcoes, outras });
       }
       return paginar(itens, { ...input, ordenarPor: 'data', ordem: 'desc', camposBusca: ['descricao'] });
     },
