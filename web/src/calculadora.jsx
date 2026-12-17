@@ -61,8 +61,8 @@ export function Calculadora() {
           <input id="calc-rec" type="range" min="10" max="80" step="5" value={recupera} onChange={(e) => setRecupera(Number(e.target.value))} className="calc-range calc-range-claro" style={{ '--p': `${((recupera - 10) / 70) * 100}%` }} />
           <div className="calc-linhas">
             <div><span>Volta para a sua empresa</span><strong><ValorAnimado centavos={r.recuperado_centavos} /></strong></div>
-            <div><span>Comissão no Piloto Sem Risco (10%)</span><span>− {brl(r.comissao_piloto_centavos)}</span></div>
-            <div className="calc-total"><span>Fica com você</span><strong><ValorAnimado centavos={r.liquido_piloto_centavos} /></strong></div>
+            <div><span>Comissão da Acorly ({(r.faixa.comissao_bps / 100).toLocaleString('pt-BR')}% para esse tempo de atraso)</span><span>− {brl(r.comissao_tabela_centavos)}</span></div>
+            <div className="calc-total"><span>Fica com você</span><strong><ValorAnimado centavos={r.liquido_tabela_centavos} /></strong></div>
           </div>
         </div>
         <Link className="btn site-btn-grande site-btn-branco calc-cta" to={linkDiagnostico}>Quero o diagnóstico com os números reais</Link>

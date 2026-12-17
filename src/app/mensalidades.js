@@ -201,7 +201,7 @@ export async function processarWebhookAsaasEmpresa(ctx, empresa_id, ev) {
 
 // ---------------- Atraso e passagem para a cobrança ----------------
 /** Mensalidade em atraso vira dívida; com a passagem automática ligada, vai para a cobrança da Acorly. */
-export async function virarCobranca(ctx, m, { cfg = null, empresa = null } = {}) {
+export async function virarCobranca(ctx, m, { cfg = null, empresa = null, enviarAgora = false } = {}) {
   cfg ||= await configDe(ctx, m.empresa_id);
   empresa ||= await getById(ctx, 'Empresa', m.empresa_id);
   // antes de cobrar, confere no Asaas: nunca cobra quem já pagou
@@ -218,8 +218,9 @@ export async function virarCobranca(ctx, m, { cfg = null, empresa = null } = {})
     divida_id = div.id;
     await ctx.db.Mensalidade.update(m.id, { divida_id });
   }
-  if (!cfg?.mens_passar_auto) return { divida_id, passou: false, motivo: 'Passagem automática desligada' };
-  const ctxEmp = { ...ctx, user: { id: 'sistema', nome: `Passagem automática (autorizada por ${cfg.mens_passar_aceite_nome || 'a empresa'})`, perfil: 'ADMIN_EMPRESA', empresa_id: m.empresa_id, status: 'ATIVO' } };
+  if (!cfg?.mens_passar_auto && !enviarAgora) return { divida_id, passou: false, motivo: 'Passagem automática desligada' };
+  // enviarAgora: a própria empresa mandou (usa o usuário dela); senão, a passagem automática que ela autorizou
+  const ctxEmp = enviarAgora ? ctx : { ...ctx, user: { id: 'sistema', nome: `Passagem automática (autorizada por ${cfg.mens_passar_aceite_nome || 'a empresa'})`, perfil: 'ADMIN_EMPRESA', empresa_id: m.empresa_id, status: 'ATIVO' } };
   try {
     const r = await carteiras.encaminharAcorly.run(ctxEmp, { empresa_id: m.empresa_id, divida_ids: [divida_id], confirmacao: true });
     if (r.encaminhado) {
@@ -404,6 +405,8 @@ export const actions = {
         },
         clientes_ativos: new Set(contratos.map((k) => k.devedor_id)).size, recorrentes: contratos.length,
         lembretes_com_falha: todas.filter((m) => m.lembrete_falha && ABERTAS.includes(m.status)).length,
+        // em atraso e ainda fora da cobrança da Acorly (cadastrados já devendo, segurados ou antes do prazo)
+        atrasadas_fora: (() => { const xs = todas.filter((m) => m.status === 'ATRASADA' && !m.enviada_acorly_em); return { qtd: xs.length, centavos: xs.reduce((a, m) => a + m.valor_centavos, 0) }; })(),
       };
     },
   },
@@ -430,7 +433,11 @@ export const actions = {
       exigirEmpresa(ctx);
       const empresa_id = ctx.user.empresa_id;
       const devedor = await salvarClienteMensalidade(ctx, empresa_id, input);
-      if (input.vencimento) return { devedor, mensalidade: await criarAvulsa(ctx, empresa_id, devedor.id, input) };
+      if (input.vencimento) {
+        const mensalidade = await criarAvulsa(ctx, empresa_id, devedor.id, input);
+        // já chegou em atraso: a tela pergunta se a empresa quer enviar para a equipe Acorly cobrar
+        return { devedor, mensalidade, em_atraso: mensalidade.status === 'ATRASADA' ? 1 : 0 };
+      }
       const contrato = await criarContrato(ctx, empresa_id, devedor.id, input);
       await gerarMensalidades(ctx, { empresa_id });
       return { devedor, contrato };
@@ -445,11 +452,14 @@ export const actions = {
       const empresa_id = ctx.user.empresa_id;
       exigir(Array.isArray(input.linhas) && input.linhas.length, 'Planilha vazia');
       exigir(input.linhas.length <= 3000, 'Envie no máximo 3.000 linhas por vez');
-      const r = { importadas: 0, erros: [] };
+      const r = { importadas: 0, erros: [], em_atraso: 0, em_atraso_centavos: 0 };
       for (const [i, l] of input.linhas.entries()) {
         try {
           const devedor = await salvarClienteMensalidade(ctx, empresa_id, l);
-          if (l.vencimento) await criarAvulsa(ctx, empresa_id, devedor.id, l);
+          if (l.vencimento) {
+            const m = await criarAvulsa(ctx, empresa_id, devedor.id, l);
+            if (m.status === 'ATRASADA') { r.em_atraso++; r.em_atraso_centavos += m.valor_centavos; }
+          }
           else await criarContrato(ctx, empresa_id, devedor.id, l);
           r.importadas++;
         } catch (e) {
@@ -459,6 +469,33 @@ export const actions = {
         }
       }
       await gerarMensalidades(ctx, { empresa_id });
+      return r;
+    },
+  },
+
+  /**
+   * Envia para a equipe Acorly cobrar as mensalidades que já estão em atraso (ex.: clientes cadastrados já devendo).
+   * Sem lista, envia todas as atrasadas que ainda não estão com a Acorly e não foram seguradas.
+   */
+  enviarAtrasadasAcorly: {
+    perm: 'carteira.encaminhar_hs',
+    async run(ctx, input = {}) {
+      exigirEmpresa(ctx);
+      const empresa_id = ctx.user.empresa_id;
+      const ids = Array.isArray(input.mensalidade_ids) ? new Set(input.mensalidade_ids) : null;
+      const alvo = (await find(ctx, 'Mensalidade', { empresa_id })).filter((m) => m.status === 'ATRASADA' && !m.enviada_acorly_em && (ids ? ids.has(m.id) : !m.segurar));
+      exigir(alvo.length, 'Nenhuma mensalidade em atraso para enviar');
+      const cfg = await configDe(ctx, empresa_id);
+      const empresa = await getById(ctx, 'Empresa', empresa_id);
+      const r = { enviadas: 0, pagas: 0, falhas: [] };
+      for (const m of alvo) {
+        const v = await virarCobranca(ctx, { ...m, passagem_falha: null }, { cfg, empresa, enviarAgora: true });
+        if (v.passou) r.enviadas++;
+        else if (v.paga) r.pagas++;
+        else if (v.motivo) r.falhas.push(v.motivo);
+      }
+      if (!r.enviadas && r.falhas.length) throw new ValidationError(r.falhas[0]);
+      r.falhas = [...new Set(r.falhas)];
       return r;
     },
   },

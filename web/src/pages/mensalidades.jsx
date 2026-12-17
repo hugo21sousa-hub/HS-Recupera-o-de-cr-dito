@@ -35,7 +35,7 @@ export function Mensalidades() {
       <Cabecalho titulo="Mensalidades" sub="Cadastre seus clientes uma vez. A Acorly lembra cada um pelo WhatsApp antes do vencimento, mostra quem pagou e cobra quem atrasar." />
       {painel.carregando && !painel.data ? <Carregando /> : painel.erro ? <ErroCarga erro={painel.erro} onRetry={painel.recarregar} /> : (
         <>
-          <Avisos p={painel.data} irPara={setAba} />
+          <Avisos p={painel.data} irPara={setAba} aoMudar={atualizar} />
           <div className="grid g4">
             <Stat rotulo="A vencer neste mês" valor={brl(painel.data.mes.a_vencer.centavos)} ajuda={`${painel.data.mes.a_vencer.qtd} mensalidade(s)`} />
             <Stat rotulo="Pagas neste mês" valor={brl(painel.data.mes.pagas.centavos)} tom="ok" ajuda={`${painel.data.mes.pagas.qtd} mensalidade(s)`} />
@@ -53,13 +53,33 @@ export function Mensalidades() {
   );
 }
 
-function Avisos({ p, irPara }) {
+/** Pergunta se a empresa quer enviar para a equipe Acorly cobrar quem já está em atraso. */
+function usePerguntarAtrasadas(aoMudar) {
+  const confirmar = useConfirm();
+  const { executar } = useExecutar();
+  return async (qtd, centavos = null) => {
+    if (!qtd) return;
+    const ok = await confirmar({
+      titulo: `${qtd} cliente(s) já está(ão) em atraso`, botao: 'Enviar para a Acorly cobrar',
+      mensagem: `${centavos ? `São ${brl(centavos)} vencidos. ` : ''}Quem já está devendo não recebe lembrete: a equipe Acorly cobra em nome da sua empresa, de forma cordial, e o pagamento cai direto na sua conta. Você só paga sobre o que for recuperado.`,
+    });
+    if (!ok) return;
+    try {
+      const r = await executar('enviarAtrasadasAcorly', {}, null);
+      await confirmar({ titulo: 'Enviado para a equipe Acorly', botao: 'Ok', mensagem: `${r.enviadas} mensalidade(s) passaram para a cobrança da Acorly.${r.pagas ? ` ${r.pagas} já constavam como pagas.` : ''}${r.falhas?.length ? ` Algumas não puderam ser enviadas: ${r.falhas.join('; ')}` : ''}` });
+    } finally { aoMudar(); }
+  };
+}
+
+function Avisos({ p, irPara, aoMudar }) {
+  const perguntar = usePerguntarAtrasadas(aoMudar);
   const c = p.configuracao;
-  if (!c.ativo) return <div className="aviso alerta">Os lembretes automáticos estão <strong>desligados</strong>. <button className="btn sm" onClick={() => irPara('config')}>Ligar em Configurar</button></div>;
   return (
     <>
-      {!c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
-      {!c.whatsapp_proprio && <div className="aviso alerta">O WhatsApp oficial da sua empresa ainda não foi conectado: enquanto isso, os lembretes vão só por e-mail. Conecte em Configurar (a equipe Acorly ajuda).</div>}
+      {!c.ativo && <div className="aviso alerta">Os lembretes automáticos estão <strong>desligados</strong>. <button className="btn sm" onClick={() => irPara('config')}>Ligar em Configurar</button></div>}
+      {c.ativo && !c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
+      {c.ativo && !c.whatsapp_proprio && <div className="aviso alerta">O WhatsApp oficial da sua empresa ainda não foi conectado: enquanto isso, os lembretes vão só por e-mail. Conecte em Configurar (a equipe Acorly ajuda).</div>}
+      {p.atrasadas_fora?.qtd > 0 && <div className="aviso alerta"><strong>{p.atrasadas_fora.qtd} mensalidade(s) em atraso</strong> ({brl(p.atrasadas_fora.centavos)}) ainda não estão com a equipe Acorly. <button className="btn sm prim" onClick={() => perguntar(p.atrasadas_fora.qtd, p.atrasadas_fora.centavos)}>Enviar para a Acorly cobrar</button></div>}
       {p.lembretes_com_falha > 0 && <div className="aviso alerta">{p.lembretes_com_falha} lembrete(s) não puderam ser enviados. Veja a coluna "Lembrete".</div>}
     </>
   );
@@ -141,6 +161,7 @@ export function linhasMensalidades(linhas) {
 
 function Clientes({ rec, aoMudar }) {
   const toast = useToast();
+  const perguntar = usePerguntarAtrasadas(aoMudar);
   const { executar } = useExecutar();
   const confirmar = useConfirm();
   const [novo, setNovo] = useState(false);
@@ -153,7 +174,7 @@ function Clientes({ rec, aoMudar }) {
       const linhas = linhasMensalidades(await lerPlanilha(file)).filter((l) => l.nome || l.whatsapp);
       if (!linhas.length) throw new Error('Não encontrei linhas com responsável e WhatsApp. Confira o cabeçalho da planilha.');
       const r = await hs('importarMensalidades', { linhas });
-      setResultado(r); toast.ok(`${r.importadas} cliente(s) importado(s)`); aoMudar();
+      setResultado(r); toast.ok(`${r.importadas} cliente(s) importado(s)`); aoMudar(); await perguntar(r.em_atraso, r.em_atraso_centavos);
     } catch (e) { toast.erro(e); } finally { setImportando(false); }
   };
   return (
@@ -182,7 +203,7 @@ function Clientes({ rec, aoMudar }) {
           onSubmit={async (v) => {
             const { tipo, ...d } = v;
             if (tipo === 'AVULSA') delete d.dia_vencimento; else delete d.vencimento;
-            await executar('salvarClienteMensalidade', d, 'Cliente cadastrado'); setNovo(false); aoMudar();
+            const r = await executar('salvarClienteMensalidade', d, 'Cliente cadastrado'); setNovo(false); aoMudar(); await perguntar(r.em_atraso, r.mensalidade?.valor_centavos);
           }} />
       )}
     </div>

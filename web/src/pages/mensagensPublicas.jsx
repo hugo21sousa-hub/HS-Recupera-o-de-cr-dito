@@ -25,7 +25,7 @@ export function MensagensPublicas() {
       <div className="row between"><Link to="/" aria-label="Voltar ao site"><Marca escura /></Link><Link className="btn sm" to="/">Voltar ao site</Link></div>
       <div className="stack" style={{ gap: 6 }}>
         <h1 style={{ margin: 0 }}>O que o seu cliente recebe</h1>
-        <p className="muted" style={{ margin: 0 }}>Estas são as mensagens usadas na cobrança, com dados de exemplo. Elas saem com o <strong>nome da sua empresa</strong>, em tom cordial, sem ameaça e sem expor ninguém. No Piloto Sem Risco, você vê e aprova as mensagens antes de qualquer contato e pode pedir ajustes.</p>
+        <p className="muted" style={{ margin: 0 }}>Estas são as mensagens usadas na cobrança, com dados de exemplo. Elas saem com o <strong>nome da sua empresa</strong>, em tom cordial, sem ameaça e sem expor ninguém. Antes de a cobrança começar, você vê as mensagens e pode pedir ajustes.</p>
       </div>
       <h2 style={{ margin: '8px 0 0' }}>Antes do vencimento: o lembrete</h2>
       <div className="card stack" style={{ gap: 6 }}>
@@ -71,7 +71,7 @@ export function MensagensPublicas() {
           <li>O pagamento é feito direto na conta da sua empresa; a Acorly não recebe valores.</li>
         </ul>
       </div>
-      <div className="row" style={{ justifyContent: 'center' }}><Link className="btn prim" to="/diagnostico">Quero o diagnóstico gratuito</Link><a className="btn" href="/#dividas-antigas">Conhecer o Piloto Sem Risco</a></div>
+      <div className="row" style={{ justifyContent: 'center' }}><Link className="btn prim" to="/diagnostico">Quero o diagnóstico gratuito</Link><a className="btn" href="/#como-funciona">Ver como funciona</a></div>
       <WhatsAppFlutuante texto="Olá! Vi as mensagens de cobrança da Acorly no site e tenho uma dúvida." />
     </div>
   );

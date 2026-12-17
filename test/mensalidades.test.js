@@ -252,3 +252,23 @@ test('sem o número oficial do cliente o lembrete não usa o da Acorly; só a eq
   assert.match((await t.falha('super@hs.com', 'conectarWhatsAppEmpresa', { ...dados, empresa_id: t.empresas.B.empresa.id }, 422)).error, /outra empresa/);
   assert.equal((await t.ok('super@hs.com', 'whatsappDoClienteStatus', { empresa_id: A.empresa.id })).conectado, true);
 });
+
+test('cliente cadastrado já em atraso: o sistema avisa e, com um clique, envia para a equipe Acorly cobrar', async () => {
+  const { t, A } = await preparar();
+  const r = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Davi Rocha', cpf_cnpj: cpf(81), whatsapp: '71900001111', descricao: 'Mensalidade de outubro', valor_centavos: 70000, vencimento: '2026-10-10' });
+  assert.equal(r.em_atraso, 1);
+  const imp = await t.ok(A.adm, 'importarMensalidades', { linhas: [
+    { nome: 'Eva Lins', cpf_cnpj: cpf(82), whatsapp: '71900002222', descricao: 'Mensalidade', valor_centavos: 50000, vencimento: '2026-09-05' },
+    { nome: 'Gil Prado', cpf_cnpj: cpf(83), whatsapp: '71900003333', descricao: 'Mensalidade', valor_centavos: 50000, dia_vencimento: 20 },
+  ] });
+  assert.deepEqual([imp.em_atraso, imp.em_atraso_centavos], [1, 50000]);
+  assert.equal((await t.ok(A.fin, 'painelMensalidades')).atrasadas_fora.qtd, 2);
+  await t.falha(A.fin, 'enviarAtrasadasAcorly', {}, 403);
+  const env = await t.ok(A.adm, 'enviarAtrasadasAcorly', {});
+  assert.equal(env.enviadas, 2);
+  const m = (await t.db.Mensalidade.filter({ id: r.mensalidade.id }))[0];
+  assert.equal(m.status, 'COM_ACORLY');
+  assert.equal((await t.db.CasoCobranca.filter({ divida_id: m.divida_id }))[0].modalidade_cobranca, 'HS_GERENCIADA');
+  assert.equal((await t.ok(A.fin, 'painelMensalidades')).atrasadas_fora.qtd, 0);
+  assert.match((await t.falha(A.adm, 'enviarAtrasadasAcorly', {}, 422)).error, /Nenhuma mensalidade em atraso/);
+});
