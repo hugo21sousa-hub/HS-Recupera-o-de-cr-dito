@@ -75,7 +75,7 @@ function Abordar({ lead, prospect, onClose, onFeito }) {
   useEffect(() => {
     if (!v.modelo_id && !v.corpo && prospect?.email_sugerido) { setV((x) => ({ ...x, modelo_id: '', assunto: prospect.email_assunto_sugerido, corpo: prospect.email_sugerido })); return; }
     if (!v.modelo_id && !v.corpo && ativos.length && (epoca.data || epoca.erro)) {
-      const m = ativos.find((x) => (lead?.status === 'EM_CONTATO' && lead?.ultimo_email_em ? x.nome.startsWith('Retorno') : false)) || (prospect?.segmento === 'CONTABILIDADE' ? ativos.find((x) => /parceria|contab/i.test(x.nome)) : null) || ativos.find((x) => x.nome === 'Piloto Sem Risco') || (epoca.data?.decimo_terceiro && prospect?.segmento !== 'CONTABILIDADE' ? ativos.find((x) => x.nome.startsWith('13º')) : null) || ativos.find((x) => x.nome === (v.segmento === 'ESCOLA_CURSO' ? 'Escolas e cursos' : v.segmento === 'SAUDE' ? 'Clínicas e consultórios' : 'Apresentação dos serviços')) || ativos[0];
+      const m = ativos.find((x) => (lead?.status === 'EM_CONTATO' && lead?.ultimo_email_em ? x.nome.startsWith('Retorno') : false)) || (prospect?.segmento === 'CONTABILIDADE' ? ativos.find((x) => /parceria|contab/i.test(x.nome)) : null) || ativos.find((x) => x.nome === 'Receba em dia') || (epoca.data?.decimo_terceiro && prospect?.segmento !== 'CONTABILIDADE' ? ativos.find((x) => x.nome.startsWith('13º')) : null) || ativos.find((x) => x.nome === (v.segmento === 'ESCOLA_CURSO' ? 'Escolas e cursos' : v.segmento === 'SAUDE' ? 'Clínicas e consultórios' : 'Apresentação dos serviços')) || ativos[0];
       setV((x) => ({ ...x, modelo_id: m.id, assunto: m.assunto, corpo: m.corpo }));
     }
   }, [ativos.length, epoca.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,7 +153,7 @@ function Modelos() {
   );
 }
 
-/** Envia ao cliente o diagnóstico (números da planilha ou do valor informado, estimativa e convite ao Piloto Sem Risco). */
+/** Envia ao cliente o diagnóstico (números da planilha ou do valor informado, estimativa e convite para criar a conta). */
 function EnviarDiagnostico({ lead, onClose, onFeito }) {
   const temAnalise = !!lead.analise?.vencido_centavos;
   const [v, setV] = useState({ taxa_recuperacao: '20', prazo_dias: '90', valor_em_atraso: '', qtd_dividas: '', mensagem: '' });
@@ -686,7 +686,7 @@ function NovaCampanha({ onClose, onCriada }) {
   const toast = useToast();
   const ativos = (modelos.data || []).filter((m) => m.ativo !== false);
   useEffect(() => {
-    if (!modeloId && ativos.length && (epoca.data || epoca.erro)) setModeloId((ativos.find((m) => m.nome === 'Piloto Sem Risco') || (epoca.data?.decimo_terceiro && ativos.find((m) => m.nome.startsWith('13º'))) || ativos[0]).id);
+    if (!modeloId && ativos.length && (epoca.data || epoca.erro)) setModeloId((ativos.find((m) => m.nome === 'Receba em dia') || (epoca.data?.decimo_terceiro && ativos.find((m) => m.nome.startsWith('13º'))) || ativos[0]).id);
   }, [ativos.length, epoca.data]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!lidos?.contatos.length || !modeloId) return;

@@ -90,7 +90,7 @@ export function recadoSecretaria(it, { vendedor, link_agendar = 'https://acorly.
     '',
     `Como combinamos, segue o recado para ${quem}:`,
     '',
-    `${oque} Para conhecer sem risco, temos o Piloto Sem Risco: 30 dias com até 20 devedores, pagando só 10% do que entrar. Se nada entrar, não paga nada.`,
+    `${oque} A Acorly também lembra cada cliente no WhatsApp antes do vencimento, e quem atrasar a nossa equipe cobra, com comissão só sobre o que for recuperado. Dá para testar grátis por 7 dias.`,
     '',
     '👉 Diagnóstico grátis e anônimo (só valor e vencimento, sem nomes): https://acorly.com.br/diagnostico',
     `👉 Ou escolha 15 minutos para conversarmos: ${link_agendar}`,
@@ -302,6 +302,6 @@ export function rotuloResultado(r) {
   return {
     NAO_ATENDEU: 'Ligação: não atendeu', NUMERO_ERRADO: 'Telefone errado', FALOU_RECEPCAO: 'Falou com a recepção/secretaria', MENSAGEM_ENVIADA: 'WhatsApp enviado',
     DECISOR_RETORNAR: 'Falou com quem decide: retornar', DECISOR_SEM_INTERESSE: 'Quem decide não teve interesse', REUNIAO_MARCADA: 'Reunião marcada',
-    REUNIAO_FEITA: 'Reunião feita', PILOTO_FECHADO: 'Piloto fechado', PERDIDO: 'Não seguiu',
+    REUNIAO_FEITA: 'Reunião feita', PILOTO_FECHADO: 'Cliente fechado', PERDIDO: 'Não seguiu',
   }[r] || r;
 }

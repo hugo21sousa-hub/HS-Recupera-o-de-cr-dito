@@ -9,12 +9,12 @@ import { Ic } from '../icones.jsx';
 import { ROTEIROS, NOME_SEGMENTO, preencher } from '../vendas/roteiros.js';
 import { CopilotoLigacao } from '../vendas/CopilotoLigacao.jsx';
 
-const ETAPA = { NOVO: ['info', 'Nunca contatado'], TENTANDO: ['PENDENTE', 'Tentando contato'], RECEPCAO: ['PENDENTE', 'Falou com a secretaria'], DECISOR: ['ATIVA', 'Falou com quem decide'], REUNIAO: ['ATIVA', 'Reunião marcada'], PILOTO: ['ATIVA', 'Piloto fechado'], PERDIDO: ['CANCELADA', 'Não seguiu'] };
+const ETAPA = { NOVO: ['info', 'Nunca contatado'], TENTANDO: ['PENDENTE', 'Tentando contato'], RECEPCAO: ['PENDENTE', 'Falou com a secretaria'], DECISOR: ['ATIVA', 'Falou com quem decide'], REUNIAO: ['ATIVA', 'Reunião marcada'], PILOTO: ['ATIVA', 'Cliente fechado'], PERDIDO: ['CANCELADA', 'Não seguiu'] };
 const RESULTADO = {
   NAO_ATENDEU: 'Não atendeu', NUMERO_ERRADO: 'Telefone errado', FALOU_RECEPCAO: 'Falou com a secretaria/recepção', MENSAGEM_ENVIADA: 'WhatsApp enviado',
   DECISOR_RETORNAR: 'Quem decide pediu retorno', DECISOR_SEM_INTERESSE: 'Quem decide não quis', REUNIAO_MARCADA: 'Reunião marcada', REUNIAO_FEITA: 'Reunião feita', PILOTO_FECHADO: 'Piloto fechado', PERDIDO: 'Não seguiu',
 };
-const METAS = [['ligacoes', 'Ligações'], ['decisores', 'Conversas com quem decide'], ['reunioes', 'Reuniões marcadas'], ['pilotos', 'Pilotos fechados']];
+const METAS = [['ligacoes', 'Ligações'], ['decisores', 'Conversas com quem decide'], ['reunioes', 'Reuniões marcadas'], ['pilotos', 'Clientes fechados']];
 const foneBR = (n) => { const d = String(n || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : n; };
 const wa = (n, texto) => { const d = String(n || '').replace(/\D/g, ''); return `https://wa.me/${d.length <= 11 ? `55${d}` : d}?text=${encodeURIComponent(texto)}`; };
 const amanha = () => { const d = new Date(Date.now() - 3 * 3600e3 + 864e5); if (d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 2); if (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
@@ -120,7 +120,7 @@ function Registrar({ item, onFeito, sugestao }) {
       if (['FALOU_RECEPCAO', 'DECISOR_RETORNAR', 'REUNIAO_FEITA'].includes(resultado)) corpo.retorno_em = f.retorno_em;
       if (resultado === 'REUNIAO_MARCADA') corpo.reuniao_em = f.reuniao_em;
       const r = await hs('registrarAtividadeVenda', corpo);
-      toast.ok(resultado === 'PILOTO_FECHADO' ? 'Piloto fechado! 🎉' : r.proximo ? `Registrado. Próximo contato: ${data(r.proximo)}` : 'Registrado');
+      toast.ok(resultado === 'PILOTO_FECHADO' ? 'Cliente fechado! 🎉' : r.proximo ? `Registrado. Próximo contato: ${data(r.proximo)}` : 'Registrado');
       if (resultado === 'REUNIAO_MARCADA') { setMeet({ inicio: f.reuniao_em }); return; }
       if (r.recado) { setRecado(r.recado); return; }
       onFeito();
@@ -129,7 +129,7 @@ function Registrar({ item, onFeito, sugestao }) {
   const gerarMeet = async () => {
     setEnviando(true);
     try {
-      const r = await hs('agendarReuniao', { titulo: `Acorly + ${item.empresa}`, descricao: 'Apresentação do Piloto Sem Risco (15 min).', inicio: meet.inicio, duracao_min: 30, convidado_nome: f.decisor_nome || '', convidado_email: f.email || '', convidado_whatsapp: f.decisor_telefone || item.whatsapp || '' });
+      const r = await hs('agendarReuniao', { titulo: `Acorly + ${item.empresa}`, descricao: 'Apresentação da Acorly (15 min): lembrete no WhatsApp, agente de IA e cobrança de quem atrasar.', inicio: meet.inicio, duracao_min: 30, convidado_nome: f.decisor_nome || '', convidado_email: f.email || '', convidado_whatsapp: f.decisor_telefone || item.whatsapp || '' });
       setMeet((m) => ({ ...m, link: r.reuniao.link_meet, mensagem: r.mensagem }));
       toast.ok(r.convite_por_email ? 'Reunião criada e convite enviado por e-mail' : 'Reunião criada no Google Meet');
     } catch (e) { toast.erro(e); } finally { setEnviando(false); }
@@ -173,7 +173,7 @@ function Registrar({ item, onFeito, sugestao }) {
         <B r="DECISOR_RETORNAR"><Ic i={CalendarClock} /> Quem decide: retornar</B>
         <B r="REUNIAO_MARCADA" tom="ok"><Ic i={Video} /> Reunião marcada</B>
         <B r="REUNIAO_FEITA"><Ic i={Check} /> Reunião feita</B>
-        <B r="PILOTO_FECHADO" tom="ok"><Ic i={Target} /> Fechou o piloto</B>
+        <B r="PILOTO_FECHADO" tom="ok"><Ic i={Target} /> Fechou (criou a conta)</B>
         <B r="MENSAGEM_ENVIADA" canal="WHATSAPP"><Ic i={MessageCircle} /> Só mandei WhatsApp</B>
         <B r="DECISOR_SEM_INTERESSE">Quem decide não quis</B>
         <B r="NUMERO_ERRADO">Telefone errado</B>
@@ -394,7 +394,7 @@ export function SalaDeVendas() {
           <div className="card">
             <h2>Últimos 7 dias (equipe)</h2>
             <div style={{ overflowX: 'auto' }}><table>
-              <thead><tr><th>Dia</th><th className="num">Ligações</th><th className="num">WhatsApp</th><th className="num">Decisores</th><th className="num">Reuniões</th><th className="num">Pilotos</th></tr></thead>
+              <thead><tr><th>Dia</th><th className="num">Ligações</th><th className="num">WhatsApp</th><th className="num">Decisores</th><th className="num">Reuniões</th><th className="num">Fechados</th></tr></thead>
               <tbody>{[...d.semana].reverse().map((x) => <tr key={x.dia}><td>{data(x.dia).slice(0, 5)}</td><td className="num">{x.ligacoes}</td><td className="num">{x.whatsapps}</td><td className="num">{x.decisores}</td><td className="num">{x.reunioes}</td><td className="num"><strong>{x.pilotos}</strong></td></tr>)}</tbody>
             </table></div>
             <h2 style={{ marginTop: 16 }}>Funil</h2>

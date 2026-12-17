@@ -36,9 +36,9 @@ test('prospecção: modelos padrão, prévia personalizada, envio cria o lead e 
   await t.falha('op@hs.com', 'listarModelosComerciais', {}, 403);
   const geral = modelos.find((m) => m.nome === 'Apresentação dos serviços');
   const previa = await t.ok('super@hs.com', 'previaEmailComercial', { modelo_id: geral.id, nome: 'Joana Lima', empresa: 'Colégio Saber', segmento: 'ESCOLA_CURSO' });
-  assert.equal(previa.assunto, 'Colégio Saber: recuperar a inadimplência sem desgastar seus clientes');
+  assert.equal(previa.assunto, 'Colégio Saber: mensalidades em dia e cobrança só quando precisar');
   assert.match(previa.html, /Olá, Joana, tudo bem\?/);
-  assert.match(previa.html, /Sou Hugo( Sousa)?, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\. Ajudamos escolas e cursos como a Colégio Saber/);
+  assert.match(previa.html, /Sou Hugo( Sousa)?, da Acorly Recuperação de Crédito, uma plataforma da HS Recuperação de Crédito\. A Acorly organiza tudo o que a Colégio Saber tem a receber/);
   assert.match(previa.html, /assinatura-email\.png/, "no HTML a assinatura é a imagem (com o WhatsApp da Acorly)");
   assert.ok(!previa.html.includes("Abraço,"));
 

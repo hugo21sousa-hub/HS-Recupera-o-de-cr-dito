@@ -13,7 +13,8 @@ const SEGMENTO_TEXTO = { ESCOLA_CURSO: 'escolas e cursos', SAUDE: 'clínicas e c
 export const ASSINATURA = `\nAbraço,\n**{{remetente}}**\n${MARCA_COMPLETA}\ncontato@acorly.com.br{{whatsapp_linha}}`;
 const CHAMADAS = '[[botao:Quero meu diagnóstico gratuito|https://acorly.com.br/diagnostico]]\n[[link:Ver o Acorly em 1 minuto e meio|https://acorly.com.br/#video]]';
 
-export const MODELOS_COMERCIAIS = [
+// Versões anteriores dos modelos (antes de 17/12/2026: Piloto Sem Risco, preços antigos). Quem não editou recebe o texto novo.
+const VERSOES_ANTERIORES = [
   {
     nome: 'Apresentação dos serviços', ordem: 1,
     assunto: '{{empresa}}: recuperar a inadimplência sem desgastar seus clientes',
@@ -148,15 +149,153 @@ Se não for o momento, é só me avisar que não volto a escrever.
 ${ASSINATURA}`,
   },
 ];
-// Textos anteriores do modelo "Piloto Sem Risco": quem não editou recebe a versão nova (ex-clientes primeiro e a equipe)
 {
-  const piloto = MODELOS_COMERCIAIS.find((m) => m.nome === 'Piloto Sem Risco');
+  const piloto = VERSOES_ANTERIORES.find((m) => m.nome === 'Piloto Sem Risco');
   const inicio = piloto.corpo.indexOf('- **30 dias com até 20 devedores');
   const fim = piloto.corpo.indexOf('- **O devedor paga direto');
-  piloto.anteriores = [
+  piloto.variantes = [
     piloto.corpo.slice(0, inicio) + '- **30 dias com até 20 devedores escolhidos por você:** você vê e aprova as mensagens antes, e elas saem com o nome da {{empresa}}.\n' + piloto.corpo.slice(fim),
     piloto.corpo.replace('A sua carteira tem um operador responsável', 'Cada devedor tem um operador responsável'),
   ];
+}
+
+
+// Oferta atual: gestão de recebimentos (lembrete no WhatsApp, agente de IA, baixa) e, quem atrasar, a equipe Acorly cobra.
+const OFERTA = `- **Lembrete no WhatsApp oficial da {{empresa}}** antes do vencimento, com Pix ou boleto, sem ninguém precisar digitar nada.
+- **Agente de IA** que responde o cliente e resolve as dúvidas de pagamento, em nome da {{empresa}}.
+- **Baixa automática** com o Asaas, ou pelo extrato de qualquer banco: você vê quem pagou sem planilha paralela.
+- **Quem atrasar, a equipe Acorly cobra** com o nome da {{empresa}}, de forma cordial, e você só paga sobre o que for recuperado.
+- **O dinheiro cai direto na conta da {{empresa}}**: a Acorly não intermedia valores.`;
+const CHAMADAS_NOVAS = '[[botao:Testar grátis por 7 dias|https://acorly.com.br/cadastro]]\n[[link:Ver a Acorly em menos de 2 minutos|https://acorly.com.br/#video]]';
+
+export const MODELOS_COMERCIAIS = [
+  {
+    nome: 'Receba em dia', ordem: 1, novo: true, substitui: ['Piloto Sem Risco'],
+    assunto: '{{empresa}}: receba em dia, sem correr atrás de ninguém',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+{{apresentacao}} Ajudamos {{segmento}} como a {{empresa}} a receber em dia, sem desgastar o relacionamento com os clientes.
+
+${OFERTA}
+
+Os clientes que **já estão em atraso** também entram: ao cadastrar, a Acorly identifica quem está devendo e, com um clique seu, a nossa equipe cobra.
+
+${CHAMADAS_NOVAS}
+
+Posso te mostrar em 15 minutos como ficaria na {{empresa}}?
+${ASSINATURA}`,
+  },
+  {
+    nome: 'Apresentação dos serviços', ordem: 2,
+    assunto: '{{empresa}}: mensalidades em dia e cobrança só quando precisar',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+{{apresentacao}} A Acorly organiza tudo o que a {{empresa}} tem a receber, num lugar só:
+
+${OFERTA}
+
+## Quanto custa
+- Plano mensal conforme a quantidade de clientes cadastrados, a partir de R$ 159 por mês, **com as mensagens do WhatsApp inclusas** e 7 dias grátis.
+- Na cobrança dos atrasos pela nossa equipe, comissão só sobre o que for recuperado, conforme o tempo de atraso.
+
+[[botao:Quero meu diagnóstico gratuito|https://acorly.com.br/diagnostico]]
+[[link:Testar grátis por 7 dias|https://acorly.com.br/cadastro]]
+
+Posso te ligar por 15 minutos esta semana?
+${ASSINATURA}`,
+  },
+  {
+    nome: 'Escolas e cursos', ordem: 3,
+    assunto: '{{empresa}}: mensalidades em dia, sem desgastar as famílias',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+Sei que, para escolas e cursos, cobrar mensalidade é delicado: ninguém quer desgastar a relação com as famílias.
+
+Com a **Acorly**, a {{empresa}} cadastra os alunos e os vencimentos uma vez (ou importa a planilha) e:
+- cada família recebe, no WhatsApp oficial da escola, um lembrete antes do vencimento com Pix ou boleto;
+- um agente de IA responde as dúvidas de pagamento em nome da escola;
+- você vê quem pagou, sem planilha paralela;
+- quem atrasar, a nossa equipe cobra com cordialidade, e a escola só paga sobre o que for recuperado.
+
+O pagamento vai sempre direto para a conta da escola.
+
+${CHAMADAS_NOVAS}
+${ASSINATURA}`,
+  },
+  {
+    nome: 'Clínicas e consultórios', ordem: 4,
+    assunto: '{{empresa}}: pacientes pagando em dia, com discrição',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+Na área da saúde, cobrar costuma ser desconfortável. Mas o atraso pesa no caixa, na equipe e nos fornecedores.
+
+Com a **Acorly**, a {{empresa}} cuida dos recebimentos com discrição:
+- lembrete no WhatsApp oficial da clínica antes de vencer, com Pix ou boleto;
+- um agente de IA que responde o paciente e resolve as dúvidas de pagamento;
+- baixa automática ou pelo extrato do seu banco;
+- e, se alguém atrasar, a nossa equipe cobra com respeito, dentro do CDC, e você só paga sobre o que for recuperado.
+
+${CHAMADAS_NOVAS}
+${ASSINATURA}`,
+  },
+  {
+    nome: 'Contadores (parceria)', ordem: 5,
+    assunto: 'Parceria: seus clientes recebendo em dia',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+Escritórios de contabilidade ouvem todo mês a mesma queixa dos clientes: "tenho muito a receber e não consigo cobrar".
+
+{{apresentacao}} Gostaria de propor uma parceria com a {{empresa}}:
+- você indica clientes que recebem mensalidades ou parcelas;
+- a Acorly lembra os clientes deles no WhatsApp antes do vencimento, mostra quem pagou e cobra quem atrasar;
+- o dinheiro cai direto na conta do seu cliente;
+- a {{empresa}} recebe uma comissão por cada cliente indicado que fechar conosco.
+
+Para o seu cliente, é caixa em dia. Para você, um serviço a mais e uma receita extra.
+[[link:Conheça a Acorly em menos de 2 minutos|https://acorly.com.br/#video]]
+
+Podemos conversar 15 minutos esta semana?
+${ASSINATURA}`,
+  },
+  {
+    nome: '13º salário (novembro e dezembro)', ordem: 6, novo: true,
+    assunto: '{{empresa}}: dezembro é o melhor mês para recuperar valores em atraso',
+    corpo: `Olá, {{nome}}, tudo bem?
+
+{{apresentacao}} Uma informação que pode valer dinheiro para a {{empresa}} agora:
+
+**dezembro é o mês em que mais se recupera dívida.** Com o 13º salário, muitos clientes querem quitar as contas para começar o ano limpo.
+
+## Como a Acorly ajuda ainda este mês
+- Você cadastra ou importa os clientes, e o sistema identifica quem já está em atraso.
+- Com um clique, a nossa equipe cobra com cordialidade, e você só paga sobre o que for recuperado.
+- Para os próximos meses, cada cliente recebe o lembrete no WhatsApp antes de vencer.
+- O dinheiro cai direto na conta da {{empresa}}.
+
+[[botao:Quero o diagnóstico gratuito|https://acorly.com.br/diagnostico]]
+
+Se preferir, responda este e-mail com o melhor horário e eu te ligo.
+${ASSINATURA}`,
+  },
+  {
+    nome: 'Retorno (3 dias depois)', ordem: 7,
+    assunto: 'Re: {{empresa}} recebendo em dia',
+    corpo: `Olá, {{nome}}!
+
+Passando para saber se você conseguiu ver a minha mensagem sobre a Acorly.
+
+Resumo em uma linha: **a Acorly lembra seus clientes no WhatsApp antes de vencer e, quem atrasar, nossa equipe cobra; você só paga sobre o que recuperarmos.**
+[[botao:Testar grátis por 7 dias|https://acorly.com.br/cadastro]]
+
+Se não for o momento, é só me avisar que não volto a escrever.
+${ASSINATURA}`,
+  },
+];
+
+// Para cada modelo do sistema, os textos antigos que ainda podem estar salvos sem edição
+for (const m of MODELOS_COMERCIAIS) {
+  const nomes = [m.nome, ...(m.substitui || [])];
+  m.anteriores = VERSOES_ANTERIORES.filter((v) => nomes.includes(v.nome)).flatMap((v) => [v.corpo, ...(v.variantes || [])]);
 }
 
 export async function garantirModelos(ctx) {
@@ -164,12 +303,17 @@ export async function garantirModelos(ctx) {
   // modelos novos do sistema entram também para quem já tinha os anteriores (sem mexer nos editados)
   // modelo do sistema que ninguém editou recebe o texto atualizado
   for (const a of atuais) {
-    const sis = MODELOS_COMERCIAIS.find((m) => m.nome === a.nome && m.anteriores?.includes(a.corpo));
-    if (sis) { await ctx.db.ModeloComercial.update(a.id, { corpo: sis.corpo }); a.corpo = sis.corpo; }
+    const sis = MODELOS_COMERCIAIS.find((m) => (m.nome === a.nome || m.substitui?.includes(a.nome)) && m.anteriores?.includes(a.corpo));
+    if (sis) {
+      const patch = { corpo: sis.corpo, assunto: sis.assunto, nome: sis.nome, ordem: sis.ordem };
+      // modelo antigo substituído (ex.: Piloto Sem Risco) quando o novo já existe: só desativa
+      if (sis.nome !== a.nome && atuais.some((x) => x.nome === sis.nome)) { await ctx.db.ModeloComercial.update(a.id, { ativo: false }); a.ativo = false; continue; }
+      await ctx.db.ModeloComercial.update(a.id, patch); Object.assign(a, patch);
+    }
   }
   const faltam = atuais.length ? MODELOS_COMERCIAIS.filter((m) => m.novo && !atuais.some((a) => a.nome === m.nome)) : MODELOS_COMERCIAIS;
   if (!faltam.length) return atuais;
-  for (const { novo, anteriores, ...m } of faltam) await ctx.db.ModeloComercial.create({ ...m, ativo: true }); // eslint-disable-line no-unused-vars
+  for (const { novo, anteriores, substitui, ...m } of faltam) await ctx.db.ModeloComercial.create({ ...m, ativo: true }); // eslint-disable-line no-unused-vars
   return find(ctx, 'ModeloComercial', {});
 }
 

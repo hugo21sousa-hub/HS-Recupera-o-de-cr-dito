@@ -141,17 +141,19 @@ test('campanhas antigas abertas ao mesmo tempo entram em fila pela ordem de cria
   assert.deepEqual(l.itens.map((x) => [x.nome, x.status, x.posicao_fila]), [['Terceira', 'AGUARDANDO', 3], ['Segunda', 'AGUARDANDO', 2], ['Primeira', 'ATIVA', 1]]);
 });
 
-test('modelo "Piloto Sem Risco" não editado recebe o texto novo; o editado fica como está', async () => {
+test('modelo antigo "Piloto Sem Risco" não editado vira "Receba em dia"; o editado fica como está', async () => {
   const { MODELOS_COMERCIAIS } = await import('../src/app/actions/prospeccao.js');
-  const piloto = MODELOS_COMERCIAIS.find((m) => m.nome === 'Piloto Sem Risco');
+  const novo = MODELOS_COMERCIAIS.find((m) => m.nome === 'Receba em dia');
   const t = await base();
-  const antigo = await t.db.ModeloComercial.create({ nome: 'Piloto Sem Risco', assunto: 'x', corpo: piloto.anteriores[0], ativo: true, ordem: 1 });
-  let ms = await t.ok(S, 'listarModelosComerciais');
-  assert.match(ms.find((m) => m.id === antigo.id).corpo, /clientes que já saíram/);
-  assert.match(ms.find((m) => m.id === antigo.id).corpo, /equipe dedicada/);
-  await t.db.ModeloComercial.update(antigo.id, { corpo: 'meu texto' });
-  ms = await t.ok(S, 'listarModelosComerciais');
-  assert.equal(ms.find((m) => m.id === antigo.id).corpo, 'meu texto');
+  const antigo = await t.db.ModeloComercial.create({ nome: 'Piloto Sem Risco', assunto: 'x', corpo: novo.anteriores[0], ativo: true, ordem: 1 });
+  const editado = await t.db.ModeloComercial.create({ nome: 'Escolas e cursos', assunto: 'x', corpo: 'meu texto', ativo: true, ordem: 2 });
+  const ms = await t.ok(S, 'listarModelosComerciais');
+  const m = ms.find((x) => x.id === antigo.id);
+  assert.equal(m.nome, 'Receba em dia');
+  assert.match(m.corpo, /Lembrete no WhatsApp oficial/);
+  assert.doesNotMatch(m.corpo, /Piloto/);
+  assert.equal(ms.find((x) => x.id === editado.id).corpo, 'meu texto');
+  assert.ok(MODELOS_COMERCIAIS.every((x) => !/Piloto Sem Risco/.test(x.corpo)));
 });
 
 test('e-mail comercial: no HTML a assinatura em texto dá lugar à imagem; no texto puro ela continua', async () => {

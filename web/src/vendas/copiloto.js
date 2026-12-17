@@ -49,7 +49,7 @@ const SINAIS = {
   recepcao: /secretaria|recepcao|portaria|ela (nao esta|saiu|chega)|ele (nao esta|saiu|chega)|deixa(r)? (o )?recado|quem gostaria|quem (fala|deseja)|vou (te )?passar|um momento|so um minuto|aguarde/,
   decisor: /sou (eu|o dono|a dona|o diretor|a diretora|o sindico|a sindica|o gerente|a gerente|do financeiro|da financeira|o responsavel|a responsavel|a mantenedora|o mantenedor|o presidente|a presidente)|eu (cuido|que cuido|sou responsavel)|pode falar|pois nao|e (comigo|ela mesma|ele mesmo)/,
   numeros: /\d+ ?(familias|alunos|unidades|apartamentos|condominios|contratos|cooperados|mil|reais|%|por ?cento)|r\$ ?\d/,
-  oferta: /piloto|(10|dez) ?(%|por ?cento)|so paga se|30 dias/,
+  oferta: /piloto|lembrete|teste gratis|7 dias|(10|dez) ?(%|por ?cento)|so paga se|30 dias|agente de ia|inteligencia artificial/,
   aceite: /pode ser|fechado|combinado|vamos (marcar|fazer|sim)|pode marcar|me manda o link|manda o link|perfeito|(as|às) \d{1,2}(h| horas)|amanha|segunda|terca|quarta|quinta|sexta/,
   retornar: /(liga|ligue|retorna|me procura|fala comigo) (de novo |mais )?(depois|amanha|semana que vem|mes que vem|outro dia|em janeiro|em fevereiro|mais tarde)|depois (da|do) (rematricula|assembleia|ferias)|agora nao/,
   sem_interesse: /nao (tenho|temos) interesse|nao (quero|queremos|precisamos|precisa)|nao (e|eh) pra (gente|nos)|pode tirar|nao liga mais|nao me liga/,

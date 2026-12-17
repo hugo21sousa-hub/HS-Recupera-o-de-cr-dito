@@ -1,4 +1,4 @@
-// Diagnóstico enviado ao cliente, Piloto Sem Risco como contrato e resultados reais da cobrança gerenciada.
+// Diagnóstico enviado ao cliente, contratos de piloto antigos (ainda ativos) e resultados reais da cobrança gerenciada.
 import { MARCA_COMPLETA } from '../marca.js';
 import { formatBRL } from '../../core/money.js';
 import { diasAtraso } from '../../core/dates.js';
@@ -45,14 +45,16 @@ function corpoDiagnostico(lead, n, { taxa_bps, prazo_dias, mensagem, whatsapp })
     `Nesse cenário, a comissão seria de cerca de **${formatBRL(comissao)}**, e voltariam para o seu caixa **${formatBRL(estimado - comissao)}** que hoje estão parados.`,
     'É uma estimativa, não uma garantia de resultado: o recuperado depende de cada devedor. Por isso você só paga sobre o que efetivamente entrar na sua conta.',
     '',
-    '## Próximo passo: Piloto Sem Risco',
-    '- **30 dias com até 20 devedores escolhidos por você** (sugerimos começar pelos que já saíram ou que você deu como perdidos).',
-    '- Você vê as mensagens antes e define uma única vez os limites de desconto e parcelamento.',
-    '- O devedor paga **direto na conta da sua empresa**, e você paga **10% só do que entrar nos 30 dias**. Se nada entrar, não paga nada. Depois do piloto, se você continuar, vale a tabela normal por tempo de atraso.',
+    '## Próximo passo',
+    '- **Crie a conta da sua empresa** (7 dias grátis) e importe a planilha: o sistema identifica quem já está em atraso.',
+    '- **Com um clique, a equipe Acorly cobra** esses clientes com o nome da sua empresa. Você define os limites de desconto e parcelamento.',
+    '- O cliente paga **direto na conta da sua empresa**, e você paga a comissão só sobre o que entrar, conforme o tempo de atraso. Se nada entrar, não paga nada.',
+    '- Para os próximos meses, cada cliente recebe o **lembrete no WhatsApp** antes do vencimento, e quem atrasar a Acorly cobra.',
     '- Se algum cliente seu reclamar, paramos o contato com ele na hora.',
     '',
     ...(String(mensagem || '').trim() ? [String(mensagem).trim(), ''] : []),
-    ...(whatsapp ? [`[[botao:Quero começar o piloto|https://wa.me/${whatsapp}?text=${encodeURIComponent(`Olá! Recebi o diagnóstico (${lead.empresa}) e quero começar o Piloto Sem Risco.`)}]]`] : []),
+    '[[botao:Criar a conta e começar|https://acorly.com.br/cadastro]]',
+    ...(whatsapp ? [`[[link:Prefere conversar? Fale comigo no WhatsApp|https://wa.me/${whatsapp}?text=${encodeURIComponent(`Olá! Recebi o diagnóstico (${lead.empresa}) e quero começar.`)}]]`] : []),
     '[[link:Ver as mensagens que o devedor recebe|https://acorly.com.br/mensagens]]',
     '',
     'Abraço,',
