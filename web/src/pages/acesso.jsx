@@ -268,8 +268,8 @@ export function Onboarding() {
             <p className="muted">No seu teste grátis você usa tudo, com até 100 clientes:</p>
             <ul className="site-check" style={{ margin: 0 }}>
               <li>Clientes, contratos, valores e vencimentos num lugar só (ou importe a sua planilha)</li>
-              <li>Lembrete no WhatsApp oficial da sua empresa antes do vencimento, com Pix ou boleto</li>
-              <li>Agente de IA que responde e resolve as questões de pagamento</li>
+              <li>Lembrete antes do vencimento, com Pix ou boleto: no teste, você envia pelo seu WhatsApp com um clique</li>
+              <li>Ao assinar: WhatsApp oficial da sua empresa enviando sozinho e agente de IA respondendo (mensagens inclusas)</li>
               <li>Baixa automática com o Asaas, ou pelo extrato de qualquer banco</li>
               <li>Quem atrasar, a equipe Acorly cobra: você só paga sobre o que for recuperado</li>
             </ul>

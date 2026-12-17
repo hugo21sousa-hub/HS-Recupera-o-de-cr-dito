@@ -240,6 +240,11 @@ test('sem o número oficial do cliente o lembrete não usa o da Acorly; só a eq
   const dados = { empresa_id: A.empresa.id, phone_number_id: '5550001112', waba_id: '5550009999', token: 'x'.repeat(60), app_secret: 'a'.repeat(32) };
   await t.falha(A.vis, 'conectarWhatsAppEmpresa', dados, 403);
   await t.falha(t.empresas.B.adm, 'conectarWhatsAppEmpresa', dados, 404);
+  // no teste grátis o número oficial não é conectado: os lembretes saem pelo WhatsApp da própria empresa
+  assert.match((await t.falha(A.adm, 'conectarWhatsAppEmpresa', dados, 422)).error, /depois da assinatura/);
+  assert.match((await t.falha(A.adm, 'conectarWhatsAppEmpresa', { ...dados, app_secret: '123' }, 422)).error, /Chave secreta do app/);
+  const [plano] = await t.db.Plano.filter({});
+  await t.db.Assinatura.create({ empresa_id: A.empresa.id, plano_id: plano?.id || 'p1', status: 'ATIVA', data_inicio: '2026-11-01', data_vencimento: '2027-11-01' });
   assert.match((await t.falha(A.adm, 'conectarWhatsAppEmpresa', { ...dados, app_secret: '123' }, 422)).error, /Chave secreta do app/);
   // o próprio cliente cadastra o número do app dele na Meta e recebe o endereço do Webhook
   const c = await t.ok(A.adm, 'conectarWhatsAppEmpresa', dados);
@@ -301,4 +306,23 @@ test('contrato online: a escola contrata sozinha, aceita e já envia os atrasado
   const m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
   assert.equal((await t.db.CasoCobranca.filter({ divida_id: m.divida_id }))[0].status_operacional, 'AGUARDANDO_VALIDACAO', 'a Acorly confere antes de contatar');
   assert.equal((await t.db.ContratoServico.filter({ status: 'SOLICITADO' })).length, 0);
+});
+
+test('sem o WhatsApp oficial: lembrete pelo WhatsApp da própria empresa, com texto e link prontos', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  await t.db.Empresa.update(A.empresa.id, { pix_chave: PIX, pix_nome: 'Loja A', pix_cidade: 'Salvador' });
+  const { devedor } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Maria Souza', cpf_cnpj: cpf(93), whatsapp: '71988887777', descricao: 'Mensalidade', valor_centavos: 85000, dia_vencimento: 15 });
+  const ms = (await t.db.Mensalidade.filter({ devedor_id: devedor.id })).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  const painel = await t.ok(A.adm, 'painelMensalidades', {});
+  assert.ok(Array.isArray(painel.lembretes_manuais));
+  const r = await t.ok(A.adm, 'lembreteManualMensalidade', { mensalidade_id: ms[0].id });
+  assert.equal(r.telefone, '5571988887777');
+  assert.match(r.url, /^https:\/\/wa\.me\/5571988887777\?text=/);
+  assert.match(r.texto, /Maria/);
+  assert.match(r.texto, /R\$\s850,00/);
+  assert.match(r.texto, /acorly\.com\.br\/pagar\//);
+  const m = (await t.db.Mensalidade.filter({ id: ms[0].id }))[0];
+  assert.equal(m.lembrete_canal, 'MANUAL');
+  await t.falha(t.empresas.B.adm, 'lembreteManualMensalidade', { mensalidade_id: ms[0].id }, 404);
 });

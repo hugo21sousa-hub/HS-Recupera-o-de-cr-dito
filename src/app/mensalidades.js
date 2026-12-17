@@ -12,6 +12,7 @@ import {
 import { criarDevedorInterno, criarDividaInterna } from './actions/devedores.js';
 import { actions as carteiras } from './actions/carteiras.js';
 import { contratoAtivoDaEmpresa } from './actions/comercial.js';
+import { situacaoAcesso } from './acesso.js';
 
 export const DIAS_ANTES_PADRAO = 2;
 export const DIAS_ACORLY_PADRAO = 5;
@@ -163,6 +164,30 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
   }
   await ctx.db.Mensalidade.update(m.id, { lembrete_falha: fone ? 'WhatsApp oficial da empresa ainda não conectado pela Acorly, e responsável sem e-mail' : 'Responsável sem WhatsApp válido e sem e-mail' });
   return { enviado: false, motivo: 'Sem WhatsApp nem e-mail para enviar' };
+}
+
+/** Lembrete enviado pelo WhatsApp do próprio cliente da Acorly (teste grátis ou sem o número oficial): texto pronto + link wa.me. */
+export async function lembreteManual(ctx, m) {
+  const empresa = await getById(ctx, 'Empresa', m.empresa_id);
+  const cfg = await configDe(ctx, m.empresa_id);
+  const devedor = await getById(ctx, 'Devedor', m.devedor_id);
+  exigir(devedor && !devedor.nao_contatar && devedor.status === 'ATIVO', 'Este responsável pediu para não ser contatado');
+  const fone = telefoneBR(devedor.whatsapp || devedor.telefone);
+  exigir(fone, 'Cadastre o WhatsApp deste responsável para enviar o lembrete');
+  m = await prepararPagamento(ctx, m, { empresa, cfg });
+  const [, mes] = String(m.competencia || m.vencimento).split('-').map(Number);
+  const oque = m.contrato_id ? `a mensalidade de ${MESES[mes - 1]}` : m.descricao;
+  const vencida = m.vencimento < hojeDe(ctx);
+  const texto = [
+    `Olá, ${primeiroNome(devedor.nome)}! Aqui é da ${nomeEmpresa(empresa)}.`,
+    vencida
+      ? `Passando para lembrar que ${oque}, que venceu em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}, ainda está em aberto.`
+      : `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}.`,
+    m.link_pagamento ? `Para pagar com Pix ou boleto: ${m.link_pagamento}` : '',
+    'Se já pagou, por favor desconsidere. Obrigado!',
+  ].filter(Boolean).join('\n\n');
+  await ctx.db.Mensalidade.update(m.id, { lembrete_em: ctx.now().toISOString(), lembrete_canal: 'MANUAL', lembrete_falha: null });
+  return { texto, telefone: fone, url: `https://wa.me/${fone}?text=${encodeURIComponent(texto)}` };
 }
 
 // ---------------- Baixa ----------------
@@ -406,7 +431,21 @@ export const actions = {
         },
         clientes_ativos: new Set(contratos.map((k) => k.devedor_id)).size, recorrentes: contratos.length,
         clientes_cadastrados: new Set(todas.map((m) => m.devedor_id)).size, contrato_cobranca: !!(await contratoAtivoDaEmpresa(ctx, empresa_id)),
+        lembretes_manuais_enviados: todas.filter((m) => m.lembrete_canal === 'MANUAL').length,
         lembretes_com_falha: todas.filter((m) => m.lembrete_falha && ABERTAS.includes(m.status)).length,
+        // Sem o WhatsApp oficial (teste grátis): lembretes para o cliente mandar pelo próprio WhatsApp, com um clique
+        lembretes_manuais: cfg?.zap_conectado_em ? [] : await (async () => {
+          const limite = somaDias(hoje, diasAntes(cfg));
+          const xs = todas.filter((m) => ['A_VENCER', 'ATRASADA'].includes(m.status) && !m.enviada_acorly_em && m.vencimento <= limite && m.vencimento >= somaDias(hoje, -30) && (!m.lembrete_em || m.lembrete_canal !== 'MANUAL'))
+            .sort((x, y) => x.vencimento.localeCompare(y.vencimento)).slice(0, 50);
+          const out = [];
+          for (const m of xs) {
+            const d = await getById(ctx, 'Devedor', m.devedor_id);
+            if (!d || d.nao_contatar || d.status !== 'ATIVO' || !telefoneBR(d.whatsapp || d.telefone)) continue;
+            out.push({ id: m.id, nome: d.nome, vencimento: m.vencimento, valor_centavos: m.valor_centavos, status: m.status, descricao: m.descricao || '' });
+          }
+          return out;
+        })(),
         // em atraso e ainda fora da cobrança da Acorly (cadastrados já devendo, segurados ou antes do prazo)
         atrasadas_fora: (() => { const xs = todas.filter((m) => m.status === 'ATRASADA' && !m.enviada_acorly_em); return { qtd: xs.length, centavos: xs.reduce((a, m) => a + m.valor_centavos, 0) }; })(),
       };
@@ -562,6 +601,17 @@ export const actions = {
   },
 
   /** Envia (ou reenvia) o lembrete agora. */
+  /** Lembrete pelo WhatsApp do próprio cliente: devolve o texto e o link para abrir o WhatsApp. */
+  lembreteManualMensalidade: {
+    perm: 'interacao.registrar',
+    async run(ctx, input) {
+      exigirEmpresa(ctx);
+      const m = await daEmpresa(ctx, input.mensalidade_id);
+      exigir(ABERTAS.includes(m.status), 'Esta mensalidade não está em aberto');
+      return lembreteManual(ctx, m);
+    },
+  },
+
   enviarLembreteMensalidade: {
     perm: 'interacao.registrar',
     async run(ctx, input) {
@@ -662,6 +712,8 @@ export const actions = {
       exigir(/^[a-f0-9]{32}$/i.test(appSecret), 'Cole a Chave secreta do app (Configurações do app → Básico): 32 letras e números');
       const outro = await empresaDoNumero(ctx, phoneId);
       exigir(!outro || outro.empresa_id === empresa_id, 'Este número já está ligado a outra empresa');
+      const acesso = await situacaoAcesso(ctx, empresa_id);
+      exigir(acesso.modo !== 'TESTE' && acesso.modo !== 'SOMENTE_LEITURA', 'O WhatsApp oficial é conectado depois da assinatura de um plano. No teste grátis, os lembretes saem pelo WhatsApp da própria empresa, com um clique, em Mensalidades.');
       const wa = ctx.whatsappDe({ token, phoneId });
       const st = await wa.statusNumero();
       // liga a conta do WhatsApp ao app do cliente, para as mensagens recebidas chegarem ao Webhook
