@@ -255,8 +255,8 @@ export function Site() {
 
       <section id="video" className="site-secao site-video">
         <div className="site-largura site-estreita" style={{ textAlign: 'center' }}>
-          <h2 className="site-titulo">Veja a cobrança da Acorly funcionando</h2>
-          <p className="site-sub">Um passeio narrado de um minuto e meio pela cobrança: do cadastro da dívida ao acordo, ao boleto enviado ao devedor e à prestação de contas.</p>
+          <h2 className="site-titulo">Veja a Acorly em 1 minuto e 40</h2>
+          <p className="site-sub">Do cadastro dos clientes ao lembrete no WhatsApp, à resposta do agente de IA, à baixa do pagamento e à cobrança de quem atrasar.</p>
           <video className="site-video-player" controls preload="none" playsInline poster="/video/acorly-demo.jpg">
             <source src="/video/acorly-demo.mp4" type="video/mp4" />
           </video>
