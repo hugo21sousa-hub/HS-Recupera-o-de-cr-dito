@@ -8,34 +8,72 @@ import { WhatsAppFlutuante, linkWhatsApp } from '../whatsapp.jsx';
 import { registrarVisita } from '../visitas.js';
 import { brl, rotulo, mascaraFone, pct } from '../format.js';
 import { Calculadora } from '../calculadora.jsx';
-import { Carrossel, Faixa, useRevelar, IlustraResultado, IlustraDiagnostico, IlustraMensagens, IlustraEquipe } from '../siteVisual.jsx';
+import { Carrossel, Faixa, useRevelar, IlustraResultado, IlustraMensagens, IlustraEquipe, IlustraLembrete } from '../siteVisual.jsx';
+
+// Posicionamento: a Acorly organiza tudo o que a empresa tem a receber, lembra cada cliente no WhatsApp antes do
+// vencimento, responde com um agente de IA, dá baixa nos pagamentos e, se o cliente atrasar, a equipe Acorly cobra.
+// Também recupera carteiras de dívidas antigas. Nada aqui promete resultado ou número que o sistema não entrega.
+
+const CICLO = [
+  ['Cadastre clientes e contratos', 'Quem paga, quanto e em que dia. Mensalidades que se repetem todo mês ou cobranças únicas. Dá para importar a planilha que você já tem.'],
+  ['Lembrete antes do vencimento', 'Dias antes de vencer, cada cliente recebe no WhatsApp oficial da sua empresa um lembrete com o link de Pix ou boleto. Sem ninguém precisar digitar nada.'],
+  ['O agente de IA responde', 'Se o cliente responde, o agente de IA conversa em nome da sua empresa para resolver o pagamento: manda o link, anota a data prometida e chama a sua equipe quando precisa.'],
+  ['Baixa do pagamento', 'Com o Asaas, o boleto e o Pix são gerados e a baixa é automática. Com qualquer outro banco, você envia o extrato e o sistema reconhece quem pagou, ou dá baixa com um clique.'],
+  ['Atrasou? A Acorly cobra', 'Depois do prazo que você definir, quem não pagou passa sozinho para a cobrança da equipe Acorly, com o nome da sua empresa. Você só paga sobre o que for recuperado.'],
+];
 
 const SERVICOS = [
   {
-    nome: 'Acorly Plataforma',
-    resumo: 'Sua equipe cobra pelo sistema.',
-    preco: 'Assinatura mensal, sem comissão sobre o que você recuperar.',
+    etiqueta: 'Para receber em dia',
+    nome: 'Gestão de recebimentos',
+    resumo: 'Organize o que você tem a receber e pare de correr atrás de quem esquece.',
+    preco: 'Plano mensal da plataforma, conforme a quantidade de clientes cadastrados.',
     itens: [
-      'Cadastro de clientes devedores e dívidas, ou importação por planilha',
-      'Histórico de contatos, tarefas e retornos agendados',
-      'Simulador de negociação, acordos e parcelas',
-      'Conferência e confirmação dos pagamentos recebidos',
-      'Dashboard e relatórios em PDF e planilha',
+      'Clientes, contratos, valores e datas de vencimento num lugar só',
+      'Lembrete automático no WhatsApp oficial da sua empresa, com Pix ou boleto',
+      'Agente de IA que responde e resolve as questões de pagamento',
+      'Baixa automática com o Asaas, ou por extrato e manual com qualquer banco',
+      'Painel do mês: a vencer, pagas, atrasadas e em cobrança',
     ],
   },
   {
-    nome: 'Acorly Cobrança Gerenciada',
-    resumo: 'A equipe Acorly cobra por você.',
-    preco: 'Comissão só sobre o que entrar na sua conta, conforme o tempo de atraso (veja a tabela em Planos). Comece pelo Piloto Sem Risco: 10% nos primeiros 30 dias.',
+    etiqueta: 'Para quem atrasar',
+    nome: 'Cobrança automática dos atrasos',
+    resumo: 'Atrasou além do prazo? A equipe Acorly assume a cobrança sem você precisar encaminhar nada.',
+    preco: 'Percentual só sobre o que for recuperado, conforme o tempo de atraso (tabela em Planos).',
     itens: [
-      'Você escolhe quais dívidas encaminhar e autoriza os limites',
-      'O Acorly valida a carteira e define o operador responsável por ela',
-      'Contatos por WhatsApp, telefone e e-mail, dentro das regras',
-      'Propostas fora do limite chegam para a sua aprovação',
-      'Você acompanha tudo em tempo real pelo seu painel',
+      'Você define o prazo (ex.: 5 dias depois do vencimento) e os limites de negociação',
+      'A cobrança sai com o nome da sua empresa, de forma cordial e dentro da lei',
+      'Acordo e pagamento direto na sua conta, nunca na da Acorly',
+      'Quem já pagou nunca é cobrado: o sistema confere antes',
+      'Você acompanha cada contato e cada acordo pelo painel',
+    ],
+  },
+  {
+    etiqueta: 'Para o dinheiro parado',
+    nome: 'Recuperação de dívidas antigas',
+    resumo: 'Clientes que saíram devendo, parcelas esquecidas, carteira dada como perdida.',
+    preco: 'Percentual só sobre o que for recuperado. Comece pelo Piloto Sem Risco: 10% nos primeiros 30 dias.',
+    itens: [
+      'Você envia a carteira (planilha) e escolhe o que encaminhar',
+      'A Acorly valida e define um operador responsável pela sua carteira',
+      'Contato por WhatsApp, telefone e e-mail, com o nome da sua empresa',
+      'Propostas fora dos seus limites só seguem com a sua aprovação',
+      'Prestação de contas mensal de tudo o que foi recebido',
     ],
   },
 ];
+
+const RECURSOS = [
+  ['WhatsApp oficial da sua empresa', 'Cada cliente da Acorly usa o próprio número na API oficial da Meta. Seus clientes falam com a sua marca, e as respostas voltam para você.'],
+  ['Agente de IA que resolve', 'Responde dúvidas sobre o pagamento, envia o link certo e registra promessas. Nunca inventa desconto: negociação só nas condições que você autorizou.'],
+  ['Asaas ou qualquer banco', 'Com o Asaas, boleto, Pix e baixa são automáticos. Com outro banco, o dinheiro cai direto na sua conta e você dá baixa pelo extrato ou com um clique.'],
+  ['Passagem automática para a cobrança', 'Você escolhe depois de quantos dias de atraso a Acorly começa a cobrar. Dá para segurar um cliente específico quando já está negociando com ele.'],
+  ['Números do mês na tela', 'Quanto vence, quanto entrou, quem atrasou e o que está em cobrança. Sem planilha paralela.'],
+  ['Dívidas antigas também', 'Tem uma carteira parada? Envie a planilha: a equipe Acorly cobra e você só paga sobre o que entrar.'],
+];
+
+const SEGMENTOS = ['Escolas e cursos', 'Condomínios e administradoras', 'Clínicas e consultórios', 'Academias e estúdios', 'Cooperativas de crédito', 'Lojas com crediário', 'Serviços com mensalidade'];
 
 const PILOTO = [
   ['1', 'Diagnóstico grátis e anônimo', 'Só o valor e o vencimento de cada atraso, sem nome nem CPF. Resposta em até 2 dias úteis.'],
@@ -44,14 +82,13 @@ const PILOTO = [
 ];
 
 const SLIDES = [
-  { selo: 'Piloto Sem Risco', titulo: 'Recupere o que é seu sem perder o cliente.', texto: '30 dias com até 20 devedores. Você só paga 10% do que entrar na sua conta. Se nada entrar, não paga nada.', cta: ['/diagnostico', 'Começar pelo diagnóstico grátis'], cta2: ['/mensagens', 'Veja as mensagens'], Ilustra: IlustraResultado },
-  { selo: 'Diagnóstico grátis', titulo: 'Descubra quanto do seu dinheiro parado dá para recuperar.', texto: 'Envie só valor e vencimento, sem nome nem CPF. Em até 2 dias úteis você recebe o diagnóstico.', cta: ['/diagnostico', 'Quero o meu diagnóstico'], Ilustra: IlustraDiagnostico },
-  { selo: 'Cobrança cordial', titulo: 'Cobre com inteligência e sem constrangimento.', texto: 'Mensagens com o nome da sua empresa, sem ameaças e sem expor ninguém. O devedor paga direto na sua conta.', cta: ['/mensagens', 'Ver as mensagens'], Ilustra: IlustraMensagens },
-  { selo: 'Equipe dedicada', titulo: 'Uma equipe competente cuidando da sua carteira.', texto: 'Um operador responsável pela sua carteira, do primeiro contato ao pagamento. Você acompanha tudo pelo painel.', cta: ['/diagnostico', 'Falar sobre a minha carteira'], Ilustra: IlustraEquipe },
+  { selo: 'Gestão de recebimentos', titulo: 'Receba em dia, sem correr atrás de ninguém.', texto: 'A Acorly lembra cada cliente no WhatsApp da sua empresa antes do vencimento, com Pix ou boleto, e mostra quem pagou. Quem atrasar, a equipe Acorly cobra por você.', cta: ['/cadastro', 'Testar grátis'], cta2: ['#como-funciona', 'Ver como funciona'], Ilustra: IlustraLembrete },
+  { selo: 'Agente de IA', titulo: 'Um agente de IA atendendo seus clientes no seu WhatsApp.', texto: 'Ele responde, manda o link de pagamento, anota a data prometida e chama a sua equipe quando precisa. Sempre com o nome da sua empresa e só com as condições que você autorizou.', cta: ['/cadastro', 'Testar grátis'], cta2: ['/mensagens', 'Ver as mensagens'], Ilustra: IlustraMensagens },
+  { selo: 'Cobrança automática', titulo: 'Atrasou? A Acorly assume a cobrança.', texto: 'Depois do prazo que você definir, o atraso passa sozinho para a equipe Acorly. O cliente paga direto na sua conta e você só paga sobre o que for recuperado.', cta: ['/cadastro', 'Criar conta da empresa'], Ilustra: IlustraEquipe },
+  { selo: 'Dívidas antigas', titulo: 'Recupere o dinheiro que ficou parado.', texto: 'Piloto Sem Risco: 30 dias com até 20 devedores. Você só paga 10% do que entrar na sua conta. Se nada entrar, não paga nada.', cta: ['/diagnostico', 'Começar pelo diagnóstico grátis'], Ilustra: IlustraResultado },
 ];
 
-const FAIXA = ['Dinheiro direto na sua conta', 'Sem mensalidade no piloto', 'Comece pelos ex-clientes', 'Mensagens com o nome da sua empresa', 'Sem ameaças e sem exposição', 'Contrato com proteção de dados (LGPD)', 'Se o cliente reclamar, paramos na hora', 'Sem fidelidade', 'Diagnóstico sem dados pessoais'];
-
+const FAIXA = ['Lembrete no WhatsApp antes do vencimento', 'Seu número oficial do WhatsApp', 'Agente de IA que resolve o pagamento', 'Baixa automática com o Asaas', 'Funciona com qualquer banco', 'Dinheiro direto na sua conta', 'Atrasou, a Acorly cobra', 'Sem ameaças e sem exposição', 'Proteção de dados (LGPD)'];
 
 const EQUIPE = [
   ['Equipe preparada para negociar', 'Quem fala com os seus devedores é uma equipe treinada para cobrança cordial e eficiente: escuta o devedor, oferece condições dentro do que você autorizou e conduz até o acordo.'],
@@ -60,34 +97,28 @@ const EQUIPE = [
   ['Você acompanha tudo', 'No seu painel você vê cada contato, cada proposta e cada pagamento, e fala com a equipe direto pelo WhatsApp sempre que quiser.'],
 ];
 
-
-const PASSOS = [
-  ['Cadastre', 'Inclua os clientes devedores e as dívidas, com documentos, ou importe uma planilha.'],
-  ['Cobre ou encaminhe', 'Conduza a cobrança com a sua equipe ou envie à equipe Acorly, com autorização expressa e limites definidos por você.'],
-  ['Negocie', 'Simule desconto, entrada e parcelas. Propostas fora do limite autorizado só seguem com a sua aprovação.'],
-  ['Confirme o recebimento', 'O devedor paga direto para a sua empresa. Você confere no extrato e confirma, e o saldo é atualizado.'],
-];
-
 const GARANTIAS = [
-  ['O dinheiro vai direto para você', 'O Acorly não recebe valores de devedores, não guarda saldo e não faz repasses.'],
-  ['Números reais', 'Só pagamentos confirmados por você contam como recuperados. Propostas e acordos aparecem separados.'],
-  ['Cobrança respeitosa', 'O sistema bloqueia mensagens com ameaça ou exposição, limita tentativas diárias e respeita quem pede para não ser contatado (CDC).'],
-  ['Dados protegidos (LGPD)', 'Cada empresa enxerga só os próprios dados. Há registro de autorizações, atendimento ao titular e retenção configurável.'],
-  ['Acesso seguro', 'Senhas protegidas, verificação em duas etapas para a equipe Acorly e trilha de auditoria de cada alteração.'],
-  ['Sem instalar nada', 'Funciona no navegador do computador e do celular, com conexão protegida (HTTPS).'],
+  ['O dinheiro vai direto para você', 'A Acorly não recebe os pagamentos dos seus clientes, não guarda saldo e não faz repasses.'],
+  ['O WhatsApp é seu', 'Cada empresa usa o próprio número oficial na API da Meta. A Acorly não mistura o seu atendimento com o de ninguém.'],
+  ['Cobrança respeitosa', 'O sistema bloqueia mensagens com ameaça ou exposição, respeita horário e quem pede para não ser contatado (CDC). O agente de IA segue regras ainda mais rígidas.'],
+  ['Números reais', 'Só pagamentos confirmados contam como recebidos. Lembretes, promessas e acordos aparecem separados.'],
+  ['Dados protegidos (LGPD)', 'Cada empresa enxerga só os próprios dados. Chaves e tokens ficam cifrados, e há registro de autorizações e atendimento ao titular.'],
+  ['Sem instalar nada', 'Funciona no navegador do computador e do celular, com conexão protegida e trilha de auditoria.'],
 ];
 
 const DUVIDAS = [
-  ['O Acorly recebe o dinheiro das dívidas?', 'Não. O devedor paga diretamente para a sua empresa, pelos meios que você já usa (Pix, boleto, transferência). Você confirma o recebimento no sistema.'],
-  ['Preciso contratar a cobrança gerenciada para usar o Acorly?', 'Não. Você pode usar só a plataforma e cobrar com a sua equipe, contratar a cobrança gerenciada ou usar as duas formas ao mesmo tempo.'],
-  ['Por onde começo sem arriscar quem ainda é meu cliente?', 'Pelos clientes que já saíram ou pelas dívidas com mais de 90 dias, que você talvez já tenha dado como perdidas. Assim ninguém que ainda frequenta ou compra da sua empresa é contatado no piloto, e você vê o resultado antes de decidir encaminhar outros casos.'],
-  ['Quem vai falar com os meus clientes?', 'A equipe da Acorly, preparada para negociar com cordialidade e dentro do Código de Defesa do Consumidor e da LGPD. A sua carteira tem um operador responsável, as mensagens saem com o nome da sua empresa e você acompanha cada contato pelo painel.'],
-  ['O que é o Piloto Sem Risco?', 'Um teste de 30 dias da cobrança gerenciada com até 20 devedores escolhidos por você. Você vê e aprova as mensagens, define os limites de desconto e parcelamento, o devedor paga direto na sua conta e você paga 10% só do que entrar nesses 30 dias. Se nada entrar, não paga nada. Depois do piloto, se você continuar, vale a tabela normal de comissão por tempo de atraso.'],
-  ['Preciso mandar dados dos meus clientes para o diagnóstico?', 'Não. O diagnóstico usa só o valor e a data de vencimento de cada atraso. Se você enviar uma planilha com nomes, CPF ou telefones, essas colunas são removidas no seu próprio computador antes do envio. Dados pessoais só são compartilhados se você decidir começar o piloto, depois de assinar o contrato com as cláusulas de proteção de dados.'],
-  ['Quanto custa a cobrança gerenciada?', 'Você paga uma comissão apenas sobre o que for efetivamente recebido, com percentual conforme o tempo de atraso da dívida (veja a tabela em Planos). Se nada for recebido, não há comissão. No Piloto Sem Risco, a comissão é de 10% sobre o que entrar nos 30 dias do piloto. Os percentuais ficam no contrato.'],
-  ['Outras empresas podem ver os meus dados?', 'Não. Cada empresa tem um ambiente isolado. A equipe Acorly só acessa os casos que você encaminhar e autorizar.'],
-  ['Como a equipe Acorly negocia em meu nome?', 'Dentro dos limites que você define: desconto máximo, número de parcelas, entrada mínima, canais e horários de contato. Fora disso, a proposta vai para a sua aprovação.'],
-  ['Posso importar a minha lista de devedores?', 'Sim. Basta uma planilha CSV (o Excel salva nesse formato). O sistema mostra uma prévia com os erros antes de importar.'],
+  ['A Acorly é só para cobrar inadimplentes?', 'Não. A Acorly organiza tudo o que a sua empresa tem a receber: clientes, contratos, valores e vencimentos. Lembra cada cliente antes de vencer, responde pelo agente de IA, dá baixa nos pagamentos e, se alguém atrasar, a equipe Acorly cobra. E também recupera carteiras de dívidas antigas.'],
+  ['Como funciona o lembrete de pagamento?', 'Alguns dias antes do vencimento (você escolhe quantos), cada cliente recebe no WhatsApp oficial da sua empresa uma mensagem com o valor, a data e o link de Pix ou boleto. Quem não tem WhatsApp recebe por e-mail.'],
+  ['O WhatsApp usado é o da minha empresa?', 'Sim. Cada cliente da Acorly tem o próprio número oficial na API da Meta, e as mensagens saem com o nome da sua empresa. A Meta cobra as mensagens de lembrete direto na conta da sua empresa: hoje, por volta de R$ 0,05 por mensagem (confira a tabela da Meta). As respostas aos clientes que escrevem primeiro não têm esse custo.'],
+  ['O agente de IA pode fechar acordo sozinho?', 'Ele não inventa condições. Para negociar, envia um link onde o cliente vê só as opções que você autorizou (desconto à vista, parcelas) e fecha sozinho. Contestação, dúvida fora do pagamento ou pedido diferente vão para a sua equipe.'],
+  ['Preciso ter conta no Asaas?', 'Não. Com o Asaas, o boleto e o Pix são gerados e a baixa é automática. Com qualquer outro banco, o lembrete leva o Pix com a sua chave, o dinheiro cai direto na sua conta e você dá baixa pelo extrato do banco (o sistema reconhece quem pagou) ou com um clique.'],
+  ['Quando a Acorly começa a cobrar quem atrasou?', 'Quando você quiser: você define o prazo (por exemplo, 5 dias depois do vencimento) e autoriza a passagem automática. Antes de cobrar, o sistema confere se o pagamento não entrou. Dá para segurar um cliente que já está negociando com você.'],
+  ['Quanto custa?', 'Um plano mensal da plataforma, conforme a quantidade de clientes cadastrados, mais um percentual apenas sobre o que a equipe Acorly recuperar dos atrasos (veja a tabela em Planos). Se nada for recuperado, não há percentual.'],
+  ['Tenho dívidas antigas. A Acorly cobra também?', 'Sim. Você envia a carteira, escolhe o que encaminhar e define os limites de negociação. A equipe Acorly cobra com o nome da sua empresa e você paga só sobre o que for recebido. Para começar sem risco, há o Piloto Sem Risco: 30 dias, até 20 devedores, 10% do que entrar.'],
+  ['A Acorly recebe o dinheiro dos meus clientes?', 'Não. O pagamento vai sempre direto para a sua empresa: para a sua conta no Asaas ou para a sua chave Pix no seu banco.'],
+  ['Preciso mandar dados dos meus clientes para o diagnóstico?', 'Não. O diagnóstico usa só o valor e a data de vencimento de cada atraso. Dados pessoais só são compartilhados se você decidir começar, depois de aceitar o contrato com as cláusulas de proteção de dados.'],
+  ['Posso importar a minha lista de clientes?', 'Sim. Envie a planilha que você já tem (Excel ou CSV) com responsável, WhatsApp, valor e dia do vencimento. O sistema mostra o que entrou e o que precisa de ajuste.'],
+  ['Outras empresas podem ver os meus dados?', 'Não. Cada empresa tem um ambiente isolado. A equipe Acorly só acessa os casos que passam para a cobrança, com a sua autorização.'],
 ];
 
 export function Site() {
@@ -99,7 +130,7 @@ export function Site() {
   const ano = new Date().getFullYear();
   const contato = dados?.contato || {};
   const ir = (id) => (e) => { e.preventDefault(); setMenu(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const links = [['piloto', 'Piloto sem risco'], ['calculadora', 'Calculadora'], ['como-funciona', 'Como funciona'], ['planos', 'Planos'], ['seguranca', 'Segurança'], ['duvidas', 'Dúvidas']];
+  const links = [['como-funciona', 'Como funciona'], ['servicos', 'Soluções'], ['recursos', 'Recursos'], ['dividas-antigas', 'Dívidas antigas'], ['planos', 'Planos'], ['duvidas', 'Dúvidas']];
 
   return (
     <div className="site">
@@ -128,7 +159,9 @@ export function Site() {
                 <p>{sl.texto}</p>
                 <div className="row">
                   <Link className="btn prim site-btn-grande" to={sl.cta[0]}>{sl.cta[1]}</Link>
-                  {sl.cta2 && <Link className="btn site-btn-grande site-btn-claro" to={sl.cta2[0]}>{sl.cta2[1]}</Link>}
+                  {sl.cta2 && (sl.cta2[0].startsWith('#')
+                    ? <a className="btn site-btn-grande site-btn-claro" href={sl.cta2[0]} onClick={ir(sl.cta2[0].slice(1))}>{sl.cta2[1]}</a>
+                    : <Link className="btn site-btn-grande site-btn-claro" to={sl.cta2[0]}>{sl.cta2[1]}</Link>)}
                 </div>
               </div>
               <div className="site-hero-ilustra"><sl.Ilustra /></div>
@@ -138,11 +171,72 @@ export function Site() {
       </section>
       <Faixa itens={FAIXA.map((t) => <><Ic i={Check} size={16} cor="var(--azul)" /> {t}</>)} className="site-faixa" velocidade={45} />
 
-      <section id="piloto" className="site-secao">
+      <section id="como-funciona" className="site-secao">
         <div className="site-largura">
           <div className="revela" style={{ textAlign: 'center' }}>
-            <h2 className="site-titulo">Piloto Sem Risco: você só paga se entrar</h2>
-            <p className="site-sub" style={{ marginInline: 'auto' }}>30 dias, até 20 devedores, sem mensalidade e sem fidelidade. Depois, se quiser continuar, vale a tabela normal (veja em Planos).</p>
+            <h2 className="site-titulo">Do contrato ao dinheiro na conta, sem planilha paralela</h2>
+            <p className="site-sub" style={{ marginInline: 'auto' }}>A Acorly cuida do ciclo inteiro de cada cobrança: organiza, lembra, responde, confere o pagamento e, se precisar, cobra.</p>
+          </div>
+          <ol className="site-passos cinco revela">
+            {CICLO.map(([t, d], i) => <li key={t}><span className="site-num">{i + 1}</span><h3>{t}</h3><p>{d}</p></li>)}
+          </ol>
+          <div className="row revela" style={{ justifyContent: 'center', marginTop: 28 }}>
+            <Link className="btn prim site-btn-grande" to="/cadastro">Testar grátis por {dados?.dias_teste || 7} dias</Link>
+            <Link className="btn site-btn-grande" to="/mensagens">Ver as mensagens que o cliente recebe</Link>
+          </div>
+        </div>
+      </section>
+
+      <section id="servicos" className="site-secao site-secao-alt">
+        <div className="site-largura">
+          <h2 className="site-titulo">Uma plataforma, três soluções</h2>
+          <p className="site-sub">Use só a gestão dos recebimentos, ligue a cobrança automática dos atrasos ou mande a sua carteira de dívidas antigas. Ou as três juntas.</p>
+          <div className="site-servicos tres revela">
+            {SERVICOS.map((sv) => (
+              <article key={sv.nome} className="site-cartao">
+                <span className="site-etiqueta">{sv.etiqueta}</span>
+                <h3>{sv.nome}</h3>
+                <p className="site-resumo">{sv.resumo}</p>
+                <ul className="site-check">{sv.itens.map((i) => <li key={i}>{i}</li>)}</ul>
+                <p className="site-preco-nota">{sv.preco}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="recursos" className="site-secao">
+        <div className="site-largura">
+          <div className="revela" style={{ textAlign: 'center' }}>
+            <h2 className="site-titulo">O que muda no dia a dia da sua empresa</h2>
+            <p className="site-sub" style={{ marginInline: 'auto' }}>Menos tempo cobrando, menos esquecimento, mais dinheiro entrando na data certa.</p>
+          </div>
+          <div className="site-recursos">
+            {RECURSOS.map(([t, d], k) => <article key={t} className="site-cartao revela" style={{ transitionDelay: `${(k % 3) * 0.1}s` }}><h3>{t}</h3><p>{d}</p></article>)}
+          </div>
+          <div className="revela" style={{ textAlign: 'center', marginTop: 40 }}>
+            <h3 className="site-titulo" style={{ fontSize: 22 }}>Para quem recebe todo mês</h3>
+            <div className="site-segmentos">{SEGMENTOS.map((sg) => <span key={sg}>{sg}</span>)}</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="calculadora" className="site-secao site-secao-alt">
+        <div className="site-largura">
+          <div className="revela" style={{ textAlign: 'center' }}>
+            <h2 className="site-titulo">Quanto a inadimplência está custando para a sua empresa?</h2>
+            <p className="site-sub" style={{ marginInline: 'auto' }}>Informe três números e veja quanto dinheiro está parado em mensalidades e parcelas atrasadas e quanto pode voltar ao caixa.</p>
+          </div>
+          <div className="revela"><Calculadora /></div>
+        </div>
+      </section>
+
+      <section id="dividas-antigas" className="site-secao">
+        <div className="site-largura">
+          <div className="revela" style={{ textAlign: 'center' }}>
+            <span className="site-selo" style={{ background: 'var(--azul-claro)', color: 'var(--azul)' }}>Dívidas antigas</span>
+            <h2 className="site-titulo">Tem dinheiro parado? Comece pelo Piloto Sem Risco</h2>
+            <p className="site-sub" style={{ marginInline: 'auto' }}>Clientes que saíram devendo, parcelas esquecidas, carteira dada como perdida. 30 dias, até 20 devedores, sem mensalidade: você só paga se entrar.</p>
           </div>
           <div className="site-piloto-passos">
             {PILOTO.map(([n, t, d], k) => <article key={t} className="site-cartao site-passo-novo revela" style={{ transitionDelay: `${k * 0.12}s` }}><span className="site-num">{n}</span><h3>{t}</h3><p>{d}</p></article>)}
@@ -159,20 +253,10 @@ export function Site() {
         </div>
       </section>
 
-      <section id="calculadora" className="site-secao site-secao-alt">
-        <div className="site-largura">
-          <div className="revela" style={{ textAlign: 'center' }}>
-            <h2 className="site-titulo">Quanto a inadimplência está custando para a sua empresa?</h2>
-            <p className="site-sub" style={{ marginInline: 'auto' }}>Informe três números e veja quanto dinheiro está parado em mensalidades e parcelas atrasadas e quanto pode voltar ao caixa.</p>
-          </div>
-          <div className="revela"><Calculadora /></div>
-        </div>
-      </section>
-
       <section id="video" className="site-secao site-video">
         <div className="site-largura site-estreita" style={{ textAlign: 'center' }}>
-          <h2 className="site-titulo">Veja o Acorly funcionando</h2>
-          <p className="site-sub">Um passeio narrado de um minuto e meio: do cadastro da dívida ao acordo, ao boleto enviado ao devedor e à prestação de contas.</p>
+          <h2 className="site-titulo">Veja a cobrança da Acorly funcionando</h2>
+          <p className="site-sub">Um passeio narrado de um minuto e meio pela cobrança: do cadastro da dívida ao acordo, ao boleto enviado ao devedor e à prestação de contas.</p>
           <video className="site-video-player" controls preload="none" playsInline poster="/video/acorly-demo.jpg">
             <source src="/video/acorly-demo.mp4" type="video/mp4" />
           </video>
@@ -180,60 +264,25 @@ export function Site() {
         </div>
       </section>
 
-      <section id="como-funciona" className="site-secao">
-        <div className="site-largura">
-          <h2 className="site-titulo">Como funciona</h2>
-          <ol className="site-passos revela">
-            {PASSOS.map(([t, d], i) => <li key={t}><span className="site-num">{i + 1}</span><h3>{t}</h3><p>{d}</p></li>)}
-          </ol>
-        </div>
-      </section>
-
-      <section id="servicos" className="site-secao site-secao-alt">
-        <div className="site-largura">
-          <h2 className="site-titulo">Dois jeitos de recuperar</h2>
-          <p className="site-sub">Comece com um e mude quando quiser. Também dá para usar os dois ao mesmo tempo: parte das dívidas com a sua equipe e parte com o Acorly.</p>
-          <div className="site-servicos revela">
-            {SERVICOS.map((s) => (
-              <article key={s.nome} className="site-cartao">
-                <h3>{s.nome}</h3>
-                <p className="site-resumo">{s.resumo}</p>
-                <ul className="site-check">{s.itens.map((i) => <li key={i}>{i}</li>)}</ul>
-                <p className="site-preco-nota">{s.preco}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="diagnostico" className="site-secao site-chamada">
-        <div className="site-largura site-estreita" style={{ textAlign: 'center' }}>
-          <span className="site-selo" style={{ background: 'var(--azul-claro)', color: 'var(--azul)' }}>Gratuito e sem compromisso</span>
-          <h2 className="site-titulo">Quanto da sua inadimplência dá para recuperar?</h2>
-          <p className="site-sub">Envie só o valor e o vencimento de cada atraso, sem nome nem CPF. Em até 2 dias úteis, a equipe da HS devolve um diagnóstico: quanto pode ser recuperado, em quanto tempo e quanto custaria.</p>
-          <div className="row" style={{ justifyContent: 'center' }}><Link className="btn prim site-btn-grande" to="/diagnostico">Quero meu diagnóstico gratuito</Link></div>
-        </div>
-      </section>
-
       <section id="planos" className="site-secao">
         <div className="site-largura">
-          <h2 className="site-titulo">Planos da plataforma</h2>
-          <p className="site-sub">Para quem cobra com a própria equipe: comece com {dados?.dias_teste || 7} dias grátis, sem cartão, e depois pague um preço mensal fixo, sem porcentagem sobre o que recuperar. Prefere que a Acorly cobre por você? Veja a <a href="#cobranca-gerenciada">cobrança gerenciada</a> logo abaixo: você só paga sobre o que for recuperado.</p>
+          <h2 className="site-titulo">Planos</h2>
+          <p className="site-sub">Um plano mensal da plataforma, conforme a quantidade de clientes cadastrados, com gestão dos recebimentos, lembretes e agente de IA. Comece com {dados?.dias_teste || 7} dias grátis, sem cartão. Quando a equipe Acorly cobra um atraso ou uma dívida antiga, você paga um percentual <a href="#cobranca-gerenciada">só sobre o que for recuperado</a>.</p>
           <div className="site-planos revela">
             {!dados ? <p className="muted">Carregando planos…</p> : dados.planos.length ? dados.planos.map((p, i) => (
               <article key={p.nome} className={`site-cartao site-plano ${i === 1 ? 'recomendado' : ''}`}>
                 {i === 1 && <span className="site-selo-plano">Mais escolhido</span>}
                 <h3>{p.nome}</h3>
                 <div className="site-valor">{brl(p.preco_mensal_centavos)}<small>/mês</small></div>
-                <p className="small muted">{p.limite_devedores ? `Até ${p.limite_devedores.toLocaleString('pt-BR')} devedores` : 'Devedores ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</p>
-                <ul className="site-check">{p.funcionalidades.map((f) => <li key={f}>{rotulo(f)}</li>)}</ul>
+                <p className="small muted">{p.limite_devedores ? `Até ${p.limite_devedores.toLocaleString('pt-BR')} clientes cadastrados` : 'Clientes ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</p>
+                <ul className="site-check">{['Mensalidades e contratos com vencimento', 'Lembrete no seu WhatsApp oficial', 'Agente de IA de cobrança', 'Baixa com Asaas, extrato ou manual'].map((f) => <li key={f}><strong>{f}</strong></li>)}{p.funcionalidades.map((f) => <li key={f}>{rotulo(f)}</li>)}</ul>
                 <Link className={`btn ${i === 1 ? 'prim' : ''}`} to="/cadastro">Testar grátis por {dados?.dias_teste || 7} dias</Link>
               </article>
             )) : <p className="muted">Fale conosco para conhecer os planos.</p>}
           </div>
           <div id="cobranca-gerenciada" className="site-cartao site-comissao">
             <div>
-              <h3>Cobrança gerenciada pela equipe Acorly</h3>
+              <h3>Cobrança pela equipe Acorly: atrasos e dívidas antigas</h3>
               <p className="site-resumo">Você só paga sobre o que recuperar.</p>
               <p className="small muted" style={{ margin: 0 }}>A comissão é um percentual sobre os valores <strong>efetivamente recebidos e confirmados</strong> por você, conforme o tempo de atraso da dívida no dia em que ela é encaminhada. Se nada for recebido, não há comissão. A tabela ao lado é a referência do Acorly: as condições finais são combinadas com cada empresa e ficam no contrato. Você vê o percentual de cada dívida antes de encaminhar.</p>
             </div>
@@ -244,7 +293,7 @@ export function Site() {
               </table>
             )}
           </div>
-          <p className="site-nota-centro">A cobrança gerenciada é contratada à parte da assinatura, com contrato próprio para a sua carteira.</p>
+          <p className="site-nota-centro">A cobrança pela equipe Acorly tem contrato próprio, com as autorizações e os limites definidos por você. Os custos das mensagens do WhatsApp são cobrados pela Meta direto na conta da sua empresa.</p>
         </div>
       </section>
 
@@ -269,8 +318,8 @@ export function Site() {
 
       <section className="site-secao site-chamada">
         <div className="site-largura site-estreita" style={{ textAlign: 'center' }}>
-          <h2 className="site-titulo">Pronto para organizar a sua recuperação de crédito?</h2>
-          <p className="site-sub">Crie a conta da sua empresa em poucos minutos e comece a cadastrar as dívidas.</p>
+          <h2 className="site-titulo">Pronto para receber em dia?</h2>
+          <p className="site-sub">Crie a conta da sua empresa em poucos minutos, importe os seus clientes e deixe a Acorly lembrar, responder e cobrar por você.</p>
           <div className="row" style={{ justifyContent: 'center' }}>
             <Link className="btn prim site-btn-grande" to="/cadastro">Criar conta da empresa</Link>
             <Link className="btn site-btn-grande" to="/entrar">Já tenho conta</Link>

@@ -151,3 +151,21 @@ export function IlustraEquipe() {
     </svg>
   );
 }
+
+export function IlustraLembrete() {
+  return (
+    <svg viewBox="0 0 420 300" className="ilustra" role="img" aria-label="Ilustração: lembrete de pagamento no WhatsApp com link de Pix e pagamento confirmado">
+      <rect x="120" y="8" width="180" height="284" rx="26" fill={NAVY} />
+      <rect x="130" y="22" width="160" height="258" rx="18" fill="#ece5dd" />
+      <rect x="130" y="22" width="160" height="38" rx="18" fill="#075e54" /><rect x="130" y="44" width="160" height="16" fill="#075e54" />
+      <circle cx="152" cy="41" r="10" fill="#cfe0ff" /><text x="170" y="45" fontSize="12" fontWeight="700" fill="#fff">Sua Escola</text>
+      <g className="ilustra-bolha" style={{ animationDelay: '0s' }}><rect x="140" y="70" width="136" height="78" rx="10" fill="#fff" /><text x="148" y="88" fontSize="10.5" fill="#1f2937">Olá, Maria! A mensalidade</text><text x="148" y="103" fontSize="10.5" fill="#1f2937">de dezembro vence em</text><text x="148" y="118" fontSize="10.5" fill="#1f2937">10/12, R$ 850,00.</text><text x="148" y="137" fontSize="10.5" fontWeight="700" fill={AZ}>Pagar com Pix ou boleto</text></g>
+      <g className="ilustra-bolha" style={{ animationDelay: '.6s' }}><rect x="166" y="158" width="116" height="30" rx="10" fill="#dcf8c6" /><text x="174" y="177" fontSize="10.5" fill="#1f2937">Paguei agora, obrigada!</text></g>
+      <g className="ilustra-bolha" style={{ animationDelay: '1.2s' }}><rect x="140" y="198" width="136" height="46" rx="10" fill="#fff" /><text x="148" y="216" fontSize="10.5" fill="#1f2937">Pagamento recebido.</text><text x="148" y="232" fontSize="10.5" fill="#1f2937">Obrigado, Maria!</text></g>
+      <rect x="6" y="58" width="108" height="30" rx="15" fill="#fff" /><text x="60" y="78" textAnchor="middle" fontSize="11" fontWeight="700" fill={AZ}>2 dias antes</text>
+      <rect x="6" y="102" width="108" height="30" rx="15" fill="#fff" /><text x="60" y="122" textAnchor="middle" fontSize="11" fontWeight="700" fill={AZ}>seu número oficial</text>
+      <rect x="306" y="160" width="108" height="30" rx="15" fill={VERDE} /><text x="360" y="180" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fff">baixa automática</text>
+      <rect x="306" y="204" width="108" height="30" rx="15" fill="#fff" /><text x="360" y="224" textAnchor="middle" fontSize="11" fontWeight="700" fill={AZ}>agente de IA</text>
+    </svg>
+  );
+}
