@@ -40,8 +40,8 @@ test('indicadores do negócio: assinantes, MRR, tolerância, teste grátis e rec
   assert.equal(r.em_dia, 2);
   assert.equal(r.em_tolerancia, 1);
   assert.equal(r.em_teste, 1);
-  assert.equal(r.mrr_centavos, 4990 + 15990);
-  assert.equal(r.mrr_em_risco_centavos, 8990);
+  assert.equal(r.mrr_centavos, 15900 + 49900);
+  assert.equal(r.mrr_em_risco_centavos, 30900);
   assert.equal(r.recebido_mes_centavos, 15990, 'confirmado + recebido do mesmo pagamento conta uma vez');
   assert.equal(r.inadimplentes.length, 1);
   assert.equal(r.inadimplentes[0].empresa, 'atrasada');
@@ -61,7 +61,7 @@ test('indicadores reais: conta de teste fica fora, pagamento do sandbox não é 
   await t.ok('super@hs.com', 'marcarContaTeste', { empresa_id: interna.id, conta_teste: true });
   let r = await t.ok('super@hs.com', 'indicadoresNegocio');
   assert.equal(r.assinantes_ativos, 1, 'a conta de teste não conta como assinante');
-  assert.equal(r.mrr_centavos, 4990);
+  assert.equal(r.mrr_centavos, 15900);
   assert.equal(r.contas_teste, 1);
 
   // pagamento feito no ambiente de testes do Asaas não é receita

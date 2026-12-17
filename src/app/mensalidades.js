@@ -605,7 +605,7 @@ export const actions = {
   },
 
   /**
-   * Conecta o número oficial do cliente, que tem o PRÓPRIO app na Meta (conta e custos dele).
+   * Conecta o número oficial do cliente, que tem o PRÓPRIO app na Meta (as mensagens são pagas pela Acorly, inclusas no plano).
    * Pode ser feito pelo administrador da empresa, na plataforma dela, ou pela equipe Acorly (ficha da empresa).
    * Guarda o token e a chave secreta do app cifrados e gera o token de verificação do Webhook.
    */

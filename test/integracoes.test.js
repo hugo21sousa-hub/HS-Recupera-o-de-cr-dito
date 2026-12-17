@@ -206,7 +206,7 @@ test('Assinatura online: fatura, confirmação pelo webhook, idempotência e ina
   await t.falha(A.fin, 'assinarPlano', { plano_id: planos[1].id }, 403);
   const r = await t.ok(A.adm, 'assinarPlano', { plano_id: planos[1].id });
   assert.equal(r.fatura_url, 'https://asaas/fatura/1');
-  assert.equal(chamadas.find((c) => c[0] === 'assinatura')[1].valorCentavos, 8990);
+  assert.equal(chamadas.find((c) => c[0] === 'assinatura')[1].valorCentavos, 30900);
   let ass = await t.ok(A.adm, 'minhaAssinatura');
   assert.equal(ass.pendente.status, 'AGUARDANDO_PAGAMENTO');
   assert.equal(ass.atual, null);

@@ -166,23 +166,28 @@ test('primeiro acesso com código escolhido no ambiente (PRIMEIRO_ACESSO_CODIGO)
   a.server.close(); await a.banco.fechar(); rmSync(d, { recursive: true, force: true });
 });
 
-test('planos padrão: nomes antigos (HS) viram Acorly; valores antigos não editados são atualizados; planos editados pela HS ficam como estão', async () => {
+test('planos padrão: nomes antigos viram Acorly/Escala; valores padrão antigos não editados vão para a tabela nova; planos editados ficam como estão', async () => {
   const d = mkdtempSync(join(tmpdir(), 'hs-pl-'));
   const a = criarApp({ dataDir: d, webDir: join(d, 'web'), env: { ...envBanco(), SUPERADMIN_EMAIL: 'planos@hs.com' } });
   await a.exclusivo(async () => {
     await a.db.Plano.create({ nome: 'HS ESSENCIAL', preco_mensal_centavos: 4990, limite_devedores: 200, limite_usuarios: 2, status: 'ATIVO', ordem: 1 });
     await a.db.Plano.create({ nome: 'HS PROFISSIONAL', preco_mensal_centavos: 9990, limite_devedores: 1000, limite_usuarios: 5, status: 'ATIVO', ordem: 2, funcionalidades: ['devedores', 'api_futura'] });
+    await a.db.Plano.create({ nome: 'ACORLY EMPRESARIAL', preco_mensal_centavos: 15990, limite_devedores: 1000, limite_usuarios: 15, status: 'ATIVO', ordem: 3, funcionalidades: ['devedores'] });
+    await a.db.Plano.create({ nome: 'ACORLY ILIMITADO', preco_mensal_centavos: 25990, limite_devedores: null, limite_usuarios: null, status: 'ATIVO', ordem: 4 });
   });
   await a.primeiroAcesso(); await a.primeiroAcesso();
   const planos = await a.exclusivo(() => a.db.Plano.filter({}));
   const por = (n) => planos.filter((p) => p.nome === n);
+  const campos = (n) => [por(n)[0].preco_mensal_centavos, por(n)[0].limite_devedores, por(n)[0].limite_usuarios];
   assert.equal(por('ACORLY ESSENCIAL').length, 1);
-  assert.deepEqual([por('ACORLY ESSENCIAL')[0].preco_mensal_centavos, por('ACORLY ESSENCIAL')[0].limite_devedores, por('ACORLY ESSENCIAL')[0].limite_usuarios], [4990, 100, 2]);
+  assert.deepEqual(campos('ACORLY ESSENCIAL'), [15900, 100, 3], 'valor padrão antigo vai para a tabela nova');
+  assert.ok(por('ACORLY ESSENCIAL')[0].funcionalidades.includes('importacao'), 'todos os recursos');
   assert.deepEqual([por('ACORLY PROFISSIONAL')[0].preco_mensal_centavos, por('ACORLY PROFISSIONAL')[0].limite_devedores], [9990, 1000], 'plano editado não muda');
   assert.deepEqual(por('ACORLY PROFISSIONAL')[0].funcionalidades, ['devedores'], 'API (futura) removida');
-  assert.ok(planos.every((p) => !(p.funcionalidades || []).includes('api_futura')));
-  assert.deepEqual([por('ACORLY EMPRESARIAL')[0].preco_mensal_centavos, por('ACORLY EMPRESARIAL')[0].limite_devedores, por('ACORLY EMPRESARIAL')[0].limite_usuarios], [15990, 1000, 15]);
-  assert.deepEqual([por('ACORLY ILIMITADO')[0].preco_mensal_centavos, por('ACORLY ILIMITADO')[0].limite_devedores, por('ACORLY ILIMITADO')[0].limite_usuarios], [25990, null, null]);
+  assert.deepEqual(campos('ACORLY EMPRESARIAL'), [49900, 700, 10]);
+  assert.equal(por('ACORLY ILIMITADO').length, 0, 'Ilimitado virou Escala');
+  assert.deepEqual(campos('ACORLY ESCALA'), [84900, 1500, 20]);
+  assert.equal(planos.length, 4);
   await a.banco.fechar(); rmSync(d, { recursive: true, force: true });
 });
 

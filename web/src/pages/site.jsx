@@ -6,7 +6,7 @@ import { publico } from '../api.js';
 import { Marca } from '../layout.jsx';
 import { WhatsAppFlutuante, linkWhatsApp } from '../whatsapp.jsx';
 import { registrarVisita } from '../visitas.js';
-import { brl, rotulo, mascaraFone, pct } from '../format.js';
+import { brl, mascaraFone, pct } from '../format.js';
 import { Calculadora } from '../calculadora.jsx';
 import { Carrossel, Faixa, useRevelar, IlustraResultado, IlustraMensagens, IlustraEquipe, IlustraLembrete } from '../siteVisual.jsx';
 
@@ -65,9 +65,9 @@ const SERVICOS = [
 ];
 
 const RECURSOS = [
-  ['WhatsApp oficial da sua empresa', 'Cada cliente da Acorly usa o próprio número na API oficial da Meta. Seus clientes falam com a sua marca, e as respostas voltam para você.'],
+  ['WhatsApp oficial incluso', 'Cada cliente da Acorly usa o próprio número na API oficial da Meta, e as mensagens já estão no plano. Seus clientes falam com a sua marca, e as respostas voltam para você.'],
   ['Agente de IA que resolve', 'Responde dúvidas sobre o pagamento, envia o link certo e registra promessas. Nunca inventa desconto: negociação só nas condições que você autorizou.'],
-  ['Asaas ou qualquer banco', 'Com o Asaas, boleto, Pix e baixa são automáticos. Com outro banco, o dinheiro cai direto na sua conta e você dá baixa pelo extrato ou com um clique.'],
+  ['Asaas ou qualquer banco', 'Com o Asaas, boleto, Pix e baixa são automáticos (tarifa do Asaas só quando o cliente paga). Com outro banco, o dinheiro cai direto na sua conta e você dá baixa pelo extrato ou com um clique.'],
   ['Passagem automática para a cobrança', 'Você escolhe depois de quantos dias de atraso a Acorly começa a cobrar. Dá para segurar um cliente específico quando já está negociando com ele.'],
   ['Números do mês na tela', 'Quanto vence, quanto entrou, quem atrasou e o que está em cobrança. Sem planilha paralela.'],
   ['Dívidas antigas também', 'Tem uma carteira parada? Envie a planilha: a equipe Acorly cobra e você só paga sobre o que entrar.'],
@@ -88,7 +88,7 @@ const SLIDES = [
   { selo: 'Dívidas antigas', titulo: 'Recupere o dinheiro que ficou parado.', texto: 'Piloto Sem Risco: 30 dias com até 20 devedores. Você só paga 10% do que entrar na sua conta. Se nada entrar, não paga nada.', cta: ['/diagnostico', 'Começar pelo diagnóstico grátis'], Ilustra: IlustraResultado },
 ];
 
-const FAIXA = ['Lembrete no WhatsApp antes do vencimento', 'Seu número oficial do WhatsApp', 'Agente de IA que resolve o pagamento', 'Baixa automática com o Asaas', 'Funciona com qualquer banco', 'Dinheiro direto na sua conta', 'Atrasou, a Acorly cobra', 'Sem ameaças e sem exposição', 'Proteção de dados (LGPD)'];
+const FAIXA = ['Lembrete no WhatsApp antes do vencimento', 'Mensagens do WhatsApp inclusas no plano', 'Seu número oficial do WhatsApp', 'Agente de IA que resolve o pagamento', 'Baixa automática com o Asaas', 'Funciona com qualquer banco', 'Dinheiro direto na sua conta', 'Atrasou, a Acorly cobra', 'Sem ameaças e sem exposição', 'Proteção de dados (LGPD)'];
 
 const EQUIPE = [
   ['Equipe preparada para negociar', 'Quem fala com os seus devedores é uma equipe treinada para cobrança cordial e eficiente: escuta o devedor, oferece condições dentro do que você autorizou e conduz até o acordo.'],
@@ -109,11 +109,11 @@ const GARANTIAS = [
 const DUVIDAS = [
   ['A Acorly é só para cobrar inadimplentes?', 'Não. A Acorly organiza tudo o que a sua empresa tem a receber: clientes, contratos, valores e vencimentos. Lembra cada cliente antes de vencer, responde pelo agente de IA, dá baixa nos pagamentos e, se alguém atrasar, a equipe Acorly cobra. E também recupera carteiras de dívidas antigas.'],
   ['Como funciona o lembrete de pagamento?', 'Alguns dias antes do vencimento (você escolhe quantos), cada cliente recebe no WhatsApp oficial da sua empresa uma mensagem com o valor, a data e o link de Pix ou boleto. Quem não tem WhatsApp recebe por e-mail.'],
-  ['O WhatsApp usado é o da minha empresa?', 'Sim. Cada cliente da Acorly tem o próprio número oficial na API da Meta, e as mensagens saem com o nome da sua empresa. A Meta cobra as mensagens de lembrete direto na conta da sua empresa: hoje, por volta de R$ 0,05 por mensagem (confira a tabela da Meta). As respostas aos clientes que escrevem primeiro não têm esse custo.'],
+  ['O WhatsApp usado é o da minha empresa? Quem paga as mensagens?', 'O número é o oficial da sua empresa, na API da Meta, e as mensagens saem com o nome dela. As mensagens do WhatsApp estão inclusas no plano: a Acorly paga a Meta, dentro do uso normal de até 2 lembretes por cliente cadastrado por mês. Você não recebe conta da Meta.'],
   ['O agente de IA pode fechar acordo sozinho?', 'Ele não inventa condições. Para negociar, envia um link onde o cliente vê só as opções que você autorizou (desconto à vista, parcelas) e fecha sozinho. Contestação, dúvida fora do pagamento ou pedido diferente vão para a sua equipe.'],
   ['Preciso ter conta no Asaas?', 'Não. Com o Asaas, o boleto e o Pix são gerados e a baixa é automática. Com qualquer outro banco, o lembrete leva o Pix com a sua chave, o dinheiro cai direto na sua conta e você dá baixa pelo extrato do banco (o sistema reconhece quem pagou) ou com um clique.'],
   ['Quando a Acorly começa a cobrar quem atrasou?', 'Quando você quiser: você define o prazo (por exemplo, 5 dias depois do vencimento) e autoriza a passagem automática. Antes de cobrar, o sistema confere se o pagamento não entrou. Dá para segurar um cliente que já está negociando com você.'],
-  ['Quanto custa?', 'Um plano mensal da plataforma, conforme a quantidade de clientes cadastrados, mais um percentual apenas sobre o que a equipe Acorly recuperar dos atrasos (veja a tabela em Planos). Se nada for recuperado, não há percentual.'],
+  ['Quanto custa?', 'Um plano mensal, conforme a quantidade de clientes cadastrados, com tudo incluso: lembretes e mensagens do WhatsApp, agente de IA e gestão dos recebimentos. Quando a equipe Acorly recupera um atraso ou uma dívida antiga, você paga um percentual só sobre o que entrar (veja a tabela em Planos). A tarifa do Asaas, se você usar, é paga direto a ele e só quando o cliente paga.'],
   ['Tenho dívidas antigas. A Acorly cobra também?', 'Sim. Você envia a carteira, escolhe o que encaminhar e define os limites de negociação. A equipe Acorly cobra com o nome da sua empresa e você paga só sobre o que for recebido. Para começar sem risco, há o Piloto Sem Risco: 30 dias, até 20 devedores, 10% do que entrar.'],
   ['A Acorly recebe o dinheiro dos meus clientes?', 'Não. O pagamento vai sempre direto para a sua empresa: para a sua conta no Asaas ou para a sua chave Pix no seu banco.'],
   ['Preciso mandar dados dos meus clientes para o diagnóstico?', 'Não. O diagnóstico usa só o valor e a data de vencimento de cada atraso. Dados pessoais só são compartilhados se você decidir começar, depois de aceitar o contrato com as cláusulas de proteção de dados.'],
@@ -267,7 +267,7 @@ export function Site() {
       <section id="planos" className="site-secao">
         <div className="site-largura">
           <h2 className="site-titulo">Planos</h2>
-          <p className="site-sub">Um plano mensal da plataforma, conforme a quantidade de clientes cadastrados, com gestão dos recebimentos, lembretes e agente de IA. Comece com {dados?.dias_teste || 7} dias grátis, sem cartão. Quando a equipe Acorly cobra um atraso ou uma dívida antiga, você paga um percentual <a href="#cobranca-gerenciada">só sobre o que for recuperado</a>.</p>
+          <p className="site-sub">Um plano mensal, conforme a quantidade de clientes cadastrados, com tudo incluso: gestão dos recebimentos, lembretes, <strong>mensagens do WhatsApp</strong> e agente de IA. Todos os planos têm todos os recursos. Comece com {dados?.dias_teste || 7} dias grátis, sem cartão. Quando a equipe Acorly cobra um atraso ou uma dívida antiga, você paga um percentual <a href="#cobranca-gerenciada">só sobre o que for recuperado</a>.</p>
           <div className="site-planos revela">
             {!dados ? <p className="muted">Carregando planos…</p> : dados.planos.length ? dados.planos.map((p, i) => (
               <article key={p.nome} className={`site-cartao site-plano ${i === 1 ? 'recomendado' : ''}`}>
@@ -275,7 +275,7 @@ export function Site() {
                 <h3>{p.nome}</h3>
                 <div className="site-valor">{brl(p.preco_mensal_centavos)}<small>/mês</small></div>
                 <p className="small muted">{p.limite_devedores ? `Até ${p.limite_devedores.toLocaleString('pt-BR')} clientes cadastrados` : 'Clientes ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</p>
-                <ul className="site-check">{['Mensalidades e contratos com vencimento', 'Lembrete no seu WhatsApp oficial', 'Agente de IA de cobrança', 'Baixa com Asaas, extrato ou manual'].map((f) => <li key={f}><strong>{f}</strong></li>)}{p.funcionalidades.map((f) => <li key={f}>{rotulo(f)}</li>)}</ul>
+                <ul className="site-check">{['Mensalidades e contratos com vencimento', 'Lembrete no seu WhatsApp oficial', 'Mensagens do WhatsApp inclusas', 'Agente de IA de cobrança', 'Baixa com Asaas, extrato ou manual', 'Cobrança dos atrasos pela Acorly', 'Importação de planilhas e relatórios'].map((f) => <li key={f}>{f}</li>)}</ul>
                 <Link className={`btn ${i === 1 ? 'prim' : ''}`} to="/cadastro">Testar grátis por {dados?.dias_teste || 7} dias</Link>
               </article>
             )) : <p className="muted">Fale conosco para conhecer os planos.</p>}
@@ -293,7 +293,7 @@ export function Site() {
               </table>
             )}
           </div>
-          <p className="site-nota-centro">A cobrança pela equipe Acorly tem contrato próprio, com as autorizações e os limites definidos por você. Os custos das mensagens do WhatsApp são cobrados pela Meta direto na conta da sua empresa.</p>
+          <p className="site-nota-centro">A cobrança pela equipe Acorly tem contrato próprio, com as autorizações e os limites definidos por você. As mensagens do WhatsApp estão inclusas no plano (até 2 lembretes por cliente cadastrado por mês). A tarifa do Asaas, para quem usa a baixa automática, é paga direto ao Asaas e só quando o cliente paga.</p>
         </div>
       </section>
 

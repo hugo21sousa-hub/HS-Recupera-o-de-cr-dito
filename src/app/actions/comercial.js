@@ -14,20 +14,26 @@ const MODALIDADES_CONTRATO = ['PILOTO', 'PACOTE_CASOS', 'CARTEIRA_ESPECIFICA', '
 
 // Valores padrão anteriores: planos ainda com estes números são atualizados para os novos na inicialização.
 // Planos que a HS já editou no painel ficam como estão.
+// Valores padrão de versões anteriores: um plano que ainda está com um deles (não foi editado pela Acorly)
+// é atualizado para a tabela atual na inicialização. Plano editado à mão fica como está.
 export const PLANOS_PADRAO_ANTERIORES = {
-  'ACORLY ESSENCIAL': { preco_mensal_centavos: 4990, limite_devedores: 200 },
-  'ACORLY PROFISSIONAL': { preco_mensal_centavos: 7990, limite_devedores: 1000 },
-  'ACORLY EMPRESARIAL': { preco_mensal_centavos: 12990, limite_devedores: 5000 },
+  'ACORLY ESSENCIAL': [{ preco_mensal_centavos: 4990, limite_devedores: 200 }, { preco_mensal_centavos: 4990, limite_devedores: 100 }],
+  'ACORLY PROFISSIONAL': [{ preco_mensal_centavos: 7990, limite_devedores: 1000 }, { preco_mensal_centavos: 8990, limite_devedores: 500 }],
+  'ACORLY EMPRESARIAL': [{ preco_mensal_centavos: 12990, limite_devedores: 5000 }, { preco_mensal_centavos: 15990, limite_devedores: 1000 }],
+  'ACORLY ESCALA': [{ preco_mensal_centavos: 25990, limite_devedores: null }],
 };
 
-// Nomes antigos dos planos (antes da marca Acorly): renomeados na inicialização.
-export const PLANOS_NOMES_ANTERIORES = { 'HS ESSENCIAL': 'ACORLY ESSENCIAL', 'HS PROFISSIONAL': 'ACORLY PROFISSIONAL', 'HS EMPRESARIAL': 'ACORLY EMPRESARIAL', 'HS ILIMITADO': 'ACORLY ILIMITADO' };
+// Nomes antigos dos planos: renomeados na inicialização.
+export const PLANOS_NOMES_ANTERIORES = { 'HS ESSENCIAL': 'ACORLY ESSENCIAL', 'HS PROFISSIONAL': 'ACORLY PROFISSIONAL', 'HS EMPRESARIAL': 'ACORLY EMPRESARIAL', 'HS ILIMITADO': 'ACORLY ESCALA', 'ACORLY ILIMITADO': 'ACORLY ESCALA' };
 
+// Tabela 2027: todos os planos têm todos os recursos (mensalidades, lembrete no WhatsApp com as mensagens da Meta
+// inclusas, agente de IA, baixa, cobrança); muda só a quantidade de clientes cadastrados e de usuários.
+const TODOS_RECURSOS = ['devedores', 'dividas', 'pagamentos', 'dashboard_basico', 'carteiras', 'importacao', 'negociacao', 'relatorios', 'exportacao'];
 export const PLANOS_PADRAO = [
-  { nome: 'ACORLY ESSENCIAL', preco_mensal_centavos: 4990, limite_devedores: 100, limite_usuarios: 2, funcionalidades: ['devedores', 'dividas', 'pagamentos', 'dashboard_basico'], status: 'ATIVO', ordem: 1 },
-  { nome: 'ACORLY PROFISSIONAL', preco_mensal_centavos: 8990, limite_devedores: 500, limite_usuarios: 5, funcionalidades: ['devedores', 'dividas', 'pagamentos', 'dashboard_basico', 'carteiras', 'importacao', 'negociacao', 'relatorios'], status: 'ATIVO', ordem: 2 },
-  { nome: 'ACORLY EMPRESARIAL', preco_mensal_centavos: 15990, limite_devedores: 1000, limite_usuarios: 15, funcionalidades: ['devedores', 'dividas', 'pagamentos', 'dashboard_basico', 'carteiras', 'importacao', 'negociacao', 'relatorios', 'exportacao'], status: 'ATIVO', ordem: 3 },
-  { nome: 'ACORLY ILIMITADO', preco_mensal_centavos: 25990, limite_devedores: null, limite_usuarios: null, funcionalidades: ['devedores', 'dividas', 'pagamentos', 'dashboard_basico', 'carteiras', 'importacao', 'negociacao', 'relatorios', 'exportacao'], status: 'ATIVO', ordem: 4 },
+  { nome: 'ACORLY ESSENCIAL', preco_mensal_centavos: 15900, limite_devedores: 100, limite_usuarios: 3, funcionalidades: TODOS_RECURSOS, status: 'ATIVO', ordem: 1 },
+  { nome: 'ACORLY PROFISSIONAL', preco_mensal_centavos: 30900, limite_devedores: 300, limite_usuarios: 5, funcionalidades: TODOS_RECURSOS, status: 'ATIVO', ordem: 2 },
+  { nome: 'ACORLY EMPRESARIAL', preco_mensal_centavos: 49900, limite_devedores: 700, limite_usuarios: 10, funcionalidades: TODOS_RECURSOS, status: 'ATIVO', ordem: 3 },
+  { nome: 'ACORLY ESCALA', preco_mensal_centavos: 84900, limite_devedores: 1500, limite_usuarios: 20, funcionalidades: TODOS_RECURSOS, status: 'ATIVO', ordem: 4 },
 ];
 
 /** Tabela de comissão vigente: a do contrato, senão a padrão configurada pelo Acorly, senão a de fábrica. */

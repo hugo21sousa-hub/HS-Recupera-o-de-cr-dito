@@ -77,20 +77,22 @@ test('com contrato de cobrança gerenciada, a empresa sem assinatura segue cadas
   await t.falha(A.adm, 'salvarTarefa', { titulo: 'Ligar', data_prevista: '2026-12-20' }, 403);
 });
 
-test('recursos por plano: Essencial não importa planilha nem usa carteiras', async () => {
+test('recursos por plano: todos os planos padrão têm tudo; um plano personalizado sem recursos bloqueia', async () => {
   const { t, adm, empresa, plano, devedor } = await empresaNova(8);
   await t.ok('super@hs.com', 'salvarAssinatura', { empresa_id: empresa.id, plano_id: plano('ACORLY ESSENCIAL').id, data_inicio: '2026-11-11', data_vencimento: '2026-12-11' });
   const perfil = await t.ok(adm, 'meuPerfil');
   assert.equal(perfil.acesso.modo, 'ATIVO');
   assert.equal(perfil.acesso.plano_nome, 'ACORLY ESSENCIAL');
   assert.equal((await devedor()).status, 200);
-  const imp = await t.falha(adm, 'importarPlanilha', { csv: 'nome;cpf_cnpj\n' }, 403);
-  assert.match(imp.error, /Importação de planilhas não faz parte do seu plano \(ACORLY ESSENCIAL\)\. Disponível a partir do plano ACORLY PROFISSIONAL/);
-  assert.equal(imp.details.recurso, 'importacao');
-  await t.falha(adm, 'salvarCarteira', { nome: 'X' }, 403);
-  await t.falha(adm, 'exportarCSV', { tipo: 'dividas' }, 403);
-  await t.ok('super@hs.com', 'salvarAssinatura', { empresa_id: empresa.id, plano_id: plano('ACORLY PROFISSIONAL').id, data_inicio: '2026-11-11', data_vencimento: '2026-12-11' });
   await t.ok(adm, 'salvarCarteira', { nome: 'X' });
+  // plano personalizado, só com o básico
+  const basico = await t.db.Plano.create({ nome: 'BASICO SOB MEDIDA', preco_mensal_centavos: 1000, limite_devedores: 50, limite_usuarios: 1, funcionalidades: ['devedores', 'dividas', 'pagamentos', 'dashboard_basico'], status: 'ATIVO', ordem: 0 });
+  await t.ok('super@hs.com', 'salvarAssinatura', { empresa_id: empresa.id, plano_id: basico.id, data_inicio: '2026-11-11', data_vencimento: '2026-12-11' });
+  const imp = await t.falha(adm, 'importarPlanilha', { csv: 'nome;cpf_cnpj\n' }, 403);
+  assert.match(imp.error, /Importação de planilhas não faz parte do seu plano \(BASICO SOB MEDIDA\)\. Disponível a partir do plano ACORLY ESSENCIAL/);
+  assert.equal(imp.details.recurso, 'importacao');
+  await t.falha(adm, 'salvarCarteira', { nome: 'Y' }, 403);
+  await t.falha(adm, 'exportarCSV', { tipo: 'dividas' }, 403);
 });
 
 test('atraso: 5 dias de tolerância com acesso normal, depois somente leitura', async () => {

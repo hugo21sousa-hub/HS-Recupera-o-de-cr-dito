@@ -863,10 +863,8 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
       for (const p of PLANOS_PADRAO) {
         const atual = planos.find((x) => x.nome === p.nome);
         if (!atual) { await db.Plano.create(p); continue; }
-        const antigo = PLANOS_PADRAO_ANTERIORES[p.nome];
-        if (antigo && atual.preco_mensal_centavos === antigo.preco_mensal_centavos && atual.limite_devedores === antigo.limite_devedores) {
-          await db.Plano.update(atual.id, { preco_mensal_centavos: p.preco_mensal_centavos, limite_devedores: p.limite_devedores });
-        }
+        const naoEditado = (PLANOS_PADRAO_ANTERIORES[p.nome] || []).some((v) => atual.preco_mensal_centavos === v.preco_mensal_centavos && (atual.limite_devedores ?? null) === v.limite_devedores);
+        if (naoEditado) await db.Plano.update(atual.id, { preco_mensal_centavos: p.preco_mensal_centavos, limite_devedores: p.limite_devedores, limite_usuarios: p.limite_usuarios, funcionalidades: p.funcionalidades, ordem: p.ordem });
       }
       if ((await db.Conta.filter({ email: emailAdm })).length) return null; // já tem senha
       // Código escolhido pelo dono no ambiente (PRIMEIRO_ACESSO_CODIGO): link previsível, sem precisar dos logs

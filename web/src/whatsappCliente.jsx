@@ -1,4 +1,4 @@
-// WhatsApp oficial de cada cliente: número no app da Meta DO CLIENTE (conta e custos dele), cadastrado pelo
+// WhatsApp oficial de cada cliente: número no app da Meta DO CLIENTE (as mensagens são pagas pela Acorly, inclusas no plano), cadastrado pelo
 // próprio cliente na plataforma dele ou pela equipe Acorly na ficha da empresa. Inclui o agente de IA.
 import { useState } from 'react';
 import { useApi, useExecutar, useConfirm } from './ui.jsx';
@@ -90,7 +90,7 @@ export function WhatsAppOficial({ empresaId = null, hs = false }) {
       ) : (
         <>
           <div className="small stack" style={{ gap: 4 }}>
-            <span>O número oficial fica num <strong>app da Meta da própria empresa</strong> (conta e custos das mensagens no cartão dela). Passo a passo:</span>
+            <span>O número oficial fica num <strong>app da Meta da própria empresa</strong>. As mensagens do WhatsApp estão <strong>inclusas no plano</strong>: na configuração, a equipe Acorly cadastra o cartão da Acorly como forma de pagamento da conta do WhatsApp. Passo a passo:</span>
             <ol style={{ margin: 0, paddingLeft: 18 }}>
               <li>Em developers.facebook.com, crie um app do tipo <strong>Empresa</strong> e adicione o produto <strong>WhatsApp</strong>.</li>
               <li>Em WhatsApp → Configuração da API, adicione o <strong>número oficial</strong> e copie o <strong>ID do número</strong> e o <strong>ID da conta do WhatsApp</strong>.</li>
