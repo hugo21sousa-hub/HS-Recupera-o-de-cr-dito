@@ -7,7 +7,8 @@ import { marcarAbordado, chaves } from './prospects.js';
 import { tokenAgendamento } from '../agendamento.js';
 
 const PERM = 'lead.gerenciar';
-export const SEGMENTOS_VENDAS = ['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO'];
+export const SEGMENTOS_VENDAS = ['ESCOLA_CURSO', 'ACADEMIA', 'SAUDE', 'CONTABILIDADE', 'CONDOMINIO', 'COOPERATIVA_CREDITO'];
+const SEGMENTOS_ANTIGOS = ['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO'];
 export const METAS_PADRAO = { ligacoes: 60, decisores: 15, reunioes: 3, pilotos: 1 };
 const RESULTADOS = ['NAO_ATENDEU', 'NUMERO_ERRADO', 'FALOU_RECEPCAO', 'MENSAGEM_ENVIADA', 'DECISOR_RETORNAR', 'DECISOR_SEM_INTERESSE', 'REUNIAO_MARCADA', 'REUNIAO_FEITA', 'PILOTO_FECHADO', 'PERDIDO'];
 const CANAIS = ['LIGACAO', 'WHATSAPP', 'VISITA', 'EMAIL', 'REUNIAO'];
@@ -32,7 +33,9 @@ async function config(ctx) {
 }
 export async function foco(ctx) {
   const c = await config(ctx);
-  const segs = (c.vendas_segmentos || []).filter((x) => SEGMENTOS_VENDAS.includes(x));
+  let segs = (c.vendas_segmentos || []).filter((x) => SEGMENTOS_VENDAS.includes(x));
+  // quem tinha marcado todos os públicos antigos passa a ver também os novos
+  if (segs.length === SEGMENTOS_ANTIGOS.length && SEGMENTOS_ANTIGOS.every((x) => segs.includes(x))) segs = SEGMENTOS_VENDAS;
   return { cfg: c, segmentos: segs.length ? segs : SEGMENTOS_VENDAS, metas: { ...METAS_PADRAO, ...(c.vendas_metas || {}) } };
 }
 
@@ -79,9 +82,15 @@ async function registro(ctx, tipo, id) {
  * A secretária não decide, mas repassa: o link do diagnóstico e o da agenda chegam ao dono sem depender de outra ligação.
  */
 export function recadoSecretaria(it, { vendedor, link_agendar = 'https://acorly.com.br/agendar' } = {}) {
-  const quem = it.decisor_nome ? `${it.decisor_nome}${it.decisor_cargo ? ` (${it.decisor_cargo})` : ''}` : it.segmento === 'CONDOMINIO' ? 'o síndico ou a administração' : it.segmento === 'COOPERATIVA_CREDITO' ? 'a diretoria (financeira ou executiva)' : 'a direção';
+  const quem = it.decisor_nome ? `${it.decisor_nome}${it.decisor_cargo ? ` (${it.decisor_cargo})` : ''}` : it.segmento === 'CONDOMINIO' ? 'o síndico ou a administração' : it.segmento === 'COOPERATIVA_CREDITO' ? 'a diretoria (financeira ou executiva)' : it.segmento === 'ACADEMIA' ? 'o(a) dono(a) da academia' : it.segmento === 'SAUDE' ? 'o(a) responsável pela clínica ou pelo administrativo' : it.segmento === 'CONTABILIDADE' ? 'o(a) sócio(a) do escritório' : 'a direção';
   const oque = it.segmento === 'COOPERATIVA_CREDITO'
     ? 'Ajudamos cooperativas de crédito a recuperar parcelas de empréstimos e financiamentos em atraso, com mensagens cordiais em nome da cooperativa, preservando o relacionamento com o cooperado. O pagamento cai direto na conta da cooperativa.'
+    : it.segmento === 'ACADEMIA'
+    ? 'Ajudamos academias e estúdios a receber as mensalidades em dia: cada aluno recebe um lembrete com Pix no WhatsApp da academia antes de vencer, sem o dono precisar cobrar aluno por aluno. O pagamento cai direto na conta da academia.'
+    : it.segmento === 'SAUDE'
+    ? 'Ajudamos clínicas a receber as parcelas dos tratamentos em dia: cada paciente recebe um lembrete com Pix no WhatsApp da clínica antes de vencer (só parcela e vencimento, nunca o tratamento). O pagamento cai direto na conta da clínica.'
+    : it.segmento === 'CONTABILIDADE'
+    ? 'Ajudamos escolas, academias e clínicas a receber as mensalidades em dia, e queremos propor uma parceria para os clientes do escritório.'
     : it.segmento === 'CONDOMINIO'
     ? 'Ajudamos condomínios a recuperar taxas condominiais em atraso, com mensagens cordiais em nome do condomínio, sem o síndico precisar cobrar vizinho. O pagamento cai direto na conta do condomínio.'
     : 'Ajudamos escolas e cursos a recuperar mensalidades em atraso, principalmente de famílias que já saíram, com mensagens cordiais em nome da escola. O pagamento cai direto na conta da escola.';

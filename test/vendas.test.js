@@ -25,8 +25,8 @@ test('dias úteis pulam o fim de semana', () => {
 test('sala de vendas: escolas, condomínios e cooperativas; pedido do site primeiro; resultado agenda o próximo contato', async () => {
   const t = await base();
   let s = await t.ok('super@hs.com', 'salaDeVendas', {});
-  assert.deepEqual(s.segmentos, ['ESCOLA_CURSO', 'CONDOMINIO', 'COOPERATIVA_CREDITO']);
-  assert.deepEqual(s.fila.map((i) => i.empresa), ['Escola do Site', 'Colégio Sol', 'Residencial Mar Azul'], 'clínica fora do foco; lead do site na frente');
+  assert.deepEqual(s.segmentos, ['ESCOLA_CURSO', 'ACADEMIA', 'SAUDE', 'CONTABILIDADE', 'CONDOMINIO', 'COOPERATIVA_CREDITO']);
+  assert.deepEqual(s.fila.map((i) => i.empresa), ['Escola do Site', 'Clínica Fora do Foco', 'Colégio Sol', 'Residencial Mar Azul'], 'clínicas agora entram no foco; lead do site na frente');
   assert.deepEqual(s.metas, { ligacoes: 60, decisores: 15, reunioes: 3, pilotos: 1 });
   const sol = s.fila.find((i) => i.empresa === 'Colégio Sol');
 
@@ -100,7 +100,7 @@ test('6 tentativas sem resposta encerram; telefone errado encerra; cadastro manu
   assert.deepEqual([s.metas.ligacoes, s.metas.pilotos, s.metas.reunioes], [40, 2, 3]);
   assert.deepEqual(s.segmentos, ['ESCOLA_CURSO']);
   assert.ok(s.fila.every((i) => i.segmento === 'ESCOLA_CURSO'));
-  await t.falha('super@hs.com', 'salvarMetasVendas', { segmentos: ['SAUDE'] });
+  await t.falha('super@hs.com', 'salvarMetasVendas', { segmentos: ['VAREJO'] });
 });
 
 test('busca diária: telefone do decisor entra no contato, conta como telefone e evita repetidos', async () => {

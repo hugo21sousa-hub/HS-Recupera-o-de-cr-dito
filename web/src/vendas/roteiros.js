@@ -1,8 +1,9 @@
 // Roteiros da sala de vendas: ligação, perguntas, oferta, objeções e mensagens de WhatsApp.
-// Foco dos primeiros meses: escolas, condomínios (administradoras e síndicos) e cooperativas de crédito.
+// Público: quem cobra mensalidade de pessoa física (escolas e cursos, academias e estúdios, clínicas com tratamento parcelado),
+// contadores como parceiros, e condomínios e cooperativas só para a cobrança dos atrasados.
 // Marcações: {vendedor} {contato} {empresa}
 
-export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', CONDOMINIO: 'Condomínios e administradoras', COOPERATIVA_CREDITO: 'Cooperativas de crédito' };
+export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', ACADEMIA: 'Academias e estúdios', SAUDE: 'Clínicas', CONTABILIDADE: 'Contadores (parceria)', CONDOMINIO: 'Condomínios e administradoras', COOPERATIVA_CREDITO: 'Cooperativas de crédito' };
 
 export const ROTEIROS = {
   ESCOLA_CURSO: {
@@ -59,6 +60,162 @@ export const ROTEIROS = {
       ['Sem resposta (2º contato)', 'Olá, {contato}! Passando aqui de novo, sem querer incomodar. Fiz uma conta rápida: uma escola com 30 famílias atrasadas em R$ 800 tem R$ 24 mil parados. Calcule o da {empresa} em 30 segundos: acorly.com.br/calculadora. Se fizer sentido, escolha um horário de 15 minutos: {agendar}'],
       ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se em algum momento quiser recuperar as mensalidades atrasadas sem pagar nada adiantado, é só responder esta mensagem. Boa rematrícula!'],
       ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para criar a conta da {empresa} (7 dias grátis): acorly.com.br/cadastro. Depois é só subir a planilha das famílias. Quem já estiver em atraso aparece na hora para enviar à Acorly cobrar. Qualquer dúvida, me chama aqui.'],
+    ],
+  },
+
+  ACADEMIA: {
+    publico: 'Academias de bairro, estúdios (pilates, funcional, crossfit, dança, lutas) e escolinhas de esporte e natação',
+    decisor: 'O dono, que muitas vezes também é professor (liga fora do horário de aula: de manhã cedo ou no meio da tarde), ou o gerente da unidade. A recepção passa recado, mas quem decide é o dono.',
+    momento: 'Janeiro e fevereiro são o pico de matrículas e de planos novos; em março começam os atrasos e as desistências. Quem organiza a cobrança agora começa o ano recebendo em dia.',
+    etapas: [
+      {
+        titulo: '1. Passar pela recepção',
+        texto: '"Oi, tudo bem? Aqui é {vendedor}, da Acorly. Quem cuida das mensalidades dos alunos aí, é o próprio dono? … Qual o nome dele(a)? E qual o melhor horário, fora das aulas, para eu falar com ele(a)? Tem um WhatsApp direto?"',
+        dica: 'Em academia e estúdio, o WhatsApp da unidade quase sempre é lido pelo dono. Anote o nome e o melhor horário em "Falou com a secretaria" e use o Robô da secretária para mandar o recado.',
+      },
+      {
+        titulo: '2. Abertura com quem decide (20 segundos)',
+        texto: '"{contato}, aqui é {vendedor}, da Acorly. Ajudo academias e estúdios a receber as mensalidades em dia sem ficar cobrando aluno por aluno no WhatsApp. Posso te fazer duas perguntas rápidas?"',
+        dica: 'A dor aqui é o tempo do dono e o constrangimento de cobrar o próprio aluno. Fale disso, não de "recuperação de crédito".',
+      },
+      {
+        titulo: '3. Perguntas (deixe a pessoa falar)',
+        lista: [
+          'Quantos alunos ativos vocês têm mais ou menos?',
+          'Como vocês cobram hoje? Pix, cartão recorrente, boleto, dinheiro na recepção?',
+          'Todo mês, quantos atrasam? E quem manda a mensagem de cobrança?',
+          'Tem aluno que parou de vir e ficou devendo?',
+        ],
+        dica: 'Se usam cartão recorrente para quase todos, a dor é menor: foque nos que pagam por Pix ou boleto e nos que pararam de vir devendo.',
+      },
+      {
+        titulo: '4. Oferta (teste grátis)',
+        texto: '"Funciona assim: vocês cadastram os alunos uma vez (ou sobem a planilha). Antes de vencer, cada aluno recebe no WhatsApp da academia um lembrete com o Pix, e um assistente de IA responde as dúvidas. Quem atrasar, a nossa equipe cobra com o nome da academia, de forma educada, e vocês só pagam sobre o que for recuperado. O plano começa em R$ 159 por mês, com as mensagens inclusas, e dá para testar grátis por 7 dias."',
+      },
+      {
+        titulo: '5. Fechar o próximo passo',
+        texto: '"Consigo te mostrar em 15 minutos, por vídeo, já com a sua lista de alunos. Amanhã de manhã ou no meio da tarde fica melhor?"',
+        dica: 'Ofereça horários fora do pico de aulas. Na reunião, crie a conta junto (acorly.com.br/cadastro) e suba a planilha: os atrasados aparecem na hora.',
+      },
+    ],
+    objecoes: [
+      ['"A gente usa cartão recorrente."', '"Ótimo, para esses fica como está. A Acorly entra nos que pagam por Pix, boleto ou dinheiro, e nos que tiveram o cartão recusado ou pararam de vir devendo. Quantos alunos pagam fora do cartão?"'],
+      ['"Já uso um sistema de academia."', '"Perfeito, ele continua controlando acesso e treino. A Acorly cuida só do recebimento: o lembrete no WhatsApp antes de vencer e a cobrança de quem atrasar. Muitas academias têm o sistema, mas a cobrança continua na mão da recepção."'],
+      ['"Não quero perder aluno cobrando."', '"Por isso a mensagem é um lembrete gentil antes de vencer, com o nome da academia e o Pix pronto. A maioria só esqueceu. E quem atrasa a gente cobra de forma educada, sem ameaça e sem expor."'],
+      ['"É caro para mim."', '"Pense assim: com 100 alunos a R$ 120, cada 2 alunos que deixam de atrasar já pagam o plano. E na cobrança dos atrasados você só paga sobre o que entrar. Dá para testar 7 dias grátis e ver com os seus números."'],
+      ['"Eu mesmo mando mensagem."', '"E quanto tempo isso te toma por mês? A ideia é você parar de fazer isso: o lembrete sai sozinho, o assistente responde, e você só vê no painel quem pagou."'],
+      ['"Agora não, é alta temporada."', '"Justamente: janeiro é quando entram os planos novos. Se a cobrança já estiver organizada agora, março e abril não viram mês de atraso. Te mostro em 15 minutos?"'],
+      ['"Manda por WhatsApp."', '"Mando agora. Para eu mandar o que faz sentido: são mais ou menos quantos alunos?" Depois: "Te mando e te chamo amanhã para tirar dúvidas, pode ser?"'],
+      ['"Como sei que vocês são confiáveis?"', '"O dinheiro nunca passa por nós: o aluno paga no Pix da academia. Você acompanha tudo no painel e cancela quando quiser, sem multa."'],
+    ],
+    whatsapp: [
+      ['Para o dono, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a recepção da {empresa}, que me passou seu contato. Ajudo academias e estúdios a receber as mensalidades em dia: o aluno recebe o lembrete com Pix no WhatsApp da academia antes de vencer, e quem atrasar a gente cobra de forma educada. Te mostro em 15 minutos? Escolha um horário aqui: {agendar}'],
+      ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: a {empresa} cadastra os alunos, cada um recebe o lembrete no WhatsApp da academia antes de vencer, com o Pix, e quem atrasar a nossa equipe cobra com o nome da academia. O pagamento cai direto na sua conta. Teste grátis por 7 dias: acorly.com.br/cadastro'],
+      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Uma academia com 15 alunos atrasando R$ 120 por mês deixa R$ 1.800 na mesa todo mês. Veja como fica o lembrete: acorly.com.br/mensagens. Se fizer sentido, escolha 15 minutos aqui: {agendar}'],
+      ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se quiser parar de cobrar aluno por aluno, é só responder aqui. Bom treino e boa temporada!'],
+      ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para criar a conta da {empresa} (7 dias grátis): acorly.com.br/cadastro. Depois é só subir a planilha dos alunos. Qualquer dúvida, me chama aqui.'],
+    ],
+  },
+
+  SAUDE: {
+    publico: 'Clínicas com tratamento parcelado: ortodontia e odontologia, fisioterapia, pilates clínico e estética com pacotes mensais',
+    decisor: 'O dono da clínica (muitas vezes o dentista ou fisioterapeuta responsável) ou o gerente administrativo. A recepção e a secretária cuidam da agenda, não decidem: o objetivo é chegar no dono ou no administrativo.',
+    momento: 'Janeiro e fevereiro: depois das festas, as parcelas do tratamento atrasam e o paciente some. Quem organiza o lembrete agora evita o buraco do 1º trimestre.',
+    etapas: [
+      {
+        titulo: '1. Passar pela recepção',
+        texto: '"Bom dia! Aqui é {vendedor}, da Acorly. Não é para agendar consulta: quem cuida da parte financeira da clínica, das parcelas dos tratamentos? … Qual o nome? E o melhor horário para eu falar com ele(a), entre um atendimento e outro?"',
+        dica: 'Diga logo que não é paciente, senão a recepção tenta agendar. Ligue no começo da manhã ou no fim da tarde, quando a agenda está mais leve.',
+      },
+      {
+        titulo: '2. Abertura com quem decide (20 segundos)',
+        texto: '"{contato}, aqui é {vendedor}, da Acorly. Ajudo clínicas a receber as parcelas dos tratamentos em dia, sem a recepção precisar cobrar paciente. Posso te fazer duas perguntas rápidas?"',
+        dica: 'Clínica tem medo de perder paciente e de expor dados de saúde. Deixe claro desde o começo: a mensagem fala só de parcela e vencimento, nunca do tratamento.',
+      },
+      {
+        titulo: '3. Perguntas (deixe a pessoa falar)',
+        lista: [
+          'Vocês parcelam tratamento direto com a clínica (no boleto, Pix ou carnê)?',
+          'Mais ou menos quantos pacientes estão pagando parcelas hoje?',
+          'Quando alguém atrasa, quem cobra? E o que acontece com quem abandona o tratamento devendo?',
+          'Quanto vocês acham que está em aberto hoje?',
+        ],
+        dica: 'Em ortodontia o tratamento dura 2 a 3 anos: o paciente que para de vir quase sempre para de pagar. Pergunte por eles.',
+      },
+      {
+        titulo: '4. Oferta (teste grátis)',
+        texto: '"Funciona assim: vocês cadastram os pacientes com as parcelas uma vez (ou sobem a planilha). Antes de vencer, cada um recebe no WhatsApp da clínica um lembrete com o Pix, falando só da parcela, nunca do tratamento. Um assistente de IA responde as dúvidas de pagamento. Quem atrasar, a nossa equipe cobra com o nome da clínica, de forma educada, e vocês só pagam sobre o que for recuperado. Dá para testar grátis por 7 dias."',
+      },
+      {
+        titulo: '5. Fechar o próximo passo',
+        texto: '"Consigo te mostrar em 15 minutos, por vídeo, num intervalo da agenda. Amanhã às 8h ou às 18h fica melhor?"',
+        dica: 'Horários antes ou depois dos atendimentos. Na reunião, crie a conta junto (acorly.com.br/cadastro) e suba a planilha das parcelas.',
+      },
+    ],
+    objecoes: [
+      ['"Não quero perder o paciente."', '"Por isso o lembrete chega antes de vencer, gentil, com o nome da clínica e o Pix pronto: a maioria só esqueceu. Quem atrasa a gente cobra sem ameaça e sem expor, e o paciente pode negociar sozinho pelo celular."'],
+      ['"E o sigilo do paciente? A LGPD?"', '"A mensagem fala só de parcela, valor e vencimento: nunca do tratamento, do procedimento ou de saúde. A LGPD permite usar os dados de contato para cobrar (proteção do crédito), e o acesso é restrito."'],
+      ['"Já uso um sistema de clínica."', '"Ele continua com a agenda e o prontuário. A Acorly cuida só do recebimento: lembrete antes de vencer e cobrança de quem atrasar. Em muitas clínicas o sistema emite o boleto, mas ninguém cobra quem não paga."'],
+      ['"Nós mesmos cobramos."', '"E quem cobra é a recepção, entre um paciente e outro? A ideia é tirar isso dela. E os que abandonaram o tratamento devendo, alguém ainda cobra?"'],
+      ['"É caro."', '"Na cobrança dos atrasados, você só paga sobre o que entrar. E o plano, a partir de R$ 159 com as mensagens inclusas, se paga com uma ou duas parcelas que deixam de atrasar. Dá para testar 7 dias grátis."'],
+      ['"Manda por WhatsApp."', '"Mando agora. Só para eu mandar o certo: vocês parcelam direto com a clínica ou pelo cartão?" Depois: "Te mando e te chamo amanhã para tirar dúvidas, pode ser?"'],
+      ['"Preciso falar com o(a) doutor(a)."', '"Claro. Que tal 15 minutos com ele(a) junto, no começo ou no fim do dia? Qual o melhor dia?"'],
+      ['"Como sei que vocês são confiáveis?"', '"O dinheiro nunca passa por nós: o paciente paga no Pix da clínica. Vocês veem tudo no painel e cancelam quando quiserem, sem multa."'],
+    ],
+    whatsapp: [
+      ['Para quem decide, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a recepção da {empresa}, que me passou seu contato. Ajudo clínicas a receber as parcelas dos tratamentos em dia: o paciente recebe o lembrete com Pix no WhatsApp da clínica antes de vencer (só parcela e vencimento, nunca o tratamento), e quem atrasar a gente cobra de forma educada. Te mostro em 15 minutos? {agendar}'],
+      ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: a {empresa} cadastra as parcelas dos pacientes, cada um recebe o lembrete no WhatsApp da clínica antes de vencer, com o Pix, e quem atrasar a nossa equipe cobra com o nome da clínica. O pagamento cai direto na conta da clínica. Teste grátis por 7 dias: acorly.com.br/cadastro'],
+      ['Sem resposta (2º contato)', 'Olá, {contato}! Passando de novo, sem querer incomodar. Veja como fica o lembrete para o paciente: acorly.com.br/mensagens. Se fizer sentido, escolha 15 minutos aqui: {agendar}'],
+      ['Sem resposta (último contato)', 'Olá, {contato}! Vou parar de te chamar para não atrapalhar. Se quiser parar de cobrar parcela por parcela, é só responder aqui. Bom trabalho!'],
+      ['Depois da reunião (fechar)', 'Olá, {contato}! Como combinamos, este é o link para criar a conta da {empresa} (7 dias grátis): acorly.com.br/cadastro. Depois é só subir a planilha das parcelas. Qualquer dúvida, me chama aqui.'],
+    ],
+  },
+
+  CONTABILIDADE: {
+    publico: 'Escritórios de contabilidade pequenos e médios que atendem escolas, cursos, academias, clínicas e comércio (parceiros que indicam)',
+    decisor: 'O sócio ou o contador responsável. Escritório pequeno: quase sempre o próprio dono atende. O objetivo não é vender o plano para o escritório, é ele indicar a Acorly aos clientes.',
+    momento: 'Janeiro a abril o escritório está cheio (fechamento e imposto de renda): ligue cedo, seja muito breve e proponha uma conversa curta. Dezembro e maio a julho são mais tranquilos.',
+    etapas: [
+      {
+        titulo: '1. Passar pela recepção',
+        texto: '"Bom dia! Aqui é {vendedor}, da Acorly. Não sou cliente: é sobre uma parceria para os clientes do escritório. Com qual dos sócios eu falo? … Qual o melhor horário?"',
+        dica: 'Deixe claro que é parceria, não venda para o escritório. Anote o nome do sócio e o melhor horário.',
+      },
+      {
+        titulo: '2. Abertura com o sócio (20 segundos)',
+        texto: '"{contato}, aqui é {vendedor}, da Acorly. Ajudo escolas, academias e clínicas a receber as mensalidades em dia, com lembrete no WhatsApp delas e cobrança de quem atrasa. Imagino que vocês tenham clientes reclamando de inadimplência. Posso te fazer duas perguntas rápidas?"',
+        dica: 'O contador vê o caixa dos clientes e ouve a reclamação de inadimplência. Ele quer parecer útil para o cliente: é isso que você oferece.',
+      },
+      {
+        titulo: '3. Perguntas',
+        lista: [
+          'Quantos clientes do escritório cobram mensalidade? Escolas, cursos, academias, clínicas?',
+          'Eles reclamam de inadimplência com vocês?',
+          'Vocês já indicam algum serviço ou sistema para os clientes?',
+        ],
+        dica: 'Se ele citar 2 ou 3 clientes pelo nome, peça para apresentar você a um deles já nesta semana.',
+      },
+      {
+        titulo: '4. Proposta de parceria',
+        texto: '"A ideia é simples: quando um cliente seu reclamar de atraso, você indica a Acorly. O cliente testa grátis por 7 dias, o lembrete sai no WhatsApp dele, e quem atrasar a nossa equipe cobra, com comissão só sobre o que for recuperado. O dinheiro cai direto na conta do cliente. Você fica bem com ele e não tem trabalho nenhum."',
+        dica: 'Não prometa comissão ao contador sem combinar antes com o Hugo. Se ele perguntar, diga que isso é conversado na reunião.',
+      },
+      {
+        titulo: '5. Fechar o próximo passo',
+        texto: '"Posso te mostrar em 15 minutos como funciona, para você indicar com segurança? Amanhã às 8h30 ou às 17h30?"',
+        dica: 'Melhor ainda: peça para ele te apresentar a um cliente por WhatsApp. Uma apresentação do contador vale mais que dez ligações frias.',
+      },
+    ],
+    objecoes: [
+      ['"Não indico fornecedor para cliente."', '"Entendo, e faz sentido ser cuidadoso. Que tal conhecer primeiro, em 15 minutos? Se não fizer sentido, tudo bem. O cliente testa grátis e o dinheiro nunca passa por nós."'],
+      ['"Estamos sem tempo agora."', '"Imagino, é época de fechamento. Te mando um resumo de 3 linhas pelo WhatsApp e você vê quando puder, pode ser?"'],
+      ['"O que eu ganho com isso?"', '"Primeiro, cliente com caixa em dia paga o escritório em dia e reclama menos. Sobre uma remuneração pela indicação, o Hugo conversa direto com você na reunião."'],
+      ['"Manda por e-mail."', '"Mando agora. Você tem algum cliente que reclamou de inadimplência recentemente? Se tiver, já mando pensando nele."'],
+    ],
+    whatsapp: [
+      ['Para o sócio, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a recepção da {empresa}. Ajudo escolas, academias e clínicas a receber as mensalidades em dia: lembrete com Pix no WhatsApp delas antes de vencer, e quem atrasar a nossa equipe cobra, com comissão só sobre o que for recuperado. Pensei numa parceria para os clientes do escritório. Conversamos 15 minutos? {agendar}'],
+      ['Resumo para repassar a um cliente', 'Olá! Indicação do escritório {empresa}: a Acorly ajuda a receber as mensalidades em dia. Cada cliente recebe um lembrete no WhatsApp da sua empresa antes de vencer, com o Pix, e quem atrasar a equipe Acorly cobra de forma educada, com comissão só sobre o que for recuperado. O dinheiro cai direto na sua conta. Teste grátis por 7 dias: acorly.com.br/cadastro'],
+      ['Sem resposta', 'Olá, {contato}! Passando de novo, rapidinho. Se algum cliente do escritório reclamar de inadimplência, a Acorly pode ajudar sem custo inicial. Quando quiser conversar, é só responder aqui.'],
     ],
   },
 

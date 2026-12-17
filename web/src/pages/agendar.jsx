@@ -82,9 +82,9 @@ export function Agendar() {
               <button type="button" className="btn sm" onClick={() => setHora(null)}><Ic i={ArrowLeft} /> Trocar horário</button>
             </div>
             <div className="campo"><label htmlFor="ag-nome">Seu nome</label><input id="ag-nome" autoComplete="name" value={f.nome} onChange={set('nome')} /></div>
-            <div className="campo"><label htmlFor="ag-empresa">Escola, condomínio ou administradora</label><input id="ag-empresa" autoComplete="organization" value={f.empresa} onChange={set('empresa')} /></div>
+            <div className="campo"><label htmlFor="ag-empresa">Nome da empresa</label><input id="ag-empresa" autoComplete="organization" value={f.empresa} onChange={set('empresa')} /></div>
             <div className="campo"><label htmlFor="ag-seg">Você fala por</label>
-              <select id="ag-seg" value={f.segmento} onChange={set('segmento')}><option value="">Escolha</option><option value="ESCOLA_CURSO">Escola ou curso</option><option value="CONDOMINIO">Condomínio ou administradora</option><option value="COOPERATIVA_CREDITO">Cooperativa de crédito</option></select></div>
+              <select id="ag-seg" value={f.segmento} onChange={set('segmento')}><option value="">Escolha</option><option value="ESCOLA_CURSO">Escola ou curso</option><option value="ACADEMIA">Academia ou estúdio</option><option value="SAUDE">Clínica</option><option value="CONTABILIDADE">Escritório de contabilidade</option><option value="CONDOMINIO">Condomínio ou administradora</option><option value="COOPERATIVA_CREDITO">Cooperativa de crédito</option></select></div>
             <div className="campo"><label htmlFor="ag-email">E-mail (para o convite)</label><input id="ag-email" type="email" autoComplete="email" value={f.email} onChange={set('email')} /></div>
             <div className="campo"><label htmlFor="ag-zap">WhatsApp (para o lembrete)</label><input id="ag-zap" inputMode="tel" autoComplete="tel" value={f.whatsapp} onChange={set('whatsapp')} placeholder="(00) 00000-0000" /></div>
             <div className="campo"><label htmlFor="ag-obs">Quer adiantar algo? (opcional)</label><textarea id="ag-obs" rows={2} maxLength={500} value={f.observacao} onChange={set('observacao')} placeholder="Ex.: quantos alunos/unidades, quanto está em atraso" /></div>

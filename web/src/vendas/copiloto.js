@@ -6,6 +6,32 @@ export const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replac
 
 // Objeções: gatilho (o que a pessoa costuma dizer) → começo do título da objeção no roteiro
 const OBJECOES = {
+  ACADEMIA: [
+    [/cartao recorrente|recorrencia|debito automatico|cobro no cartao/, 'A gente usa cartão'],
+    [/(ja )?(uso|usamos|temos) (um )?(sistema|software|app)|tecnofit|nextfit|evo|pacto|cloudgym/, 'Já uso um sistema'],
+    [/perder (o )?aluno|aluno vai (sair|reclamar)|constrang|incomodar/, 'Não quero perder aluno'],
+    [/caro|nao (tenho|tem) (dinheiro|orcamento)|apertad/, 'É caro'],
+    [/eu mesm[oa] (mando|cobro)|(nos|a gente) mesmos? cobra/, 'Eu mesmo mando'],
+    [/alta temporada|agora nao|correria|sem tempo|muito ocupad/, 'Agora não'],
+    [/manda (por|no|um) (whats|zap|e-?mail)|me manda (um )?material/, 'Manda por WhatsApp'],
+    [/confia|golpe|nunca ouvi fal|quem sao voces|como (eu )?sei que/, 'Como sei que vocês'],
+  ],
+  SAUDE: [
+    [/perder (o )?paciente|paciente vai (sair|reclamar)|constrang|incomodar/, 'Não quero perder o paciente'],
+    [/sigilo|lgpd|dados (do|dos) paciente|prontuario|protecao de dados|cfo|crm|conselho/, 'E o sigilo'],
+    [/(ja )?(uso|usamos|temos) (um )?(sistema|software)|clinicorp|simples dental|feegow|ninsaude/, 'Já uso um sistema'],
+    [/(nos|a gente) mesmos? cobra|a recepcao (ja )?cobra|cobramos internamente/, 'Nós mesmos cobramos'],
+    [/caro|taxa alta|nao (tenho|temos) orcamento/, 'É caro'],
+    [/manda (por|no|um) (whats|zap|e-?mail)|me manda (um )?material/, 'Manda por WhatsApp'],
+    [/(falar|ver) com (o|a) (doutor|doutora|dr|dra|dentista|socio)|nao sou eu que decid/, 'Preciso falar com o(a) doutor(a)'],
+    [/confia|golpe|nunca ouvi fal|quem sao voces|como (eu )?sei que/, 'Como sei que vocês'],
+  ],
+  CONTABILIDADE: [
+    [/nao indico|nao indicamos|nao (fazemos|faco) indicac/, 'Não indico fornecedor'],
+    [/sem tempo|fechamento|imposto de renda|correria|agora nao/, 'Estamos sem tempo'],
+    [/o que (eu )?ganho|comissao|remunera|qual (a )?vantagem/, 'O que eu ganho'],
+    [/manda (por|no|um) (whats|zap|e-?mail)|me manda (um )?material/, 'Manda por e-mail'],
+  ],
   ESCOLA_CURSO: [
     [/(nos|a gente|nós) mesmos? (ja )?cobra|ja cobramos|a secretaria (ja )?cobra|cobramos internamente/, 'Nós mesmos'],
     [/constrang|expor (as )?famil|nao quero (incomodar|pressionar)|imagem da escola|pais vao reclamar/, 'Não quero constranger'],
@@ -48,7 +74,7 @@ const SINAIS = {
   numero_errado: /numero errado|engano|nao (e|eh) (aqui|daqui)|nao existe (essa|esta) (escola|empresa)|nao conheco/,
   recepcao: /secretaria|recepcao|portaria|ela (nao esta|saiu|chega)|ele (nao esta|saiu|chega)|deixa(r)? (o )?recado|quem gostaria|quem (fala|deseja)|vou (te )?passar|um momento|so um minuto|aguarde/,
   decisor: /sou (eu|o dono|a dona|o diretor|a diretora|o sindico|a sindica|o gerente|a gerente|do financeiro|da financeira|o responsavel|a responsavel|a mantenedora|o mantenedor|o presidente|a presidente)|eu (cuido|que cuido|sou responsavel)|pode falar|pois nao|e (comigo|ela mesma|ele mesmo)/,
-  numeros: /\d+ ?(familias|alunos|unidades|apartamentos|condominios|contratos|cooperados|mil|reais|%|por ?cento)|r\$ ?\d/,
+  numeros: /\d+ ?(familias|alunos|pacientes|parcelas|clientes|unidades|apartamentos|condominios|contratos|cooperados|mil|reais|%|por ?cento)|r\$ ?\d/,
   oferta: /piloto|lembrete|teste gratis|7 dias|(10|dez) ?(%|por ?cento)|so paga se|30 dias|agente de ia|inteligencia artificial/,
   aceite: /pode ser|fechado|combinado|vamos (marcar|fazer|sim)|pode marcar|me manda o link|manda o link|perfeito|(as|às) \d{1,2}(h| horas)|amanha|segunda|terca|quarta|quinta|sexta/,
   retornar: /(liga|ligue|retorna|me procura|fala comigo) (de novo |mais )?(depois|amanha|semana que vem|mes que vem|outro dia|em janeiro|em fevereiro|mais tarde)|depois (da|do) (rematricula|assembleia|ferias)|agora nao/,
@@ -58,7 +84,7 @@ const SINAIS = {
 /** Números citados na conversa ("40 famílias", "60 mil") para repetir e anotar. */
 export function numerosCitados(texto) {
   const t = String(texto || '').toLowerCase().replace(/\s+/g, ' ');
-  const achados = t.match(/(r\$ ?)?\d+([.,]\d+)? ?(mil )?(fam[ií]lias|alunos|unidades|apartamentos|condom[ií]nios|reais|mil|%|por ?cento)/g) || [];
+  const achados = t.match(/(r\$ ?)?\d+([.,]\d+)? ?(mil )?(fam[ií]lias|alunos|pacientes|parcelas|clientes|unidades|apartamentos|condom[ií]nios|reais|mil|%|por ?cento)/g) || [];
   return [...new Set(achados.map((x) => x.trim()))].slice(-6);
 }
 
@@ -73,7 +99,7 @@ export function analisarLigacao(texto, segmento = 'ESCOLA_CURSO') {
   const sinais = Object.fromEntries(Object.keys(SINAIS).map((k) => [k, tem(k)]));
   let etapa = 0;
   if (sinais.decisor || /duas perguntas|perguntas rapidas/.test(t)) etapa = 1;
-  if (/duas perguntas|perguntas rapidas|quantas (familias|unidades)|como (e feita|voces fazem) a cobranca/.test(t)) etapa = 2;
+  if (/duas perguntas|perguntas rapidas|quantos (alunos|pacientes|clientes)|quantas (familias|unidades|parcelas)|como (e feita|voces fazem) a cobranca/.test(t)) etapa = 2;
   if (sinais.numeros && etapa >= 1) etapa = Math.max(etapa, 2);
   if (sinais.oferta) etapa = 3;
   if (/15 minutos|por video|(10|15)h ou|qual (horario|dia) fica melhor/.test(t)) etapa = 4;

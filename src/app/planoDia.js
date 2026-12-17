@@ -12,6 +12,17 @@ const diaBR = (ms) => brasilia(ms).toISOString().slice(0, 10);
 const horaBR = (iso) => brasilia(Date.parse(iso)).toISOString().slice(11, 16);
 const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 
+// Pergunta de abertura por público (a primeira frase da ligação)
+function perguntaAbertura(seg) {
+  return ({
+    CONDOMINIO: 'Vocês têm taxa condominial atrasada',
+    COOPERATIVA_CREDITO: 'Vocês têm carteira de crédito em atraso que a equipe não dá conta de cobrar',
+    ACADEMIA: 'Todo mês tem aluno atrasando a mensalidade aí',
+    SAUDE: 'Vocês parcelam tratamento direto com a clínica',
+    CONTABILIDADE: 'Vocês têm clientes que cobram mensalidade e reclamam de atraso',
+  })[seg] || 'Todo mês tem família atrasando a mensalidade aí';
+}
+
 /** Lista do dia, em ordem de prioridade, com a frase para abrir cada ligação. */
 export async function planoDoDia(ctx) {
   const agoraMs = ctx.now().getTime();
@@ -52,7 +63,7 @@ export async function planoDoDia(ctx) {
     const i = porLead.get(q.id);
     add({ ...(i ? daFila(i) : { tipo: 'LEAD', id: q.id, lead_id: q.id, empresa: q.empresa, contato: q.contato, telefone: q.whatsapp }),
       motivo: q.clicou ? 'Clicou no e-mail' : `Abriu o e-mail${q.aberturas > 1 ? ` ${q.aberturas} vezes` : ''}`,
-      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre as ${i?.segmento === 'CONDOMINIO' ? 'taxas condominiais' : i?.segmento === 'COOPERATIVA_CREDITO' ? 'parcelas de crédito' : 'mensalidades'} em atraso. Conseguiu dar uma olhada?"` });
+      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre ${i?.segmento === 'CONDOMINIO' ? 'as taxas condominiais em atraso' : i?.segmento === 'COOPERATIVA_CREDITO' ? 'as parcelas de crédito em atraso' : i?.segmento === 'SAUDE' ? 'as parcelas dos tratamentos' : i?.segmento === 'CONTABILIDADE' ? 'uma parceria para os clientes do escritório' : 'receber as mensalidades em dia'}. Conseguiu dar uma olhada?"` });
   }
 
   // 4. WhatsApp: conversas com a equipe em que o cliente escreveu por último
@@ -70,10 +81,10 @@ export async function planoDoDia(ctx) {
   }
   // 7. Novos com telefone do decisor
   for (const i of ordenada.filter((x) => x.etapa === 'NOVO' && x.decisor_telefone)) {
-    add(daFila(i, 'Novo, com telefone de quem decide', `"Oi${i.decisor_nome ? `, ${primeiro(i.decisor_nome)}` : ''}! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : i.segmento === 'COOPERATIVA_CREDITO' ? 'carteira de crédito em atraso que a equipe não dá conta de cobrar' : 'mensalidade atrasada de família que já saiu'}?"`));
+    add(daFila(i, 'Novo, com telefone de quem decide', `"Oi${i.decisor_nome ? `, ${primeiro(i.decisor_nome)}` : ''}! ${perguntaAbertura(i.segmento)}?"`));
   }
   // 8. Completa com o resto da fila
-  for (const i of ordenada) add(daFila(i, i.etapa === 'TENTANDO' ? `Nova tentativa (${i.tentativas}ª)` : 'Novo contato', `"Oi! Vocês têm ${i.segmento === 'CONDOMINIO' ? 'taxa condominial atrasada' : i.segmento === 'COOPERATIVA_CREDITO' ? 'carteira de crédito em atraso que a equipe não dá conta de cobrar' : 'mensalidade atrasada de família que já saiu'}?"`));
+  for (const i of ordenada) add(daFila(i, i.etapa === 'TENTANDO' ? `Nova tentativa (${i.tentativas}ª)` : 'Novo contato', `"Oi! ${perguntaAbertura(i.segmento)}?"`));
 
   return {
     dia: hoje, reunioes, conversas, ligacoes,
