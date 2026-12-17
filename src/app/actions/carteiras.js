@@ -199,7 +199,10 @@ export const actions = {
     perm: 'carteira.encaminhar_hs',
     async run(ctx, input) {
       const empresa_id = await empresaAlvo(ctx, input);
-      const empresa = await exigirEmpresaOperante(ctx, empresa_id, { exigirAtiva: true });
+      // empresa ainda em validação também encaminha: cada caso entra "aguardando validação" e a Acorly
+      // confere a empresa e o caso antes do primeiro contato
+      const empresa = await exigirEmpresaOperante(ctx, empresa_id);
+      exigir(['ATIVA', 'AGUARDANDO_VALIDACAO'].includes(empresa.status), 'Complete o cadastro da empresa antes de encaminhar à Acorly');
       const contrato = await contratoAtivo(ctx, empresa_id, input.contrato_servico_id);
       if (input.tipo_selecao === 'TODOS_ELEGIVEIS') exigir(contrato.tipo_carteira === 'TODOS_ELEGIVEIS' || contrato.modalidade === 'CARTEIRA_COMPLETA' || contrato.modalidade === 'PERSONALIZADA', 'O contrato não cobre todos os devedores elegíveis');
       exigir(input.confirmacao === true, 'Confirme expressamente a autorização de cobrança');
@@ -281,7 +284,7 @@ export const actions = {
       }
       exigir(ids.length, 'Nenhuma dívida em aberto para encaminhar');
       const contrato = await contratoAtivoDaEmpresa(ctx, empresa_id);
-      if (!contrato) throw new ValidationError('Para a equipe Acorly cobrar, contrate a cobrança gerenciada em Contratos: sem mensalidade, a comissão é só sobre o que for recebido.', { codigo: 'SEM_CONTRATO' });
+      if (!contrato) throw new ValidationError('Para a equipe Acorly cobrar, aceite o contrato de cobrança online em Contratos (leva 1 minuto): sem valor fixo, a comissão é só sobre o que for recuperado.', { codigo: 'SEM_CONTRATO' });
       const ultima = (await find(ctx, 'AutorizacaoCobranca', { empresa_id })).sort((a, b) => (b.versao || 0) - (a.versao || 0))[0];
       const autorizacao = ultima
         ? { limite_desconto_bps: ultima.limite_desconto_bps, limite_parcelamento: ultima.limite_parcelamento, entrada_minima_bps: ultima.entrada_minima_bps || 0, canais_autorizados: ultima.canais_autorizados, exige_aprovacao_sempre: !!ultima.exige_aprovacao_sempre, horario_contato: ultima.horario_contato, condicoes: ultima.condicoes || '' }

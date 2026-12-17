@@ -243,10 +243,10 @@ export function Onboarding() {
   const escolher = async () => {
     setEnviando(true);
     try {
-      await hs('escolherServico', { modalidade_servico: servico, tipo_carteira: servico === 'PLATAFORMA' ? undefined : tipo });
+      await hs('escolherServico', { modalidade_servico: 'AMBOS', contrato_online: true });
       await s.recarregar();
-      toast.ok(servico === 'PLATAFORMA' ? 'Tudo pronto!' : 'Solicitação enviada. O Acorly vai preparar a proposta de contrato.');
-      nav('/painel');
+      toast.ok('Tudo pronto! Comece cadastrando seus clientes.');
+      nav('/mensalidades');
     } catch (err) { toast.erro(err); } finally { setEnviando(false); }
   };
 
@@ -254,34 +254,27 @@ export function Onboarding() {
     <div style={{ minHeight: '100%', padding: '32px 16px' }}>
       <div style={{ maxWidth: 860, margin: '0 auto' }} className="stack">
         <div className="row between"><Marca escura /><button className="btn sm" onClick={() => sair()}>Sair</button></div>
-        <div className="row small"><Badge status={temEmpresa ? 'CONCLUIDA' : 'PENDENTE'}>1. Empresa</Badge><span className="muted">→</span><Badge status={temEmpresa ? 'PENDENTE' : 'info'}>2. Serviço</Badge></div>
+        <div className="row small"><Badge status={temEmpresa ? 'CONCLUIDA' : 'PENDENTE'}>1. Empresa</Badge><span className="muted">→</span><Badge status={temEmpresa ? 'PENDENTE' : 'info'}>2. Começar</Badge></div>
         {!temEmpresa ? (
           <form className="card stack" onSubmit={cadastrar}>
             <h1>Cadastro da empresa</h1>
-            <p className="muted">Esses dados identificam sua empresa como credora. O Acorly confere o cadastro antes de liberar a cobrança gerenciada.</p>
+            <p className="muted">Esses dados identificam a sua empresa nas mensagens e nos contratos.</p>
             <Campos campos={CAMPOS_ONB} valores={f.valores} setValores={f.setValores} erros={f.erros} />
             <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={enviando}>{enviando && <Spinner />}Continuar</button></div>
           </form>
         ) : (
           <div className="card stack">
-            <h1>Como você quer usar o Acorly?</h1>
-            <div className="escolha" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-              {SERVICOS.map((o) => (
-                <button key={o.id} type="button" className={`opcao ${servico === o.id ? 'sel' : ''}`} onClick={() => setServico(o.id)} aria-pressed={servico === o.id}>
-                  <strong>{o.titulo}</strong><span className="muted">{o.texto}</span>
-                </button>
-              ))}
-            </div>
-            {servico && servico !== 'PLATAFORMA' && (
-              <fieldset className="stack" style={{ border: '1px solid var(--borda)', borderRadius: 8, padding: 12 }}>
-                <legend className="small muted">Escopo da cobrança Acorly</legend>
-                <label className="check"><input type="radio" name="tipo" checked={tipo === 'CARTEIRA_SELECIONADA'} onChange={() => setTipo('CARTEIRA_SELECIONADA')} />Cobrança por carteira selecionada (você escolhe quais dívidas encaminhar)</label>
-                <label className="check"><input type="radio" name="tipo" checked={tipo === 'TODOS_ELEGIVEIS'} onChange={() => setTipo('TODOS_ELEGIVEIS')} />Cobrança de todos os devedores elegíveis</label>
-              </fieldset>
-            )}
-            <p className="small muted">Você pode mudar a modalidade depois, conforme as condições contratuais.</p>
-            <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={!servico || enviando} onClick={escolher}>{enviando && <Spinner />}Concluir</button></div>
-            <div className="aviso info">Situação do cadastro: <strong>{rotulo(s.empresa.status)}</strong>. O Acorly valida os dados da empresa antes de liberar a cobrança gerenciada.</div>
+            <h1>Tudo pronto para começar</h1>
+            <p className="muted">No seu teste grátis você usa tudo, com até 100 clientes:</p>
+            <ul className="site-check" style={{ margin: 0 }}>
+              <li>Clientes, contratos, valores e vencimentos num lugar só (ou importe a sua planilha)</li>
+              <li>Lembrete no WhatsApp oficial da sua empresa antes do vencimento, com Pix ou boleto</li>
+              <li>Agente de IA que responde e resolve as questões de pagamento</li>
+              <li>Baixa automática com o Asaas, ou pelo extrato de qualquer banco</li>
+              <li>Quem atrasar, a equipe Acorly cobra: você só paga sobre o que for recuperado</li>
+            </ul>
+            <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn prim" disabled={enviando} onClick={escolher}>{enviando && <Spinner />}Começar</button></div>
+            <div className="aviso info small">A Acorly confere os dados da sua empresa antes do primeiro contato de cobrança. Você já pode usar tudo enquanto isso.</div>
           </div>
         )}
       </div>

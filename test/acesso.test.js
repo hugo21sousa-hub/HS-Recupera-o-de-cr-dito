@@ -23,16 +23,16 @@ async function empresaNova(seed = 7) {
   return { t, adm, empresa, plano, devedor };
 }
 
-test('teste grátis de 7 dias: tudo liberado com 20 devedores e 3 usuários', async () => {
+test('teste grátis de 7 dias: tudo liberado com 100 clientes e 3 usuários', async () => {
   const { t, adm, devedor } = await empresaNova();
   const perfil = await t.ok(adm, 'meuPerfil');
   assert.equal(perfil.acesso.modo, 'TESTE');
   assert.equal(perfil.acesso.dias_restantes, 7);
   assert.equal(perfil.acesso.teste_ate, '2026-11-17');
-  for (let i = 0; i < 20; i++) assert.equal((await devedor()).status, 200);
+  for (let i = 0; i < 100; i++) assert.equal((await devedor()).status, 200);
   const r = await devedor();
   assert.equal(r.status, 422);
-  assert.match(r.body.error, /Limite de 20 devedores do teste grátis/);
+  assert.match(r.body.error, /Limite de 100 clientes cadastrados do teste grátis/);
   await t.ok(adm, 'convidarUsuario', { nome: 'Fin', email: 'fin@nova.com', perfil: 'FINANCEIRO_EMPRESA' });
   await t.ok(adm, 'convidarUsuario', { nome: 'Vis', email: 'vis@nova.com', perfil: 'VISUALIZADOR_EMPRESA' });
   await t.falha(adm, 'convidarUsuario', { nome: 'Mais', email: 'mais@nova.com', perfil: 'VISUALIZADOR_EMPRESA' }, 422);

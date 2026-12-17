@@ -466,7 +466,7 @@ export const actions = {
           r.importadas++;
         } catch (e) {
           if (e instanceof AccessError) throw e;
-          if (/^Limite de \d+ devedores/.test(e.message)) { r.limite = e.message; break; }
+          if (/^Limite de \d+ (devedores|clientes)/.test(e.message)) { r.limite = e.message; break; }
           r.erros.push({ linha: (l.linha || i + 2), erro: e.message });
         }
       }

@@ -5,7 +5,7 @@ import { find, getById } from './context.js';
 
 export const DIAS_TESTE = 7;
 export const DIAS_TOLERANCIA = 5;
-export const LIMITES_TESTE = { devedores: 20, usuarios: 3 };
+export const LIMITES_TESTE = { devedores: 100, usuarios: 3 };
 
 const DIA = 86400000;
 const somaDias = (iso, d) => new Date(Date.parse(iso.slice(0, 10) + 'T00:00:00Z') + d * DIA).toISOString().slice(0, 10);

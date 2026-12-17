@@ -81,10 +81,10 @@ const PERSONAS = [
   },
   {
     id: 'provedor', nome: 'NetFibra (provedor de internet)', doc: () => cnpj(37), operador: 'adm', pix: 'cnpj',
-    // Base grande (25 clientes) no teste grátis de 20 devedores: a prévia precisa avisar antes de importar
+    // Base grande (105 clientes) no teste grátis de 100: a prévia precisa avisar antes de importar
     csv: () => ['Cliente;Documento;Celular;Plano;Fatura;Valor;Vencimento',
-      ...Array.from({ length: 25 }, (_, i) => `Cliente ${i + 1};${cpf(900 + i)};7199000${String(1000 + i)};100 Mega;F-${i + 1};79,90;10/10/2026`)].join('\n'),
-    espera: { devedores: 20, limite: true },
+      ...Array.from({ length: 105 }, (_, i) => `Cliente ${i + 1};${cpf(900 + i)};7199000${String(1000 + i)};100 Mega;F-${i + 1};79,90;10/10/2026`)].join('\n'),
+    espera: { devedores: 100, limite: true },
   },
   {
     id: 'imobiliaria', nome: 'Imobiliária Lar Doce Lar', doc: () => cnpj(38), operador: 'adm', pix: 'cnpj',

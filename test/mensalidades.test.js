@@ -281,3 +281,24 @@ test('extrato: Pix de mensalidade vencida há mais de 2 meses é reconhecido pel
   ]);
   assert.deepEqual([c.tipo, c.mensalidade_id], ['AUTO', 'velha']);
 });
+
+test('contrato online: a escola contrata sozinha, aceita e já envia os atrasados (empresa ainda em validação)', async () => {
+  const { app: novoApp, cnpj: c2, cpf: cpf2 } = await import('./helpers.js');
+  const t = novoApp();
+  await t.db.UsuarioPlataforma.create({ nome: 'Super', email: 'super@hs.com', perfil: 'SUPERADMIN_HS', empresa_id: null, status: 'ATIVO' });
+  await t.ok('super@hs.com', 'seedPlanos');
+  const adm = 'dona@escola.com';
+  await t.ok(adm, 'registrarEmpresa', { razao_social: 'Escola Nova Ltda', nome_fantasia: 'Escola Nova', cnpj: c2(77), email: 'contato@nova.com', telefone: '71999990000', endereco: 'Rua A, 1', responsavel_legal: 'Dona', admin_nome: 'Dona', aceite_termos: true, aceite_privacidade: true });
+  await t.ok(adm, 'escolherServico', { modalidade_servico: 'AMBOS', tipo_carteira: 'TODOS_ELEGIVEIS' });
+  const { mensalidade } = await t.ok(adm, 'salvarClienteMensalidade', { nome: 'Pai Atrasado', cpf_cnpj: cpf2(70), whatsapp: '71988880000', descricao: 'Mensalidade', valor_centavos: 60000, vencimento: '2026-09-10' });
+  assert.match((await t.falha(adm, 'enviarAtrasadasAcorly', {}, 422)).error, /aceite o contrato de cobrança online/);
+  const c = await t.ok(adm, 'proporContratoOnline', {});
+  assert.equal(c.status, 'PROPOSTO');
+  assert.equal((await t.ok(adm, 'proporContratoOnline', {})).id, c.id, 'não duplica');
+  await t.ok(adm, 'aceitarContrato', { contrato_id: c.id, aceite: true });
+  const r = await t.ok(adm, 'enviarAtrasadasAcorly', {});
+  assert.equal(r.enviadas, 1);
+  const m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  assert.equal((await t.db.CasoCobranca.filter({ divida_id: m.divida_id }))[0].status_operacional, 'AGUARDANDO_VALIDACAO', 'a Acorly confere antes de contatar');
+  assert.equal((await t.db.ContratoServico.filter({ status: 'SOLICITADO' })).length, 0);
+});

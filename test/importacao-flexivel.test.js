@@ -129,5 +129,5 @@ test('encaminhar para a Acorly com um clique: usa o contrato e os limites; deved
   const B = t.empresas.B;
   for (const c of await t.db.ContratoServico.filter({ empresa_id: B.empresa.id })) await t.db.ContratoServico.update(c.id, { status: 'ENCERRADO' });
   const e = await t.falha(B.adm, 'encaminharAcorly', { divida_ids: [B.dividas[0].id] }, 422);
-  assert.match(e.error, /contrate a cobrança gerenciada/);
+  assert.match(e.error, /aceite o contrato de cobrança online/);
 });

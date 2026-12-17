@@ -1,13 +1,14 @@
 // Mensalidades: a escola cadastra os clientes e o que cada um paga; o sistema lembra antes do vencimento,
 // controla quem pagou e passa os atrasos para a cobrança da Acorly.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { hs } from '../api.js';
 import { useSessao } from '../sessao.jsx';
 import { Tabela, Badge, Cabecalho, FormModal, useApi, useToast, useConfirm, Carregando, ErroCarga, Abas, Stat, Spinner, useExecutar } from '../ui.jsx';
 import { brl, data, dataHora, reaisParaCentavos, centavosParaTexto } from '../format.js';
 import { lerPlanilha, planilhaParaCSV } from '../planilha.js';
 import { WhatsAppOficial } from '../whatsappCliente.jsx';
+import { RecebimentoPix } from './gestao.jsx';
 
 const SITUACAO = { A_VENCER: 'A vencer', PAGA: 'Paga', ATRASADA: 'Atrasada', COM_ACORLY: 'Com a Acorly', CANCELADA: 'Cancelada' };
 const TOM = { A_VENCER: 'EM_ABERTO', PAGA: 'PAGA', ATRASADA: 'REJEITADA', COM_ACORLY: 'AGUARDANDO_OPERADOR', CANCELADA: 'CANCELADA' };
@@ -59,7 +60,7 @@ function PrimeirosPassos({ p, irPara }) {
   const c = p.configuracao;
   const passos = [
     { ok: p.clientes_cadastrados > 0, t: 'Cadastre ou importe seus clientes', acao: () => irPara('clientes'), b: 'Cadastrar' },
-    { ok: c.pix_chave || !!c.asaas, t: 'Cadastre a chave Pix ou conecte o Asaas (o lembrete leva o link de pagamento)', acao: () => irPara('config'), b: 'Configurar', link: !c.asaas && !c.pix_chave ? '/configuracoes' : null },
+    { ok: c.pix_chave || !!c.asaas, t: 'Cadastre a chave Pix ou conecte o Asaas (o lembrete leva o link de pagamento)', acao: () => irPara('config'), b: 'Configurar' },
     { ok: !!c.whatsapp_proprio, t: 'Conecte o WhatsApp oficial da sua empresa (a equipe Acorly ajuda)', acao: () => irPara('config'), b: 'Conectar' },
     { ok: c.ativo, t: 'Ligue os lembretes automáticos', acao: () => irPara('config'), b: 'Ligar' },
     { ok: p.contrato_cobranca, t: 'Aceite o contrato de cobrança para a Acorly cobrar quem atrasar', link: '/contratos', b: 'Ver contrato' },
@@ -83,6 +84,7 @@ function PrimeirosPassos({ p, irPara }) {
 function usePerguntarAtrasadas(aoMudar) {
   const confirmar = useConfirm();
   const toast = useToast();
+  const navegar = useNavigate();
   const { executar } = useExecutar();
   return async (qtd, centavos = null) => {
     if (!qtd) return;
@@ -92,7 +94,14 @@ function usePerguntarAtrasadas(aoMudar) {
     });
     if (!ok) return;
     try {
-      const r = await executar('enviarAtrasadasAcorly', {}, null);
+      let r;
+      try { r = await hs('enviarAtrasadasAcorly', {}); } catch (e) {
+        if (e.details?.codigo === 'SEM_CONTRATO' || /contrato de cobrança online/.test(e.message)) {
+          if (await confirmar({ titulo: 'Falta aceitar o contrato de cobrança', botao: 'Contratar online', mensagem: 'Para a equipe Acorly cobrar, aceite o contrato online (1 minuto): sem valor fixo, a comissão é só sobre o que for recuperado. Depois é só enviar de novo.' })) navegar('/contratos?contratar=1');
+          return;
+        }
+        toast.erro(e); return;
+      }
       toast.ok(`${r.enviadas} mensalidade(s) passaram para a cobrança da Acorly.${r.pagas ? ` ${r.pagas} já constavam como pagas.` : ''}${r.falhas?.length ? ` Algumas não puderam ser enviadas: ${r.falhas.join('; ')}` : ''}`);
     } finally { aoMudar(); }
   };
@@ -116,6 +125,7 @@ function Lista({ rec, aoMudar }) {
   const { executar } = useExecutar();
   const confirmar = useConfirm();
   const s = useSessao();
+  const navegar = useNavigate();
   const pode = (p) => (s?.pode ? s.pode(p) : true);
   const [pagar, setPagar] = useState(null);
   const acao = async (fn, ...a) => { await fn(...a); aoMudar(); };
@@ -130,16 +140,29 @@ function Lista({ rec, aoMudar }) {
           { titulo: 'Valor', num: true, render: (m) => brl(m.valor_centavos) },
           { titulo: 'Situação', render: (m) => <><Badge status={TOM[m.status]}>{SITUACAO[m.status]}</Badge>{m.segurar && <div className="small muted">Segurada</div>}{m.status === 'PAGA' && <div className="small muted">{m.baixa === 'ASAAS' ? 'Baixa automática' : 'Baixa manual'}</div>}{m.passagem_falha && <div className="small" title={m.passagem_falha}>Não passou para a Acorly</div>}</> },
           { titulo: 'Lembrete', render: (m) => (m.lembrete_falha ? <span className="small" title={m.lembrete_falha}>Falhou: {m.lembrete_falha.slice(0, 60)}</span> : m.lembrete_em ? <span className="small">{dataHora(m.lembrete_em)}<br /><span className="muted">{CANAL[m.lembrete_canal] || ''}</span></span> : <span className="small muted">Ainda não</span>) },
-          { titulo: '', render: (m) => (
-            <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-              {m.link_pagamento && <a className="btn sm" href={m.link_pagamento} target="_blank" rel="noreferrer">Link</a>}
-              {['A_VENCER', 'ATRASADA', 'COM_ACORLY'].includes(m.status) && pode('pagamento.confirmar') && <button className="btn sm prim" onClick={() => setPagar(m)}>Pagou</button>}
-              {['A_VENCER', 'ATRASADA'].includes(m.status) && pode('interacao.registrar') && <button className="btn sm" onClick={() => acao(executar, 'enviarLembreteMensalidade', { mensalidade_id: m.id }, 'Lembrete enviado')}>Lembrar agora</button>}
-              {['A_VENCER', 'ATRASADA'].includes(m.status) && pode('pagamento.confirmar') && <button className="btn sm" title="Segurar: não passar para a cobrança (ex.: negociando direto)" onClick={() => acao(executar, 'segurarMensalidade', { mensalidade_id: m.id, segurar: !m.segurar }, m.segurar ? 'Liberada' : 'Segurada')}>{m.segurar ? 'Liberar' : 'Segurar'}</button>}
-              {['A_VENCER', 'ATRASADA'].includes(m.status) && pode('devedor.editar') && <button className="btn sm" onClick={async () => { const r = await confirmar({ titulo: 'Cancelar mensalidade', perigo: true, pedirMotivo: true, botao: 'Cancelar mensalidade', mensagem: `${m.devedor_nome}: ${m.descricao}. Ex.: bolsa, aluno saiu, valor errado.` }); if (r) await acao(executar, 'cancelarMensalidade', { mensalidade_id: m.id, motivo: r.motivo }, 'Mensalidade cancelada'); }}>Cancelar</button>}
-              {m.divida_id && <Link className="btn sm" to={`/dividas/${m.divida_id}`}>Dívida</Link>}
-            </div>
-          ) },
+          { titulo: '', render: (m) => {
+            const aberta = ['A_VENCER', 'ATRASADA'].includes(m.status);
+            const opcoes = [
+              m.link_pagamento && ['link', 'Abrir link de pagamento'],
+              aberta && pode('interacao.registrar') && ['lembrar', 'Lembrar agora'],
+              aberta && pode('pagamento.confirmar') && ['segurar', m.segurar ? 'Liberar para a cobrança' : 'Segurar (não cobrar)'],
+              aberta && pode('devedor.editar') && ['cancelar', 'Cancelar mensalidade'],
+              m.divida_id && ['divida', 'Ver a dívida'],
+            ].filter(Boolean);
+            const fazer = async (op) => {
+              if (op === 'link') window.open(m.link_pagamento, '_blank', 'noopener');
+              if (op === 'lembrar') await acao(executar, 'enviarLembreteMensalidade', { mensalidade_id: m.id }, 'Lembrete enviado');
+              if (op === 'segurar') await acao(executar, 'segurarMensalidade', { mensalidade_id: m.id, segurar: !m.segurar }, m.segurar ? 'Liberada' : 'Segurada');
+              if (op === 'cancelar') { const r = await confirmar({ titulo: 'Cancelar mensalidade', perigo: true, pedirMotivo: true, botao: 'Cancelar mensalidade', mensagem: `${m.devedor_nome}: ${m.descricao}. Ex.: bolsa, aluno saiu, valor errado.` }); if (r) await acao(executar, 'cancelarMensalidade', { mensalidade_id: m.id, motivo: r.motivo }, 'Mensalidade cancelada'); }
+              if (op === 'divida') navegar(`/dividas/${m.divida_id}`);
+            };
+            return (
+              <div className="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-end' }}>
+                {['A_VENCER', 'ATRASADA', 'COM_ACORLY'].includes(m.status) && pode('pagamento.confirmar') && <button className="btn sm prim" onClick={() => setPagar(m)}>Pagou</button>}
+                {opcoes.length > 0 && <select aria-label="Mais ações" value="" style={{ width: 'auto', minWidth: 90 }} onChange={(ev) => { const op = ev.target.value; ev.target.value = ''; fazer(op); }}><option value="">Mais…</option>{opcoes.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>}
+              </div>
+            );
+          } },
         ]} />
       {pagar && (
         <FormModal titulo={`Dar baixa: ${pagar.devedor_nome}`} campos={[{ nome: 'valor_centavos', rotulo: 'Valor pago', tipo: 'dinheiro', obrigatorio: true }]} inicial={{ valor_centavos: centavosParaTexto(pagar.valor_centavos) }}
@@ -320,7 +343,9 @@ function Configurar({ p, aoMudar }) {
           <div className="campo"><label>Dias de atraso para virar cobrança</label><input type="number" min="1" max="90" value={dias.acorly} onChange={(e) => setDias((d) => ({ ...d, acorly: e.target.value }))} /></div>
         </div>
         <div><button className="btn" disabled={enviando} onClick={() => salvar({ dias_antes: Number(dias.antes), dias_acorly: Number(dias.acorly) }, 'Prazos salvos')}>Salvar prazos</button></div>
-        <p className="small muted">Pagamento por Pix com a chave da sua empresa: {c.pix_chave ? 'chave cadastrada.' : <>cadastre a chave em <Link to="/configuracoes">Configurações</Link>.</>}</p>
+        {c.pix_chave
+          ? <p className="small muted">Pagamento por Pix com a chave da sua empresa: chave cadastrada (para trocar, vá em <Link to="/configuracoes">Configurações</Link>).</p>
+          : !c.asaas && <div className="card stack" style={{ padding: 14 }}><strong>Chave Pix da empresa (o lembrete leva o link de pagamento)</strong><RecebimentoPix onSalvo={aoMudar} /></div>}
       </div>
 
       <div className="card stack">

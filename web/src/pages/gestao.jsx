@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { hs, auth } from '../api.js';
 import { useSessao } from '../sessao.jsx';
 import { Tabela, Badge, Cabecalho, FormModal, Modal, useApi, useToast, useConfirm, Carregando, ErroCarga, Vazio, Dl, Abas, useExecutar, Campos, useFormulario, Spinner } from '../ui.jsx';
@@ -77,13 +78,29 @@ export function Contratos() {
   const { executar } = useExecutar();
   const [r, setR] = useState(0);
   const [ver, setVer] = useState(null);
+  const [params] = useSearchParams();
+  const lista = useApi('listarContratos', { pageSize: 50 }, [r]);
+  const temAtivo = (lista.data?.itens || []).some((c) => c.status === 'ATIVO' && c.aceite);
+  const contratarOnline = async () => { const c = await executar('proporContratoOnline', {}); setR((x) => x + 1); setVer({ c, aceitar: true }); };
+  useEffect(() => { if (params.get('contratar') && lista.data && !temAtivo && s.pode('contrato.contratar')) contratarOnline(); }, [lista.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const encerrar = async (c) => {
     const ok = await confirmar({ titulo: 'Encerrar contrato', perigo: true, pedirMotivo: true, botao: 'Encerrar', mensagem: 'Os casos em andamento neste contrato serão suspensos.' });
     if (ok) { await executar('encerrarContrato', { contrato_id: c.id, motivo: ok.motivo }, 'Contrato encerrado'); setR(r + 1); }
   };
   return (
     <div className="stack">
-      <Cabecalho titulo="Contratos" sub="Contratos de cobrança gerenciada com o Acorly. A assinatura da plataforma fica em Assinatura." />
+      <Cabecalho titulo="Contratos" sub="Contrato da cobrança pela equipe Acorly (atrasos e dívidas antigas). A assinatura da plataforma fica em Assinatura." />
+      {lista.data && !temAtivo && s.pode('contrato.contratar') && (
+        <div className="card stack" style={{ gap: 8, borderColor: 'var(--azul)' }}>
+          <strong>Contrate a cobrança da Acorly online, em 1 minuto</strong>
+          <ul className="small" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+            <li>Sem valor fixo: a comissão é só sobre o que for recuperado, conforme o tempo de atraso (10%, 15%, 20% ou 25%).</li>
+            <li>Você escolhe o que enviar e define os limites de desconto e parcelamento. O pagamento cai direto na sua conta.</li>
+            <li>Vale por 12 meses e pode ser encerrado quando quiser. A Acorly confere cada caso antes do primeiro contato.</li>
+          </ul>
+          <div><button className="btn prim" onClick={contratarOnline}>Contratar online</button></div>
+        </div>
+      )}
       <Tabela acao="listarContratos" busca={false} recarregar={r} colunas={[
         { titulo: 'Modalidade', render: (c) => rotulo(c.modalidade) }, { titulo: 'Escopo', render: (c) => rotulo(c.tipo_carteira) },
         { titulo: 'Valor do serviço', num: true, render: (c) => (c.status === 'SOLICITADO' ? 'Aguardando proposta' : brl(c.valor_contratado_centavos)) },
@@ -96,7 +113,7 @@ export function Contratos() {
           {c.status !== 'SOLICITADO' && c.status !== 'PROPOSTO' && <button className="btn sm" onClick={() => setVer({ c })}>Ver contrato</button>}
           {c.status === 'ATIVO' && s.pode('contrato.contratar') && <button className="btn sm perigo" onClick={() => encerrar(c)}>Encerrar</button>}
         </div> },
-      ]} vazio={<Vazio titulo="Nenhum contrato">Para contratar a cobrança do Acorly, escolha essa opção em Configurações › Serviço, ou fale com o Acorly.</Vazio>} />
+      ]} vazio={<Vazio titulo="Nenhum contrato ainda">Use o botão "Contratar online" acima.</Vazio>} />
       {ver && <JanelaContrato contrato={ver.c} aceitar={ver.aceitar && s.pode('contrato.contratar')} onClose={() => setVer(null)} onAceito={() => { setR(r + 1); s.recarregar(); }} />}
     </div>
   );
@@ -167,7 +184,7 @@ function DadosEmpresa() {
 }
 
 /** Chave Pix da empresa: o sistema gera o Pix de cada parcela de acordo, com o dinheiro direto na conta dela. */
-function RecebimentoPix() {
+export function RecebimentoPix({ onSalvo } = {}) {
   const s = useSessao();
   const toast = useToast();
   const e = s.empresa || {};
@@ -181,6 +198,7 @@ function RecebimentoPix() {
     try {
       const r = await hs('salvarRecebimentoPix', v);
       await s.recarregar();
+      onSalvo?.();
       if (r.ativo) {
         setTeste({ codigo: r.teste, qr: await QRCode.toDataURL(r.teste, { margin: 1, width: 180, color: { dark: '#001452', light: '#ffffff' } }) });
         toast.ok(r.parcelas_atualizadas ? `Chave salva. Pix gerado em ${r.parcelas_atualizadas} parcela(s) em aberto.` : 'Chave Pix salva');
@@ -190,8 +208,8 @@ function RecebimentoPix() {
   const set = (k) => (ev) => setV({ ...v, [k]: ev.target.value });
   return (
     <form className="stack" onSubmit={salvar}>
-      <p style={{ margin: 0 }}>Com a chave Pix cadastrada, o sistema gera sozinho o <strong>Pix de cada parcela de acordo</strong>: o código copia e cola, o QR Code e uma página de pagamento que o devedor pode imprimir como um boleto. <strong>O dinheiro cai direto na conta da sua empresa</strong>; a Acorly não recebe valores.</p>
-      <div className="aviso info small">Depois do pagamento, confira no extrato e confirme em Pagamentos, como de costume. O identificador da parcela (começa com AC) aparece no Pix e ajuda a localizar o pagamento.</div>
+      <p style={{ margin: 0 }}>Com a chave Pix cadastrada, o sistema gera sozinho o <strong>Pix de cada mensalidade e de cada parcela de acordo</strong>: o código copia e cola, o QR Code e uma página de pagamento que o devedor pode imprimir como um boleto. <strong>O dinheiro cai direto na conta da sua empresa</strong>; a Acorly não recebe valores.</p>
+      <div className="aviso info small">Depois do pagamento, dê baixa enviando o extrato do banco em Mensalidades → Baixa pelo extrato (o sistema reconhece quem pagou). O identificador (começa com AC) aparece no Pix e ajuda a localizar o pagamento.</div>
       <fieldset disabled={!pode} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="form-grid">
           <div className="campo"><label>Chave Pix da empresa</label><input value={v.chave} onChange={set('chave')} placeholder="CNPJ, e-mail, celular ou chave aleatória" /><span className="small muted">Use uma chave da conta da empresa (de preferência o CNPJ). Deixe em branco para desligar.</span></div>
@@ -227,7 +245,7 @@ function Servico() {
           <h3>Contratar também a cobrança do Acorly</h3>
           <label className="check"><input type="radio" checked={tipo === 'CARTEIRA_SELECIONADA'} onChange={() => setTipo('CARTEIRA_SELECIONADA')} />Por carteira selecionada</label>
           <label className="check"><input type="radio" checked={tipo === 'TODOS_ELEGIVEIS'} onChange={() => setTipo('TODOS_ELEGIVEIS')} />Todos os devedores elegíveis</label>
-          <div><button className="btn prim" onClick={() => pedir('AMBOS')}>Solicitar proposta ao Acorly</button></div>
+          <div><a className="btn prim" href="/contratos?contratar=1">Contratar online</a></div>
         </div>
       )}
       <p className="small muted">Casos já encaminhados ao Acorly seguem as regras do contrato; para retirar uma dívida, use "Retirar do Acorly" na tela da dívida.</p>

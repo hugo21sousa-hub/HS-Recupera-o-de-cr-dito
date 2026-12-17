@@ -9,19 +9,22 @@ import { Ic } from './icones.jsx';
 import { Bell, Lock, Menu, ExternalLink } from 'lucide-react';
 
 export const MENU_EMPRESA = [
-  { secao: 'Visão geral', itens: [{ to: '/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' }, { to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' }] },
-  { secao: 'Cadastros', itens: [
+  { secao: 'Recebimentos', itens: [
     { to: '/mensalidades', r: 'Mensalidades', p: 'divida.ler' },
+    { to: '/conversas', r: 'Conversas no WhatsApp', p: 'interacao.registrar' },
+    { to: '/cobranca-hs', r: 'Cobranças Acorly', p: 'caso.ler_empresa' },
+    { to: '/painel', r: 'Dashboard', p: 'relatorio.empresa' },
+  ] },
+  { secao: 'Clientes e dívidas', itens: [
     { to: '/devedores', r: 'Clientes e devedores', p: 'devedor.ler' },
     { to: '/dividas', r: 'Dívidas', p: 'divida.ler' },
     { to: '/parcelas', r: 'Parcelas', p: 'divida.ler' },
-    { to: '/importar', r: 'Importar planilha', p: 'divida.editar', recurso: 'importacao' },
+    { to: '/importar', r: 'Importar dívidas (planilha)', p: 'divida.editar', recurso: 'importacao' },
   ] },
-  { secao: 'Cobrança', itens: [
+  { secao: 'Cobrança própria', itens: [
+    { to: '/hoje', r: 'Cobrar hoje', p: 'interacao.registrar', contador: 'hoje' },
     { to: '/cobrancas', r: 'Minhas cobranças', p: 'caso.ler_empresa' },
     { to: '/mensagens', r: 'Central de mensagens', p: 'interacao.registrar' },
-    { to: '/conversas', r: 'Conversas no WhatsApp', p: 'interacao.registrar' },
-    { to: '/cobranca-hs', r: 'Cobranças Acorly', p: 'caso.ler_empresa' },
     { to: '/carteiras', r: 'Carteiras', p: 'carteira.ler', recurso: 'carteiras' },
     { to: '/negociacoes', r: 'Negociações', p: 'negociacao.ler', contador: 'aprovacoes' },
     { to: '/acordos', r: 'Acordos', p: 'acordo.ler' },

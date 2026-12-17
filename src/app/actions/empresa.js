@@ -77,7 +77,8 @@ export const actions = {
       const empresa = await getById(ctx, 'Empresa', ctx.user.empresa_id);
       exigir(['PLATAFORMA', 'HS_GERENCIADA', 'AMBOS'].includes(input.modalidade_servico), 'Modalidade de serviço inválida');
       let contrato = null;
-      if (input.modalidade_servico !== 'PLATAFORMA') {
+      // contrato_online: o cliente contrata a cobrança sozinho depois (Contratos), sem pedir proposta à Acorly
+      if (input.modalidade_servico !== 'PLATAFORMA' && input.contrato_online !== true) {
         exigir(['CARTEIRA_SELECIONADA', 'TODOS_ELEGIVEIS'].includes(input.tipo_carteira), 'Escolha cobrança por carteira selecionada ou de todos os elegíveis');
         contrato = await criar(ctx, 'ContratoServico', {
           empresa_id: empresa.id, modalidade: input.tipo_carteira === 'TODOS_ELEGIVEIS' ? 'CARTEIRA_COMPLETA' : 'CARTEIRA_ESPECIFICA',
@@ -338,7 +339,7 @@ export async function verificarLimiteDevedores(ctx, empresa_id, novos = 1) {
   const limite = s.limites.devedores;
   if (!limite) return;
   const atuais = (await find(ctx, 'Devedor', { empresa_id })).filter((d) => d.status !== 'ANONIMIZADO').length;
-  if (atuais + novos > limite) throw new ValidationError(`Limite de ${limite} devedores ${nomeDoLimite(s)} atingido. Mude de plano em Assinatura para cadastrar mais.`);
+  if (atuais + novos > limite) throw new ValidationError(`Limite de ${limite} clientes cadastrados ${nomeDoLimite(s)} atingido. Mude de plano em Assinatura para cadastrar mais.`);
 }
 
 export { PERFIS_EMPRESA };

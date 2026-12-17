@@ -343,6 +343,35 @@ export const actions = {
   },
 
   /** Aceite eletrônico do contrato pelo admin da empresa: guarda o texto integral, o hash, quem aceitou, quando e o IP. */
+  /**
+   * Contrato online: a própria empresa contrata a cobrança pela equipe Acorly, na hora, com a tabela padrão
+   * (comissão só sobre o recebido, conforme o atraso; sem valor fixo; 12 meses). Prepara o contrato para
+   * leitura e aceite (o aceite é o aceitarContrato). A validação da empresa vira conferência da Acorly
+   * antes do primeiro contato: os casos entram como "aguardando validação".
+   */
+  proporContratoOnline: {
+    perm: 'contrato.contratar',
+    async run(ctx) {
+      const empresa_id = ctx.user.empresa_id;
+      if (!empresa_id) throw new AccessError('Somente a empresa contrata a cobrança');
+      const empresa = await getById(ctx, 'Empresa', empresa_id);
+      exigir(empresa && !['SUSPENSA', 'CANCELADA'].includes(empresa.status), 'Empresa indisponível para contratar');
+      const atuais = await find(ctx, 'ContratoServico', { empresa_id });
+      const ativo = atuais.find((c) => c.status === 'ATIVO' && c.aceite);
+      if (ativo) return ativo;
+      const proposto = atuais.find((c) => c.status === 'PROPOSTO');
+      if (proposto) return proposto;
+      for (const c of atuais.filter((x) => x.status === 'SOLICITADO')) await alterar(ctx, 'ContratoServico', c, { status: 'CANCELADO', motivo_encerramento: 'Substituído pelo contrato online' }, 'CANCELAR_SOLICITACAO');
+      const hoje = ctx.now().toISOString().slice(0, 10);
+      const fim = `${Number(hoje.slice(0, 4)) + 1}${hoje.slice(4)}`;
+      return criar(ctx, 'ContratoServico', {
+        empresa_id, modalidade: 'CARTEIRA_COMPLETA', tipo_carteira: 'TODOS_ELEGIVEIS', quantidade_casos_contratada: null, valor_contratado_centavos: 0,
+        forma_cobranca_servico: '', data_inicio: hoje, data_fim: fim, escopo: 'Mensalidades e dívidas em atraso que a empresa enviar (ou que passarem automaticamente, se ela autorizar)',
+        limites: '', status: 'PROPOSTO', aceite: false, observacoes: 'Contrato online com a tabela padrão', comissao_faixas: null,
+      }, 'PROPOR_CONTRATO_ONLINE');
+    },
+  },
+
   aceitarContrato: {
     perm: 'contrato.contratar',
     async run(ctx, { contrato_id, aceite }) {
