@@ -163,7 +163,9 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
     }).catch(async (e) => { await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null }); }));
     return { enviado: true, canal: 'EMAIL' };
   }
-  await ctx.db.Mensalidade.update(m.id, { lembrete_falha: fone ? 'WhatsApp oficial da empresa ainda não conectado pela Acorly, e responsável sem e-mail' : 'Responsável sem WhatsApp válido e sem e-mail' });
+  // Sem o WhatsApp oficial (teste grátis ou implantação em andamento): não é falha; o lembrete fica na lista para a empresa mandar pelo próprio WhatsApp
+  if (fone) return { enviado: false, motivo: 'Envie pelo seu WhatsApp: o lembrete está na lista "Lembretes para enviar pelo seu WhatsApp", no painel de Mensalidades', manual: true };
+  await ctx.db.Mensalidade.update(m.id, { lembrete_falha: 'Responsável sem WhatsApp válido e sem e-mail' });
   return { enviado: false, motivo: 'Sem WhatsApp nem e-mail para enviar' };
 }
 

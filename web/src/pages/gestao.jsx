@@ -149,7 +149,7 @@ export function Assinatura() {
             <div className="row between"><h2 style={{ margin: 0 }}>{p.nome}</h2>{d.plano?.id === p.id && <Badge status="ATIVO">Seu plano</Badge>}</div>
             <div style={{ fontSize: 24, fontWeight: 700 }}>{brl(p.preco_mensal_centavos)}<span className="small muted">/mês</span></div>
             <div className="small">{p.limite_devedores ? `Até ${p.limite_devedores} clientes cadastrados` : 'Clientes ilimitados'} · {p.limite_usuarios ? `${p.limite_usuarios} usuários` : 'usuários ilimitados'}</div>
-            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{(p.funcionalidades || []).map((f) => <li key={f}>{rotulo(f)}</li>)}</ul>
+            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{['Mensalidades, contratos e vencimentos', 'Lembretes no WhatsApp oficial da sua empresa', 'Mensagens do WhatsApp inclusas', 'Agente de IA respondendo seus clientes', 'Baixa pelo Asaas ou pelo extrato do banco', 'Cobrança dos atrasos pela Acorly (comissão só sobre o recuperado)'].map((f) => <li key={f}>{f}</li>)}</ul>
             {d.gateway === 'ASAAS' && s.pode('assinatura.gerenciar_propria') && d.plano?.id !== p.id && <button className="btn prim" disabled={enviando} onClick={() => assinar(p)}>{d.atual ? 'Mudar para este plano' : 'Assinar'}</button>}
           </div>
         ))}

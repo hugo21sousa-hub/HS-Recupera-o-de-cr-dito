@@ -1,6 +1,6 @@
 # Manual do Cliente
 
-Fonte: `manual.html` (imagens em `img/`, tiradas da demonstração com o perfil "Empresa: administrador").
+Fonte: `manual.html` (imagens em `img/`; as `n-*` foram tiradas de um servidor de teste com uma escola fictícia, as demais da demonstração).
 
 Para gerar o PDF de novo depois de editar:
 

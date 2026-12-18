@@ -173,7 +173,7 @@ function Lista({ rec, aoMudar }) {
           { titulo: 'Responsável', render: (m) => <><div>{m.devedor_nome}</div><div className="small muted">{m.descricao}</div></> },
           { titulo: 'Valor', num: true, render: (m) => brl(m.valor_centavos) },
           { titulo: 'Situação', render: (m) => <><Badge status={TOM[m.status]}>{SITUACAO[m.status]}</Badge>{m.segurar && <div className="small muted">Segurada</div>}{m.status === 'PAGA' && <div className="small muted">{m.baixa === 'ASAAS' ? 'Baixa automática' : 'Baixa manual'}</div>}{m.passagem_falha && <div className="small" title={m.passagem_falha}>Não passou para a Acorly</div>}</> },
-          { titulo: 'Lembrete', render: (m) => (m.lembrete_falha ? <span className="small" title={m.lembrete_falha}>Falhou: {m.lembrete_falha.slice(0, 60)}</span> : m.lembrete_em ? <span className="small">{dataHora(m.lembrete_em)}<br /><span className="muted">{CANAL[m.lembrete_canal] || ''}</span></span> : <span className="small muted">Ainda não</span>) },
+          { titulo: 'Lembrete', render: (m) => (m.lembrete_falha ? <span className="small" title={m.lembrete_falha}>Falhou: {m.lembrete_falha.slice(0, 60)}</span> : m.lembrete_canal === 'MANUAL' ? <span className="small">{dataHora(m.lembrete_em)}<br />Pelo seu WhatsApp</span> : m.lembrete_em ? <span className="small">{dataHora(m.lembrete_em)}<br /><span className="muted">{CANAL[m.lembrete_canal] || ''}</span></span> : <span className="small muted">Ainda não</span>) },
           { titulo: '', render: (m) => {
             const aberta = ['A_VENCER', 'ATRASADA'].includes(m.status);
             const opcoes = [
@@ -270,7 +270,7 @@ function Clientes({ rec, aoMudar }) {
           <a className="btn" href={`data:text/csv;charset=utf-8,${encodeURIComponent('responsavel;cpf;whatsapp;email;aluno;valor;dia_vencimento\nMaria Souza;123.456.789-09;(71) 98888-7777;maria@email.com;Ana Souza - 5º ano;850,00;10\n')}`} download="modelo-mensalidades-acorly.csv">Baixar modelo</a>
           {importando && <Spinner />}
         </div>
-        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor e dia do vencimento (todo mês) ou data de vencimento (uma vez só). Cada cliente conta no limite de devedores do seu plano.</p>
+        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor e dia do vencimento (todo mês) ou data de vencimento (uma vez só). Cada cliente conta no limite de clientes cadastrados do seu plano.</p>
         {resultado && <div className={`aviso ${resultado.erros.length || resultado.limite ? 'alerta' : 'ok'}`}>{resultado.importadas} importado(s).{resultado.limite && <> {resultado.limite}</>}{resultado.erros.length > 0 && <> {resultado.erros.length} com erro: {resultado.erros.slice(0, 5).map((e) => `linha ${e.linha}: ${e.erro}`).join(' · ')}{resultado.erros.length > 5 ? '…' : ''}</>}</div>}
       </div>
       <Tabela acao="listarContratosMensalidade" recarregar={rec}

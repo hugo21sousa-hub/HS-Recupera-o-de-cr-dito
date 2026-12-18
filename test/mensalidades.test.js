@@ -233,7 +233,8 @@ test('sem o número oficial do cliente o lembrete não usa o da Acorly; só a eq
   const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Lia Prado', cpf_cnpj: cpf(71), whatsapp: '71911110000', descricao: 'Mensalidade', valor_centavos: 50000, vencimento: '2026-11-13' });
   const r = await rodar(t, '2026-11-12T14:00:00Z', { whatsapp: acorlyArmadilha });
   assert.equal(r.lembretes, 0);
-  assert.match((await t.db.Mensalidade.filter({ id: mensalidade.id }))[0].lembrete_falha, /ainda não conectado pela Acorly/);
+  // sem o número oficial não é falha: o lembrete fica na lista para a empresa mandar pelo próprio WhatsApp
+  assert.ok(!(await t.db.Mensalidade.filter({ id: mensalidade.id }))[0].lembrete_falha);
 
   const zap = { ...zapFalso(), statusNumero: async () => ({ display_phone_number: '+55 71 3333-4444', verified_name: 'Loja A' }), assinarApp: async () => ({ success: true }) };
   t.estado.extras = { cofre: cofreFalso, whatsappDe: () => zap };
