@@ -86,7 +86,7 @@ export function WhatsAppOficial({ empresaId = null, hs = false }) {
         ) : acesso?.modo === 'TESTE' ? (
           <p className="small muted" style={{ margin: 0 }}>No teste grátis, você envia os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades. Depois da assinatura, a equipe Acorly faz toda a implantação do WhatsApp oficial da sua empresa <strong>em até 7 dias</strong>: os lembretes passam a sair sozinhos e o agente de IA responde seus clientes. Você não precisa configurar nada.</p>
         ) : (
-          <div className="aviso small">Implantação em andamento: a equipe Acorly conclui o WhatsApp oficial da sua empresa <strong>em até 7 dias após a assinatura</strong> e avisa você quando estiver ativo. Enquanto isso, envie os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades.</div>
+          <div className="aviso small">Implantação em andamento: a equipe Acorly conclui o WhatsApp oficial da sua empresa <strong>{d.implantacao_prazo ? `até ${d.implantacao_prazo.split('-').reverse().join('/')}` : 'em até 7 dias após a assinatura'}</strong> e avisa você quando estiver ativo. Enquanto isso, envie os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades.</div>
         )}
       </div>
     );

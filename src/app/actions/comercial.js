@@ -9,6 +9,7 @@ import {
   AccessError, ValidationError, requirePerm, getById, find, criar, alterar, empresaAlvo, paginar, filtrosPermitidos, exigir, notificar, carregarCaso,
 } from '../context.js';
 import { padraoPiloto } from './resultados.js';
+import { iniciarImplantacaoWhatsApp } from '../implantacao.js';
 
 const MODALIDADES_CONTRATO = ['PILOTO', 'PACOTE_CASOS', 'CARTEIRA_ESPECIFICA', 'CARTEIRA_COMPLETA', 'PERSONALIZADA'];
 
@@ -127,7 +128,7 @@ export async function processarWebhookAsaas(ctx, ev) {
   await ctx.db.EventoAssinatura.create({ empresa_id: a.empresa_id, assinatura_id: a.id, tipo: ev.event, payload: JSON.stringify({ pagamento: ev.payment?.id, valor: ev.payment?.value, liquido: ev.payment?.netValue, status: ev.payment?.status, ambiente: ctx.asaas?.ambiente || null }), origem: 'GATEWAY', data_hora: agora });
   if (patch) {
     await alterar(ctx, 'Assinatura', a, patch, `GATEWAY_${ev.event}`);
-    if (patch.status === 'ATIVA') await enviarManualBoasVindas(ctx, a.empresa_id);
+    if (patch.status === 'ATIVA') { await enviarManualBoasVindas(ctx, a.empresa_id); await iniciarImplantacaoWhatsApp(ctx, a.empresa_id); }
     if (patch.status === 'ATIVA' || patch.status === 'INADIMPLENTE') await notificar(ctx, a.empresa_id, { perfis: ['ADMIN_EMPRESA'], tipo: 'ASSINATURA', titulo: patch.status === 'ATIVA' ? 'Pagamento da assinatura confirmado' : 'Assinatura com pagamento pendente', mensagem: patch.status === 'ATIVA' ? 'Seu plano está ativo.' : 'Regularize a fatura para manter o plano.', link: '/assinatura' });
   }
   return { ok: true, status: patch?.status };
@@ -240,7 +241,7 @@ export const actions = {
       const dados = { empresa_id: empresa.id, plano_id: plano.id, data_inicio: input.data_inicio, data_vencimento: input.data_vencimento, status: input.status || 'ATIVA', valor_contratado_centavos: valor, gateway: null, gateway_assinatura_id: null };
       const r = input.id ? await alterar(ctx, 'Assinatura', await getById(ctx, 'Assinatura', input.id), dados) : await criar(ctx, 'Assinatura', dados);
       await ctx.db.EventoAssinatura.create({ empresa_id: empresa.id, assinatura_id: r.id, tipo: input.id ? 'ALTERADA' : 'CRIADA', payload: JSON.stringify(dados), origem: 'MANUAL', data_hora: ctx.now().toISOString() });
-      if (dados.status === 'ATIVA') await enviarManualBoasVindas(ctx, empresa.id);
+      if (dados.status === 'ATIVA') { await enviarManualBoasVindas(ctx, empresa.id); await iniciarImplantacaoWhatsApp(ctx, empresa.id); }
       return r;
     },
   },

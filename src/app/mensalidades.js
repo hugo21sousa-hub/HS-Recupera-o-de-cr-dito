@@ -13,6 +13,7 @@ import { criarDevedorInterno, criarDividaInterna } from './actions/devedores.js'
 import { actions as carteiras } from './actions/carteiras.js';
 import { contratoAtivoDaEmpresa } from './actions/comercial.js';
 import { situacaoAcesso } from './acesso.js';
+import { concluirImplantacaoWhatsApp } from './implantacao.js';
 
 export const DIAS_ANTES_PADRAO = 2;
 export const DIAS_ACORLY_PADRAO = 5;
@@ -689,7 +690,7 @@ export const actions = {
       const webhook = { url: `${ctx.urlBase || 'https://acorly.com.br'}/webhooks/whatsapp/empresa/${empresa_id}`, verify_token: cfg?.zap_verify_cifrado && ctx.cofre ? ctx.cofre.decifrar(cfg.zap_verify_cifrado) : null, ultima_notificacao_em: cfg?.zap_webhook_em || null };
       const agente = { ativo: !!cfg?.agente_ativo, nome: cfg?.agente_nome || '', instrucoes: cfg?.agente_instrucoes || '', ia_configurada: !!ctx.ia?.agente };
       // o cliente só vê se está conectado; IDs, Webhook e modelo ficam com a equipe Acorly
-      if (!isHS(ctx.user)) return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, conectado_em: cfg.zap_conectado_em, agente } : { conectado: false, agente };
+      if (!isHS(ctx.user)) return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, conectado_em: cfg.zap_conectado_em, agente } : { conectado: false, agente, implantacao_prazo: cfg?.zap_implantacao_prazo || null };
       return cfg?.zap_conectado_em
         ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, phone_number_id: cfg.zap_phone_id, waba_id: cfg.zap_waba_id, modelo: cfg.zap_modelo || MODELO_LEMBRETE, conectado_em: cfg.zap_conectado_em, webhook, agente, aviso: cfg.zap_aviso || null }
         : { conectado: false, webhook, agente };
@@ -730,6 +731,7 @@ export const actions = {
         zap_numero: st.display_phone_number || '', zap_nome: st.verified_name || '', zap_modelo: modelo, zap_conectado_em: ctx.now().toISOString(), zap_aviso: aviso,
       });
       await auditar(ctx, { acao: 'CONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id, depois: { numero: st.display_phone_number || '', modelo } });
+      if (!cfg.zap_conectado_em) await concluirImplantacaoWhatsApp(ctx, empresa_id, st.display_phone_number || '');
       return { conectado: true, numero: st.display_phone_number || '', nome: st.verified_name || '', modelo, aviso, webhook: { url: `${ctx.urlBase || 'https://acorly.com.br'}/webhooks/whatsapp/empresa/${empresa_id}`, verify_token: verify } };
     },
   },

@@ -5,6 +5,7 @@
 import { find, notificar } from './context.js';
 import { candidatos, foco, prioridade } from './actions/vendas.js';
 import { rastreioEmails } from './sdr.js';
+import { implantacoesPendentes, dataBR } from './implantacao.js';
 
 const MAX_LIGACOES = 12;
 const brasilia = (ms) => new Date(ms - 3 * 3600e3);
@@ -105,6 +106,8 @@ export async function enviarPlanoDoDia(ctx, { forcar = false } = {}) {
   const base = ctx.urlBase || 'https://acorly.com.br';
   const linhas = [];
   if (p.reunioes.length) linhas.push(`REUNIÕES DE HOJE: ${p.reunioes.map((r) => `${r.hora} ${r.convidado || r.titulo}`).join(' · ')}`);
+  const impl = await implantacoesPendentes(ctx);
+  if (impl.length) linhas.push(`IMPLANTAR WHATSAPP OFICIAL (prazo de 7 dias após a assinatura): ${impl.map((x) => `${x.empresa}: ${x.atrasada ? `ATRASADA desde ${dataBR(x.prazo)}` : `até ${dataBR(x.prazo)} (faltam ${x.faltam} dia${x.faltam === 1 ? '' : 's'})`}`).join(' · ')}`);
   if (p.conversas.length) linhas.push(`WHATSAPP ESPERANDO VOCÊ: ${p.conversas.map((c) => c.nome).join(', ')}`);
   linhas.push(`E-mails dos últimos 7 dias: ${p.resumo.emails_7d.enviados} enviados, ${p.resumo.emails_7d.abertos} abertos, ${p.resumo.emails_7d.clicaram} clicaram.`);
   linhas.push(p.ligacoes.length ? `SUAS ${p.ligacoes.length} LIGAÇÕES DE HOJE, NESTA ORDEM:` : 'Nenhuma ligação na fila hoje: aproveite para visitar escolas ou ligar para contadores.');

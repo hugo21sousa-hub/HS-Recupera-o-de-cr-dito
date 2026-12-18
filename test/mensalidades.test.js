@@ -328,3 +328,22 @@ test('sem o WhatsApp oficial: lembrete pelo WhatsApp da própria empresa, com te
   assert.equal(m.lembrete_canal, 'MANUAL');
   await t.falha(t.empresas.B.adm, 'lembreteManualMensalidade', { mensalidade_id: ms[0].id }, 404);
 });
+
+test('assinatura ativada: abre a implantação do WhatsApp oficial com prazo de 7 dias e avisa a equipe e o cliente', async () => {
+  const t = await cenario();
+  const A = t.empresas.A;
+  const [plano] = await t.db.Plano.filter({});
+  await t.ok('super@hs.com', 'salvarAssinatura', { empresa_id: A.empresa.id, plano_id: plano.id, data_inicio: '2026-12-18', data_vencimento: '2027-01-18' });
+  const cfg = (await t.db.ConfiguracaoEmpresa.filter({ empresa_id: A.empresa.id }))[0];
+  assert.ok(cfg.zap_implantacao_inicio);
+  const dias = (Date.parse(cfg.zap_implantacao_prazo) - Date.parse(cfg.zap_implantacao_inicio)) / 864e5;
+  assert.equal(dias, 7);
+  const lista = await t.ok('super@hs.com', 'listarImplantacoesWhatsApp', {});
+  assert.equal(lista.itens.length, 1);
+  assert.equal(lista.itens[0].empresa_id, A.empresa.id);
+  await t.falha(A.adm, 'listarImplantacoesWhatsApp', {}, 403);
+  const notifs = await t.db.Notificacao.filter({});
+  assert.ok(notifs.some((n) => /implantar o WhatsApp oficial/.test(n.titulo) && n.empresa_id === null));
+  assert.ok(notifs.some((n) => /Implantação do seu WhatsApp oficial começou/.test(n.titulo) && n.empresa_id === A.empresa.id));
+  assert.equal((await t.ok(A.adm, 'whatsappDoClienteStatus')).implantacao_prazo, cfg.zap_implantacao_prazo);
+});

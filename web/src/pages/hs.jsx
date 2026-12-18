@@ -64,6 +64,25 @@ function DetalheEmpresa({ empresa: e, onClose, onFeito }) {
   );
 }
 
+/** Implantações do WhatsApp oficial em aberto: prazo de 7 dias após a assinatura. */
+function ImplantacoesWhatsApp({ abrir }) {
+  const q = useApi('listarImplantacoesWhatsApp', {});
+  const itens = q.data?.itens || [];
+  if (!itens.length) return null;
+  const br = (iso) => iso.split('-').reverse().join('/');
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <strong>Implantar o WhatsApp oficial ({itens.length}) · prazo de {q.data.prazo_dias} dias após a assinatura</strong>
+      {itens.map((x) => (
+        <div key={x.empresa_id} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
+          <span className="small"><strong>{x.empresa}</strong> · assinou em {br(x.inicio)} · {x.atrasada ? <span style={{ color: 'var(--perigo, #c0392b)' }}>atrasada desde {br(x.prazo)}</span> : `até ${br(x.prazo)} (faltam ${x.faltam} dia${x.faltam === 1 ? '' : 's'})`}</span>
+          <button className="btn sm prim" onClick={() => abrir(x.ficha)}>Abrir ficha</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Empresas() {
   const s = useSessao();
   const [sel, setSel] = useState(null);
@@ -75,6 +94,7 @@ export function Empresas() {
       <Cabecalho titulo="Empresas" sub="Todas as empresas cadastradas. Valide cadastros novos e gerencie a situação de cada uma.">
         {s.pode('empresa.gerenciar_todas') && <button className="btn prim" onClick={() => setNovo(true)}><Ic i={UserPlus} /> Cadastrar cliente (só acompanhamento)</button>}
       </Cabecalho>
+      {s.pode('empresa.gerenciar_todas') && <ImplantacoesWhatsApp abrir={setSel} />}
       <Tabela acao="listarEmpresas" recarregar={r} filtros={[{ nome: 'status', rotulo: 'Status', opcoes: STATUS_EMPRESA }, { nome: 'modalidade_servico', rotulo: 'Serviço', opcoes: ['PLATAFORMA', 'HS_GERENCIADA', 'AMBOS'] }]} colunas={[
         { titulo: 'Razão social', render: (e) => <><button className="btn link" onClick={() => setSel(e)}>{e.razao_social}</button>{e.conta_teste && <> <Badge status="info">teste</Badge></>}{e.somente_acorly && <> <Badge status="ATIVA">só acompanhamento</Badge></>}</> },
         { titulo: 'CPF/CNPJ', render: (e) => mascaraDoc(e.cnpj) }, { titulo: 'Serviço', render: (e) => rotulo(e.modalidade_servico) },
