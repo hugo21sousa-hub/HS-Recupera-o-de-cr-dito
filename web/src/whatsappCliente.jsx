@@ -1,6 +1,7 @@
-// WhatsApp oficial de cada cliente: número no app da Meta DO CLIENTE (as mensagens são pagas pela Acorly, inclusas no plano), cadastrado pelo
-// próprio cliente na plataforma dele ou pela equipe Acorly na ficha da empresa. Inclui o agente de IA.
+// WhatsApp oficial de cada cliente: número no app da Meta DO CLIENTE (as mensagens são pagas pela Acorly, inclusas no plano).
+// A implantação é feita só pela equipe Acorly, na ficha da empresa, em até 7 dias após a assinatura; o cliente vê só a situação e o agente de IA.
 import { useState } from 'react';
+import { useSessao } from './sessao.jsx';
 import { useApi, useExecutar, useConfirm } from './ui.jsx';
 import { dataHora } from './format.js';
 
@@ -71,9 +72,28 @@ export function WhatsAppOficial({ empresaId = null, hs = false }) {
   const [modelo, setModelo] = useState(null);
   const set = (k) => (ev) => setF((x) => ({ ...x, [k]: ev.target.value }));
   const d = st.data;
+  const acesso = useSessao().acesso;
+  // Na plataforma do cliente: só a situação. A implantação na Meta é toda feita pela equipe Acorly.
+  if (!hs) {
+    return (
+      <div className="stack">
+        <h3>WhatsApp oficial da sua empresa</h3>
+        {!d ? <p className="small muted">Carregando…</p> : d.conectado ? (
+          <>
+            <div className="aviso ok small">Ativo: {d.numero}{d.nome ? ` (${d.nome})` : ''}. Os lembretes saem sozinhos por este número e as respostas dos seus clientes chegam em Conversas no WhatsApp. As mensagens estão inclusas no plano.</div>
+            <Agente empresaId={empresaId} agente={d.agente} onFeito={st.recarregar} />
+          </>
+        ) : acesso?.modo === 'TESTE' ? (
+          <p className="small muted" style={{ margin: 0 }}>No teste grátis, você envia os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades. Depois da assinatura, a equipe Acorly faz toda a implantação do WhatsApp oficial da sua empresa <strong>em até 7 dias</strong>: os lembretes passam a sair sozinhos e o agente de IA responde seus clientes. Você não precisa configurar nada.</p>
+        ) : (
+          <div className="aviso small">Implantação em andamento: a equipe Acorly conclui o WhatsApp oficial da sua empresa <strong>em até 7 dias após a assinatura</strong> e avisa você quando estiver ativo. Enquanto isso, envie os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades.</div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="stack">
-      <h3>WhatsApp oficial {hs ? 'do cliente' : 'da sua empresa'}</h3>
+      <h3>WhatsApp oficial do cliente</h3>
       {!d ? <p className="small muted">Carregando…</p> : d.conectado ? (
         <>
           <div className="aviso ok small">Conectado: {d.numero}{d.nome ? ` (${d.nome})` : ''} · modelo de lembrete "{d.modelo}" · desde {dataHora(d.conectado_em)}. Lembretes, mensagens de cobrança e respostas passam por este número.</div>
@@ -90,7 +110,7 @@ export function WhatsAppOficial({ empresaId = null, hs = false }) {
       ) : (
         <>
           <div className="small stack" style={{ gap: 4 }}>
-            <span>O número oficial fica num <strong>app da Meta da própria empresa</strong>. As mensagens do WhatsApp estão <strong>inclusas no plano</strong>: na configuração, a equipe Acorly cadastra o cartão da Acorly como forma de pagamento da conta do WhatsApp. Passo a passo:</span>
+            <span>Implantação feita pela equipe Acorly, em até 7 dias após a assinatura (o cliente não vê esta parte). O número oficial fica num <strong>app da Meta da própria empresa</strong>, e as mensagens estão <strong>inclusas no plano</strong>: cadastre o cartão da Acorly como forma de pagamento da conta do WhatsApp. Passo a passo:</span>
             <ol style={{ margin: 0, paddingLeft: 18 }}>
               <li>Em developers.facebook.com, crie um app do tipo <strong>Empresa</strong> e adicione o produto <strong>WhatsApp</strong>.</li>
               <li>Em WhatsApp → Configuração da API, adicione o <strong>número oficial</strong> e copie o <strong>ID do número</strong> e o <strong>ID da conta do WhatsApp</strong>.</li>

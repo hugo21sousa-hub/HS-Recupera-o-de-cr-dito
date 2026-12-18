@@ -269,7 +269,7 @@ export function Onboarding() {
             <ul className="site-check" style={{ margin: 0 }}>
               <li>Clientes, contratos, valores e vencimentos num lugar só (ou importe a sua planilha)</li>
               <li>Lembrete antes do vencimento, com Pix ou boleto: no teste, você envia pelo seu WhatsApp com um clique</li>
-              <li>Ao assinar: WhatsApp oficial da sua empresa enviando sozinho e agente de IA respondendo (mensagens inclusas)</li>
+              <li>Ao assinar: a equipe Acorly implanta o WhatsApp oficial da sua empresa em até 7 dias, enviando sozinho e com agente de IA respondendo (mensagens inclusas)</li>
               <li>Baixa automática com o Asaas, ou pelo extrato de qualquer banco</li>
               <li>Quem atrasar, a equipe Acorly cobra: você só paga sobre o que for recuperado</li>
             </ul>

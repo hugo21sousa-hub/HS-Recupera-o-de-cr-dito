@@ -383,7 +383,8 @@ async function criarAvulsa(ctx, empresa_id, devedor_id, { descricao, valor_centa
 }
 
 /** Empresa do WhatsApp oficial: a própria (administrador da empresa) ou a informada (superadmin Acorly). */
-export async function empresaDoWhatsApp(ctx, input, editar) {
+export async function empresaDoWhatsApp(ctx, input, editar, { soAcorly = false } = {}) {
+  if (soAcorly && !isHS(ctx.user)) throw new AccessError('A implantação do WhatsApp oficial é feita pela equipe Acorly, em até 7 dias após a assinatura do plano.');
   if (isHS(ctx.user)) {
     if (ctx.user.perfil !== 'SUPERADMIN_HS') throw new AccessError('Somente o superadmin configura o WhatsApp dos clientes');
     exigir(input.empresa_id && await getById(ctx, 'Empresa', input.empresa_id), 'Empresa não encontrada');
@@ -687,6 +688,8 @@ export const actions = {
       const cfg = await configDe(ctx, empresa_id);
       const webhook = { url: `${ctx.urlBase || 'https://acorly.com.br'}/webhooks/whatsapp/empresa/${empresa_id}`, verify_token: cfg?.zap_verify_cifrado && ctx.cofre ? ctx.cofre.decifrar(cfg.zap_verify_cifrado) : null, ultima_notificacao_em: cfg?.zap_webhook_em || null };
       const agente = { ativo: !!cfg?.agente_ativo, nome: cfg?.agente_nome || '', instrucoes: cfg?.agente_instrucoes || '', ia_configurada: !!ctx.ia?.agente };
+      // o cliente só vê se está conectado; IDs, Webhook e modelo ficam com a equipe Acorly
+      if (!isHS(ctx.user)) return cfg?.zap_conectado_em ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, conectado_em: cfg.zap_conectado_em, agente } : { conectado: false, agente };
       return cfg?.zap_conectado_em
         ? { conectado: true, numero: cfg.zap_numero, nome: cfg.zap_nome, phone_number_id: cfg.zap_phone_id, waba_id: cfg.zap_waba_id, modelo: cfg.zap_modelo || MODELO_LEMBRETE, conectado_em: cfg.zap_conectado_em, webhook, agente, aviso: cfg.zap_aviso || null }
         : { conectado: false, webhook, agente };
@@ -695,13 +698,13 @@ export const actions = {
 
   /**
    * Conecta o número oficial do cliente, que tem o PRÓPRIO app na Meta (as mensagens são pagas pela Acorly, inclusas no plano).
-   * Pode ser feito pelo administrador da empresa, na plataforma dela, ou pela equipe Acorly (ficha da empresa).
+   * Feito só pela equipe Acorly (ficha da empresa), em até 7 dias após a assinatura; o cliente não mexe na Meta.
    * Guarda o token e a chave secreta do app cifrados e gera o token de verificação do Webhook.
    */
   conectarWhatsAppEmpresa: {
     perm: null,
     async run(ctx, input) {
-      const empresa_id = await empresaDoWhatsApp(ctx, input, true);
+      const empresa_id = await empresaDoWhatsApp(ctx, input, true, { soAcorly: true });
       if (!ctx.cofre || !ctx.whatsappDe) throw new ValidationError('Conexão de WhatsApp do cliente indisponível neste servidor.');
       const phoneId = somenteDigitos(input.phone_number_id);
       const wabaId = somenteDigitos(input.waba_id);
@@ -713,7 +716,7 @@ export const actions = {
       const outro = await empresaDoNumero(ctx, phoneId);
       exigir(!outro || outro.empresa_id === empresa_id, 'Este número já está ligado a outra empresa');
       const acesso = await situacaoAcesso(ctx, empresa_id);
-      exigir(acesso.modo !== 'TESTE' && acesso.modo !== 'SOMENTE_LEITURA', 'O WhatsApp oficial é conectado depois da assinatura de um plano. No teste grátis, os lembretes saem pelo WhatsApp da própria empresa, com um clique, em Mensalidades.');
+      exigir(acesso.modo !== 'TESTE' && acesso.modo !== 'SOMENTE_LEITURA', 'Esta empresa ainda está no teste grátis: o WhatsApp oficial é implantado depois da assinatura de um plano. No teste, os lembretes saem pelo WhatsApp da própria empresa, com um clique, em Mensalidades.');
       const wa = ctx.whatsappDe({ token, phoneId });
       const st = await wa.statusNumero();
       // liga a conta do WhatsApp ao app do cliente, para as mensagens recebidas chegarem ao Webhook
@@ -734,7 +737,7 @@ export const actions = {
   desconectarWhatsAppEmpresa: {
     perm: null,
     async run(ctx, input = {}) {
-      const empresa_id = await empresaDoWhatsApp(ctx, input, true);
+      const empresa_id = await empresaDoWhatsApp(ctx, input, true, { soAcorly: true });
       const cfg = await garantirConfig(ctx, empresa_id);
       await ctx.db.ConfiguracaoEmpresa.update(cfg.id, { zap_phone_id: null, zap_waba_id: null, zap_token_cifrado: null, zap_app_secret_cifrado: null, zap_conectado_em: null, agente_ativo: false });
       await auditar(ctx, { acao: 'DESCONECTAR_WHATSAPP_EMPRESA', entidade: 'ConfiguracaoEmpresa', registro_id: cfg.id, empresa_id });
@@ -746,7 +749,7 @@ export const actions = {
   modeloLembreteMeta: {
     perm: null,
     async run(ctx, input = {}) {
-      const empresa_id = await empresaDoWhatsApp(ctx, input, true);
+      const empresa_id = await empresaDoWhatsApp(ctx, input, true, { soAcorly: true });
       const cfg = await configDe(ctx, empresa_id);
       const zap = whatsappDoCliente(ctx, cfg);
       exigir(zap, 'Conecte primeiro o WhatsApp oficial');

@@ -63,8 +63,8 @@ function PrimeirosPassos({ p, irPara }) {
     { ok: p.clientes_cadastrados > 0, t: 'Cadastre ou importe seus clientes', acao: () => irPara('clientes'), b: 'Cadastrar' },
     { ok: c.pix_chave || !!c.asaas, t: 'Cadastre a chave Pix ou conecte o Asaas (o lembrete leva o link de pagamento)', acao: () => irPara('config'), b: 'Configurar' },
     emTeste
-      ? { ok: p.lembretes_manuais_enviados > 0 || !!c.whatsapp_proprio, t: 'Envie um lembrete pelo seu WhatsApp, com um clique (no teste é assim; o WhatsApp oficial automático entra na assinatura)', acao: () => irPara('painel'), b: 'Ver lembretes' }
-      : { ok: !!c.whatsapp_proprio, t: 'Conecte o WhatsApp oficial da sua empresa (a equipe Acorly ajuda)', acao: () => irPara('config'), b: 'Conectar' },
+      ? { ok: p.lembretes_manuais_enviados > 0 || !!c.whatsapp_proprio, t: 'Envie um lembrete pelo seu WhatsApp, com um clique (no teste é assim; depois da assinatura a Acorly implanta o WhatsApp oficial em até 7 dias)', acao: () => irPara('painel'), b: 'Ver lembretes' }
+      : { ok: !!c.whatsapp_proprio, t: 'WhatsApp oficial: a equipe Acorly implanta em até 7 dias após a assinatura (você não precisa fazer nada)', acao: () => irPara('config'), b: 'Ver situação' },
     { ok: c.ativo, t: 'Ligue os lembretes automáticos', acao: () => irPara('config'), b: 'Ligar' },
     { ok: p.contrato_cobranca, t: 'Aceite o contrato de cobrança para a Acorly cobrar quem atrasar', link: '/contratos', b: 'Ver contrato' },
   ];
@@ -127,7 +127,7 @@ function LembretesManuais({ p, aoMudar }) {
   return (
     <div className="card stack" style={{ gap: 8 }}>
       <strong>Lembretes para enviar pelo seu WhatsApp ({lista.length})</strong>
-      <p className="small muted" style={{ margin: 0 }}>Toque em "Enviar" e o WhatsApp abre com a mensagem e o link de pagamento prontos: é só apertar enviar. Depois da assinatura, a Acorly conecta o WhatsApp oficial da sua empresa e estes lembretes passam a sair sozinhos.</p>
+      <p className="small muted" style={{ margin: 0 }}>Toque em "Enviar" e o WhatsApp abre com a mensagem e o link de pagamento prontos: é só apertar enviar. Depois da assinatura, a equipe Acorly implanta o WhatsApp oficial da sua empresa em até 7 dias e estes lembretes passam a sair sozinhos.</p>
       {lista.map((m) => (
         <div key={m.id} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
           <span className="small">{feitos[m.id] ? '✓ ' : ''}<strong>{m.nome}</strong> · {brl(m.valor_centavos)} · {m.status === 'ATRASADA' ? `venceu em ${data(m.vencimento)}` : `vence em ${data(m.vencimento)}`}</span>
@@ -147,7 +147,7 @@ function Avisos({ p, irPara, aoMudar }) {
     <>
       {!c.ativo && <div className="aviso alerta">Os lembretes automáticos estão <strong>desligados</strong>. <button className="btn sm" onClick={() => irPara('config')}>Ligar em Configurar</button></div>}
       {c.ativo && !c.asaas && <div className="aviso">Os pagamentos pelo Pix com a sua chave caem direto no seu banco. Para dar baixa, envie o extrato do banco em <button className="btn sm" onClick={() => irPara('extrato')}>Baixa pelo extrato</button> (o sistema reconhece quem pagou), ou conecte o Asaas para a baixa ser automática.</div>}
-      {!c.whatsapp_proprio && <div className="aviso">{emTeste ? 'No teste grátis, os lembretes saem pelo WhatsApp da sua empresa com um clique (veja a lista abaixo) e, para quem tem e-mail, também por e-mail. Ao assinar, a Acorly conecta o WhatsApp oficial e eles passam a sair sozinhos, com o agente de IA respondendo.' : 'O WhatsApp oficial da sua empresa ainda não foi conectado: enquanto isso, envie os lembretes pelo seu WhatsApp com um clique (lista abaixo). A equipe Acorly conecta o número oficial para você.'}</div>}
+      {!c.whatsapp_proprio && <div className="aviso">{emTeste ? 'No teste grátis, os lembretes saem pelo WhatsApp da sua empresa com um clique (veja a lista abaixo) e, para quem tem e-mail, também por e-mail. Depois da assinatura, a equipe Acorly implanta o WhatsApp oficial em até 7 dias e eles passam a sair sozinhos, com o agente de IA respondendo.' : 'O WhatsApp oficial da sua empresa ainda não foi conectado: enquanto isso, envie os lembretes pelo seu WhatsApp com um clique (lista abaixo). A equipe Acorly implanta o WhatsApp oficial da sua empresa em até 7 dias após a assinatura; você não precisa configurar nada.'}</div>}
       <LembretesManuais p={p} aoMudar={aoMudar} />
       {p.atrasadas_fora?.qtd > 0 && <div className="aviso alerta"><strong>{p.atrasadas_fora.qtd} mensalidade(s) em atraso</strong> ({brl(p.atrasadas_fora.centavos)}) ainda não estão com a equipe Acorly. <button className="btn sm prim" onClick={() => perguntar(p.atrasadas_fora.qtd, p.atrasadas_fora.centavos)}>Enviar para a Acorly cobrar</button></div>}
       {p.lembretes_com_falha > 0 && <div className="aviso alerta">{p.lembretes_com_falha} lembrete(s) não puderam ser enviados. Veja a coluna "Lembrete".</div>}
@@ -419,9 +419,7 @@ function Configurar({ p, aoMudar }) {
       </div>
 
       <div className="card stack">
-        {useSessao().acesso?.modo === 'TESTE'
-          ? <><h3>WhatsApp oficial da sua empresa</h3><p className="small muted" style={{ margin: 0 }}>No teste grátis, você envia os lembretes pelo seu WhatsApp com um clique, no painel de Mensalidades. Ao assinar um plano, a equipe Acorly conecta o WhatsApp oficial da sua empresa (API da Meta): os lembretes passam a sair sozinhos e o agente de IA responde seus clientes. As mensagens já estão inclusas no plano.</p></>
-          : <WhatsAppOficial />}
+        <WhatsAppOficial />
       </div>
     </div>
   );
