@@ -659,6 +659,7 @@ function Campanhas({ onMudou }) {
                   {c.status === 'ATIVA' && c.pendentes > 0 && <button className="btn sm" disabled={enviando} onClick={() => acao('enviarLoteCampanha', { id: c.id }, 'Lote enviado')}>Enviar próximo lote</button>}
                   {c.status === 'ATIVA' && <button className="btn sm" disabled={enviando} onClick={() => acao('alterarCampanha', { id: c.id, acao: 'pausar' }, 'Campanha pausada')}>Pausar</button>}
                   {c.status === 'PAUSADA' && <button className="btn sm" disabled={enviando} onClick={() => acao('alterarCampanha', { id: c.id, acao: 'retomar' }, 'Campanha retomada')}>Retomar</button>}
+                  {c.status === 'CANCELADA' && <button className="btn sm" disabled={enviando} onClick={() => { if (window.confirm(`Reativar a campanha "${c.nome}"? Ela volta para a fila e envia só para quem ainda não recebeu; quem já recebeu não recebe de novo.`)) acao('alterarCampanha', { id: c.id, acao: 'reativar' }, 'Campanha reativada'); }}>Reativar</button>}
                   {['ATIVA', 'PAUSADA', 'AGUARDANDO'].includes(c.status) && <button className="btn sm" disabled={enviando} onClick={() => { if (window.confirm(`Cancelar a campanha "${c.nome}"? Os ${c.pendentes} e-mail(s) que ainda estão na fila não serão enviados.`)) acao('alterarCampanha', { id: c.id, acao: 'cancelar' }, 'Campanha cancelada'); }}>Cancelar</button>}
                 </div></td>
               </tr>

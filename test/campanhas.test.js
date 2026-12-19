@@ -129,6 +129,16 @@ test('fila: só uma campanha por vez; a próxima começa quando a anterior termi
   await t.ok(S, 'alterarCampanha', { id: c.id, acao: 'cancelar' });
   assert.equal((await st())['Camp D'][0], 'ATIVA');
   assert.ok(d.id);
+  // reativar a cancelada: volta para o fim da fila, só com quem não recebeu
+  const r = await t.ok(S, 'alterarCampanha', { id: c.id, acao: 'reativar' });
+  assert.ok(r.retomados > 0);
+  assert.deepEqual([(await st())['Camp C'][0], (await st())['Camp D'][0]], ['AGUARDANDO', 'ATIVA']);
+  await t.falha(S, 'alterarCampanha', { id: c.id, acao: 'reativar' }, 422);
+  await processarCampanhas(sys(t)); // D termina (3) e C volta a enviar
+  const fim = await st();
+  assert.equal(fim['Camp D'][0], 'CONCLUIDA');
+  assert.equal(fim['Camp C'][0], 'ATIVA');
+  assert.ok(fim['Camp C'][1] > 0);
 });
 
 test('campanhas antigas abertas ao mesmo tempo entram em fila pela ordem de criação', async () => {

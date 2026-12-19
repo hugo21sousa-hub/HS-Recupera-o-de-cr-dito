@@ -66,7 +66,9 @@ async function modeloEscolhido(ctx, { modelo_id, assunto, corpo }) {
 }
 
 const EM_ABERTO = ['AGUARDANDO', 'ATIVA', 'PAUSADA'];
-const porCriacao = (a, b) => ((a.criada_em || '') > (b.criada_em || '') ? 1 : -1);
+// ordem da fila: quando entrou na fila (campanha reativada vai para o fim), senão quando foi criada
+const chaveFila = (c) => c.fila_em || c.criada_em || '';
+const porCriacao = (a, b) => (chaveFila(a) > chaveFila(b) ? 1 : -1);
 
 /**
  * Fila de campanhas: só uma em andamento por vez (ATIVA ou PAUSADA), na ordem em que foram criadas.
@@ -203,6 +205,16 @@ export const actions = {
     async run(ctx, { id, acao }) {
       const c = await getById(ctx, 'CampanhaEmail', id);
       if (!c) throw new AccessError('Campanha não encontrada', 404);
+      if (acao === 'reativar') {
+        // volta a campanha cancelada para a fila: só os que não receberam por causa do cancelamento; quem já recebeu não recebe de novo
+        exigir(c.status === 'CANCELADA', 'Só uma campanha cancelada pode ser reativada');
+        const voltar = (await find(ctx, 'CampanhaDestinatario', { campanha_id: id, status: 'IGNORADO' })).filter((d) => d.motivo === 'Campanha cancelada');
+        exigir(voltar.length, 'Esta campanha não tem e-mails pendentes para retomar: todos já foram enviados ou ignorados por outro motivo');
+        for (const d of voltar) await ctx.db.CampanhaDestinatario.update(d.id, { status: 'PENDENTE', motivo: null });
+        const r = await alterar(ctx, 'CampanhaEmail', c, { status: 'AGUARDANDO', concluida_em: null, fila_em: ctx.now().toISOString() }, 'CAMPANHA_REATIVAR');
+        await organizarFila(ctx); // se não houver outra em andamento, ela já começa
+        return { ...r, retomados: voltar.length };
+      }
       const novo = { pausar: 'PAUSADA', retomar: 'ATIVA', cancelar: 'CANCELADA' }[acao];
       exigir(novo, 'Ação inválida');
       exigir(acao === 'pausar' ? c.status === 'ATIVA' : acao === 'retomar' ? c.status === 'PAUSADA' : EM_ABERTO.includes(c.status), 'Não é possível nesta situação');

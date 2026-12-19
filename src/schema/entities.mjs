@@ -240,7 +240,7 @@ export const ENTITIES = {
   CampanhaEmail: {
     description: 'Disparo de e-mail comercial a partir de uma planilha, enviado aos poucos (fila diária)',
     properties: {
-      nome: s('Nome da campanha'), modelo_id: ref('ModeloComercial'), modelo_nome: s('Nome do modelo'), assunto: s('Assunto (cópia do modelo)'), corpo: s('Mensagem (cópia do modelo)'),
+      nome: s('Nome da campanha'), fila_em: ts('Entrou na fila em (reativada)'), modelo_id: ref('ModeloComercial'), modelo_nome: s('Nome do modelo'), assunto: s('Assunto (cópia do modelo)'), corpo: s('Mensagem (cópia do modelo)'),
       remetente_nome: s('Quem assina'), criada_por: ref('Quem criou'), criada_em: ts('Criada em'), arquivo_nome: s('Planilha de origem'),
       status: e(['AGUARDANDO', 'ATIVA', 'PAUSADA', 'CONCLUIDA', 'CANCELADA'], 'Situação', 'ATIVA'), total: n('Destinatários na fila'), iniciada_em: ts('Começou a enviar em'), concluida_em: ts('Concluída em'),
     },
