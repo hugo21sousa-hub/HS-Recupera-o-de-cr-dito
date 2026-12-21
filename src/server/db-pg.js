@@ -3,6 +3,7 @@
 // Uma conexão única + fila: cada requisição roda isolada numa transação.
 import pg from 'pg';
 import { randomBytes } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, existsSync } from 'node:fs';
 import { ENTITIES } from '../schema/entities.mjs';
 import { ENTIDADES_INTERNAS } from './db.js';
@@ -24,9 +25,15 @@ export function abrirBancoPg(url, { schema = null, env = process.env } = {}) {
   let pronto = null;
 
   async function conectar() {
-    const c = new pg.Client({ connectionString: url.replace(/[?&]sslmode=[^&]+/, ''), ssl: configSSL(url, env), application_name: 'hs-recuperacao' });
+    // Limites de tempo: uma conexão que trava sem erro (comum em poolers) não pode parar o sistema inteiro
+    const c = new pg.Client({
+      connectionString: url.replace(/[?&]sslmode=[^&]+/, ''), ssl: configSSL(url, env), application_name: 'hs-recuperacao',
+      connectionTimeoutMillis: Number(env.PG_CONNECT_TIMEOUT_MS) || 15000,
+      query_timeout: Number(env.PG_QUERY_TIMEOUT_MS) || 30000,
+      keepAlive: true, keepAliveInitialDelayMillis: 10000,
+    });
     c.on('error', (e) => { console.error('[hs] conexão com o banco caiu:', e.message); if (cliente === c) { cliente = null; pronto = null; } });
-    await c.connect();
+    try { await c.connect(); } catch (e) { c.end().catch(() => {}); throw e; }
     if (schema) {
       await c.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
       await c.query(`SET search_path TO "${schema}"`);
@@ -52,7 +59,25 @@ export function abrirBancoPg(url, { schema = null, env = process.env } = {}) {
     if (Date.now() - ultimoAviso > 60000) { ultimoAviso = Date.now(); console.error(`[hs] Não foi possível conectar ao banco (${e.code || e.message}): ${DICAS[e.code] || e.message}`); }
     throw e;
   }));
-  async function q(sql, params) { await garantir(); return cliente.query(sql, params); }
+  /** Descarta a conexão atual (travada ou com erro); a próxima consulta abre outra. */
+  function descartar(motivo) {
+    const c = cliente;
+    cliente = null; pronto = null;
+    if (c) { console.error(`[hs] reabrindo a conexão com o banco (${motivo})`); c.end().catch(() => {}); }
+  }
+  // Cada transação fica presa à conexão em que começou: se a conexão for trocada no meio, ela falha em vez de cair na nova
+  const transacaoAtual = new AsyncLocalStorage();
+  async function q(sql, params) {
+    const tx = transacaoAtual.getStore();
+    if (tx && tx.cancelada) throw new Error('Transação cancelada por demora');
+    if (!tx) await garantir();
+    const c = tx ? tx.cliente : cliente;
+    try { return await c.query(sql, params); } catch (e) {
+      // tempo esgotado ou conexão encerrada: descarta para não deixar a próxima consulta presa nela
+      if (/timeout|terminated|Connection terminated|not queryable|ECONNRESET|EPIPE/i.test(`${e.message} ${e.code || ''}`) && cliente === c) descartar(e.message);
+      throw e;
+    }
+  }
 
   const toRow = (r) => r && { ...r.data, id: r.id, created_date: r.created_date, updated_date: r.updated_date };
 
@@ -92,18 +117,31 @@ export function abrirBancoPg(url, { schema = null, env = process.env } = {}) {
 
   let fila = Promise.resolve();
   function exclusivo(fn) {
+    let tx = null;
     const exec = async () => {
-      await q('BEGIN');
-      try {
-        const r = await fn();
-        await q(r && r.__rollback ? 'ROLLBACK' : 'COMMIT');
-        return r;
-      } catch (e) {
-        try { await cliente?.query('ROLLBACK'); } catch { /* conexão caiu */ }
-        throw e;
-      }
+      await garantir();
+      tx = { cliente, cancelada: false };
+      return transacaoAtual.run(tx, async () => {
+        await q('BEGIN');
+        try {
+          const r = await fn();
+          await q(r && r.__rollback ? 'ROLLBACK' : 'COMMIT');
+          return r;
+        } catch (e) {
+          try { await tx.cliente.query('ROLLBACK'); } catch { /* conexão caiu */ }
+          throw e;
+        }
+      });
     };
-    const p = fila.then(exec, exec);
+    // Vigia: uma transação que passa do limite libera a fila (e a conexão é trocada), em vez de travar o site
+    const limite = Number(env.PG_TRANSACAO_MAX_MS) || 90000;
+    const comLimite = () => new Promise((resolve, reject) => {
+      let feito = false;
+      const t = setTimeout(() => { if (feito) return; feito = true; if (tx) tx.cancelada = true; if (!tx || tx.cliente === cliente) descartar('transação passou do limite de tempo'); else tx?.cliente?.end().catch(() => {}); reject(new Error('O banco demorou demais para responder. Tente de novo.')); }, limite);
+      t.unref?.();
+      exec().then((r) => { if (!feito) { feito = true; clearTimeout(t); resolve(r); } }, (e) => { if (!feito) { feito = true; clearTimeout(t); reject(e); } });
+    });
+    const p = fila.then(comLimite, comLimite);
     fila = p.catch(() => {});
     return p;
   }

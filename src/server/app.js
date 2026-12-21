@@ -299,7 +299,9 @@ export function criarApp({ dataDir = './data', urlBase = '', producao = false, w
 
     if (rota === 'GET /api/saude') {
       // Também mantém o banco "acordado" (o Supabase grátis pausa projetos sem uso)
-      const ok = await exclusivo(() => db.Plano.filter({ id: '_' })).then(() => true).catch(() => false);
+      // Responde rápido mesmo com uma tarefa longa na fila; se o banco não responder em 4 s, avisa (503) em vez de travar
+      const teste = banco.ping ? banco.ping() : exclusivo(() => db.Plano.filter({ id: '_' }));
+      const ok = await Promise.race([Promise.resolve(teste).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 4000).unref?.())]);
       return json(res, ok ? 200 : 503, { ok });
     }
     // Robô da busca diária (tarefa do Claude): autenticado por token próprio (LEADS_API_TOKEN), sem sessão
