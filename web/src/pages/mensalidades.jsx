@@ -19,9 +19,9 @@ const CAMPOS_CLIENTE = [
   { nome: 'cpf_cnpj', rotulo: 'CPF do responsável', tipo: 'documento', ajuda: 'Necessário para gerar o boleto/Pix pelo Asaas (baixa automática).' },
   { nome: 'whatsapp', rotulo: 'WhatsApp', tipo: 'telefone', obrigatorio: true },
   { nome: 'email', rotulo: 'E-mail', tipo: 'email' },
-  { nome: 'descricao', rotulo: 'Descrição', full: true, placeholder: 'Ex.: Mensalidade - Ana (5º ano)', padrao: 'Mensalidade' },
+  { nome: 'descricao', rotulo: 'Descrição', full: true, placeholder: 'Ex.: Mensalidade - Ana (5º ano)', padrao: 'Mensalidade', ajuda: 'Aparece na mensagem para o cliente. Não escreva procedimentos de saúde: nesses casos o lembrete mostra só "Parcela do tratamento".' },
   { nome: 'valor_centavos', rotulo: 'Valor', tipo: 'dinheiro', obrigatorio: true },
-  { nome: 'tipo', rotulo: 'Cobrança', tipo: 'select', opcoes: [{ valor: 'RECORRENTE', rotulo: 'Todo mês' }, { valor: 'AVULSA', rotulo: 'Uma vez só' }], padrao: 'RECORRENTE', semVazio: true },
+  { nome: 'tipo', rotulo: 'Cobrança', tipo: 'select', opcoes: [{ valor: 'RECORRENTE', rotulo: 'Todo mês' }, { valor: 'TRIMESTRAL', rotulo: 'A cada 3 meses (trimestral)' }, { valor: 'SEMESTRAL', rotulo: 'A cada 6 meses (semestral)' }, { valor: 'ANUAL', rotulo: 'Uma vez por ano (anual)' }, { valor: 'AVULSA', rotulo: 'Uma vez só' }], padrao: 'RECORRENTE', semVazio: true },
   { nome: 'dia_vencimento', rotulo: 'Dia do vencimento (1 a 28)', tipo: 'numero', mostrarSe: (v) => v.tipo !== 'AVULSA' },
   { nome: 'vencimento', rotulo: 'Vencimento', tipo: 'data', mostrarSe: (v) => v.tipo === 'AVULSA' },
 ];
@@ -209,6 +209,15 @@ function Lista({ rec, aoMudar }) {
 }
 
 // ---------- Clientes ----------
+const PERIODO = { RECORRENTE: 1, TRIMESTRAL: 3, SEMESTRAL: 6, ANUAL: 12 };
+const NOME_PERIODO = { 1: 'todo mês', 2: 'a cada 2 meses', 3: 'a cada 3 meses', 6: 'a cada 6 meses', 12: 'uma vez por ano' };
+function periodoDaPlanilha(v) {
+  const t = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!t) return 1;
+  if (/^\d+$/.test(t)) return Number(t);
+  if (/trimes/.test(t)) return 3; if (/semes/.test(t)) return 6; if (/anu/.test(t)) return 12; if (/bimes/.test(t)) return 2;
+  return 1;
+}
 const ALIAS = {
   nome: ['nome', 'responsavel', 'responsavel_financeiro', 'cliente', 'pagador', 'nome_do_responsavel'],
   cpf_cnpj: ['cpf', 'cpf_cnpj', 'cpf_do_responsavel', 'documento', 'cnpj'],
@@ -218,6 +227,7 @@ const ALIAS = {
   valor: ['valor', 'valor_da_mensalidade', 'mensalidade', 'valor_mensal', 'preco'],
   dia_vencimento: ['dia_vencimento', 'dia_do_vencimento', 'dia', 'vence_dia'],
   vencimento: ['vencimento', 'data_vencimento', 'data_de_vencimento'],
+  periodicidade: ['periodicidade', 'frequencia', 'plano_periodo', 'recorrencia'],
 };
 const achar = (l, campo) => { for (const k of ALIAS[campo]) if (l[k] !== undefined && String(l[k]).trim() !== '') return String(l[k]).trim(); return ''; };
 function dataISO(v) {
@@ -238,7 +248,7 @@ export function linhasMensalidades(linhas) {
     return {
       linha: i + 2, nome: achar(l, 'nome'), cpf_cnpj: achar(l, 'cpf_cnpj'), whatsapp: achar(l, 'whatsapp'), email: achar(l, 'email'), descricao: descricao || 'Mensalidade',
       valor_centavos: Number.isFinite(valor) ? valor : null,
-      ...(dia ? { dia_vencimento: Number(dia) } : venc ? { vencimento: dataISO(venc) } : {}),
+      ...(dia ? { dia_vencimento: Number(dia), periodicidade_meses: periodoDaPlanilha(achar(l, 'periodicidade')) } : venc ? { vencimento: dataISO(venc) } : {}),
     };
   });
 }
@@ -258,7 +268,7 @@ function Clientes({ rec, aoMudar }) {
       const linhas = linhasMensalidades(await lerPlanilha(file)).filter((l) => l.nome || l.whatsapp);
       if (!linhas.length) throw new Error('Não encontrei linhas com responsável e WhatsApp. Confira o cabeçalho da planilha.');
       const r = await hs('importarMensalidades', { linhas });
-      setResultado(r); toast.ok(`${r.importadas} cliente(s) importado(s)`); aoMudar(); await perguntar(r.em_atraso, r.em_atraso_centavos);
+      setResultado(r); toast.ok(`${r.importadas} cobrança(s) importada(s)${r.ja_existiam ? `; ${r.ja_existiam} já estavam cadastradas e não foram duplicadas` : ''}`); aoMudar(); await perguntar(r.em_atraso, r.em_atraso_centavos);
     } catch (e) { toast.erro(e); } finally { setImportando(false); }
   };
   return (
@@ -270,15 +280,15 @@ function Clientes({ rec, aoMudar }) {
           <a className="btn" href={`data:text/csv;charset=utf-8,${encodeURIComponent('responsavel;cpf;whatsapp;email;aluno;valor;dia_vencimento\nMaria Souza;123.456.789-09;(71) 98888-7777;maria@email.com;Ana Souza - 5º ano;850,00;10\n')}`} download="modelo-mensalidades-acorly.csv">Baixar modelo</a>
           {importando && <Spinner />}
         </div>
-        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor e dia do vencimento (todo mês) ou data de vencimento (uma vez só). Cada cliente conta no limite de clientes cadastrados do seu plano.</p>
-        {resultado && <div className={`aviso ${resultado.erros.length || resultado.limite ? 'alerta' : 'ok'}`}>{resultado.importadas} importado(s).{resultado.limite && <> {resultado.limite}</>}{resultado.erros.length > 0 && <> {resultado.erros.length} com erro: {resultado.erros.slice(0, 5).map((e) => `linha ${e.linha}: ${e.erro}`).join(' · ')}{resultado.erros.length > 5 ? '…' : ''}</>}</div>}
+        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor, dia do vencimento (cobrança recorrente) ou data de vencimento (uma vez só) e, se quiser, periodicidade (mensal, trimestral, semestral ou anual). Pode enviar a mesma planilha de novo: o que já está cadastrado não é duplicado. Cada cliente conta no limite de clientes cadastrados do seu plano.</p>
+        {resultado && <div className={`aviso ${resultado.erros.length || resultado.limite ? 'alerta' : 'ok'}`}>{resultado.importadas} importado(s).{resultado.ja_existiam ? ` ${resultado.ja_existiam} já existiam (não duplicadas).` : ''}{resultado.limite && <> {resultado.limite}</>}{resultado.erros.length > 0 && <> {resultado.erros.length} com erro: {resultado.erros.slice(0, 5).map((e) => `linha ${e.linha}: ${e.erro}`).join(' · ')}{resultado.erros.length > 5 ? '…' : ''}</>}</div>}
       </div>
       <Tabela acao="listarContratosMensalidade" recarregar={rec}
         vazio={<div className="vazio"><p>Nenhum cliente com mensalidade todo mês ainda.</p></div>}
         colunas={[
           { titulo: 'Responsável', render: (k) => <><div>{k.devedor_nome}</div><div className="small muted">{k.descricao}</div></> },
           { titulo: 'Valor', num: true, render: (k) => brl(k.valor_centavos) },
-          { titulo: 'Vence todo dia', render: (k) => k.dia_vencimento },
+          { titulo: 'Vencimento', render: (k) => `dia ${k.dia_vencimento}, ${NOME_PERIODO[k.periodicidade_meses || 1] || 'todo mês'}` },
           { titulo: 'Situação', render: (k) => <Badge status={k.status === 'ATIVO' ? 'ATIVA' : 'CANCELADA'}>{k.status === 'ATIVO' ? 'Ativa' : 'Encerrada'}</Badge> },
           { titulo: '', render: (k) => k.status === 'ATIVO' && <button className="btn sm" onClick={async () => { if (await confirmar({ titulo: 'Encerrar mensalidade?', mensagem: `${k.devedor_nome}: as próximas mensalidades deixam de ser geradas. As já vencidas continuam.` })) { await executar('encerrarContratoMensalidade', { contrato_id: k.id }, 'Mensalidade encerrada'); aoMudar(); } }}>Encerrar</button> },
         ]} />
@@ -286,7 +296,7 @@ function Clientes({ rec, aoMudar }) {
         <FormModal titulo="Cadastrar cliente" grande campos={CAMPOS_CLIENTE} inicial={{ tipo: 'RECORRENTE', descricao: 'Mensalidade', dia_vencimento: '10' }} onClose={() => setNovo(false)}
           onSubmit={async (v) => {
             const { tipo, ...d } = v;
-            if (tipo === 'AVULSA') delete d.dia_vencimento; else delete d.vencimento;
+            if (tipo === 'AVULSA') delete d.dia_vencimento; else { delete d.vencimento; d.periodicidade_meses = PERIODO[tipo] || 1; }
             const r = await executar('salvarClienteMensalidade', d, 'Cliente cadastrado'); setNovo(false); aoMudar(); await perguntar(r.em_atraso, r.mensalidade?.valor_centavos);
           }} />
       )}
@@ -372,6 +382,7 @@ function Configurar({ p, aoMudar }) {
       <div className="card stack">
         <h2>Lembrete automático</h2>
         <label className="check"><input type="checkbox" checked={c.ativo} onChange={(e) => salvar({ ativo: e.target.checked }, e.target.checked ? 'Lembretes ligados' : 'Lembretes desligados')} /> <span><strong>Mandar o lembrete com o link de pagamento</strong> pelo WhatsApp (ou e-mail, para quem não tem WhatsApp).</span></label>
+        <label className="check"><input type="checkbox" checked={!!c.descricao_generica} onChange={(e) => salvar({ descricao_generica: e.target.checked }, e.target.checked ? 'O lembrete não vai mostrar a descrição' : 'O lembrete volta a mostrar a descrição')} /> <span><strong>Não mostrar a descrição no lembrete</strong> (recomendado para clínicas e áreas de saúde): a mensagem diz só "Parcela do tratamento". Termos de saúde já são escondidos automaticamente.</span></label>
         <div className="grid g2">
           <div className="campo"><label>Dias antes do vencimento</label><input type="number" min="0" max="10" value={dias.antes} onChange={(e) => setDias((d) => ({ ...d, antes: e.target.value }))} /></div>
           <div className="campo"><label>Dias de atraso para virar cobrança</label><input type="number" min="1" max="90" value={dias.acorly} onChange={(e) => setDias((d) => ({ ...d, acorly: e.target.value }))} /></div>

@@ -59,7 +59,7 @@ test('mensalidade recorrente: gera o mês, lembra 2 dias antes com Pix, atrasa e
   const env = zap.enviados[0];
   assert.equal(env.para, '5571988887777');
   assert.equal(env.nome, 'lembrete_mensalidade');
-  assert.deepEqual(env.params.slice(0, 5).map((x) => x.replace(/\s/g, ' ')), ['Maria', 'Loja A', 'a mensalidade de novembro', '15/11/2026', 'R$ 850,00']);
+  assert.deepEqual(env.params.slice(0, 5).map((x) => x.replace(/\s/g, ' ')), ['Maria', 'Loja A', 'o pagamento de Mensalidade - Ana (5º ano) (novembro/2026)', '15/11/2026', 'R$ 850,00']);
   assert.match(env.params[5], /^https:\/\/acorly\.com\.br\/pagar\/[a-z0-9]+$/);
   let m = await t.db.Mensalidade.filter({ id: ms[0].id }).then((x) => x[0]);
   assert.equal(m.forma, 'PIX_CHAVE');
@@ -347,4 +347,54 @@ test('assinatura ativada: abre a implantação do WhatsApp oficial com prazo de 
   assert.ok(notifs.some((n) => /implantar o WhatsApp oficial/.test(n.titulo) && n.empresa_id === null));
   assert.ok(notifs.some((n) => /Implantação do seu WhatsApp oficial começou/.test(n.titulo) && n.empresa_id === A.empresa.id));
   assert.equal((await t.ok(A.adm, 'whatsappDoClienteStatus')).implantacao_prazo, cfg.zap_implantacao_prazo);
+});
+
+test('planilha enviada de novo não duplica; cadastro repetido é recusado', async () => {
+  const { t, A } = await preparar();
+  const linhas = [
+    { nome: 'Maria Souza', cpf_cnpj: cpf(71), whatsapp: '71988887777', descricao: 'Mensalidade - Ana', valor_centavos: 85000, dia_vencimento: 15 },
+    { nome: 'João Lima', cpf_cnpj: cpf(72), whatsapp: '71988886666', descricao: 'Matrícula', valor_centavos: 50000, vencimento: '2026-12-20' },
+  ];
+  const r1 = await t.ok(A.adm, 'importarMensalidades', { linhas });
+  const r2 = await t.ok(A.adm, 'importarMensalidades', { linhas });
+  assert.deepEqual([r1.importadas, r1.ja_existiam, r2.importadas, r2.ja_existiam], [2, 0, 0, 2]);
+  assert.equal((await t.db.ContratoMensalidade.filter({ empresa_id: A.empresa.id })).length, 1);
+  assert.equal((await t.db.Mensalidade.filter({ empresa_id: A.empresa.id, descricao: 'Matrícula' })).length, 1);
+  assert.match((await t.falha(A.adm, 'salvarClienteMensalidade', linhas[0], 422)).error, /já tem esta cobrança/);
+  // valor diferente é outra cobrança (ex.: segundo filho)
+  await t.ok(A.adm, 'salvarClienteMensalidade', { ...linhas[0], descricao: 'Mensalidade - Pedro', valor_centavos: 70000 });
+});
+
+test('lembrete usa a descrição cadastrada e esconde procedimento de saúde', async () => {
+  const { descricaoPublica, saudeNaDescricao } = await import('../src/app/mensalidades.js');
+  assert.equal(descricaoPublica({ descricao: 'Aluguel - Rua das Flores, 45 (janeiro/2027)' }), 'Aluguel - Rua das Flores, 45 (janeiro/2027)');
+  assert.equal(descricaoPublica({ descricao: 'Botox + preenchimento labial - 3x' }), 'Parcela do tratamento');
+  assert.equal(descricaoPublica({ descricao: 'Aparelho ortodôntico (março/2027)' }), 'Parcela do tratamento (março/2027)');
+  assert.equal(descricaoPublica({ descricao: 'Plano mensal (março/2027)' }, { mens_descricao_generica: true }), 'Parcela do tratamento (março/2027)');
+  assert.ok(!saudeNaDescricao('Mensalidade - Ana (5º ano)'));
+  const { t, A } = await preparar();
+  const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Larissa Gomes', whatsapp: '71988880051', descricao: 'Botox + preenchimento labial - 3x', valor_centavos: 70000, vencimento: '2026-12-24' });
+  t.estado.extras = { cofre: cofreFalso };
+  const r = await t.ok(A.adm, 'lembreteManualMensalidade', { mensalidade_id: mensalidade.id });
+  assert.doesNotMatch(r.texto, /botox|preenchimento/i);
+  assert.match(r.texto, /Parcela do tratamento/);
+});
+
+test('plano trimestral gera cobrança a cada 3 meses, não todo mês', async () => {
+  const { t, A } = await preparar();
+  const { contrato } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Fernanda Cruz', cpf_cnpj: cpf(73), whatsapp: '71988880022', descricao: 'Plano trimestral', valor_centavos: 32990, dia_vencimento: 20, periodicidade_meses: 3 });
+  assert.equal(contrato.periodicidade_meses, 3);
+  const meses = [];
+  for (const dia of ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01']) {
+    await rodar(t, `${dia}T14:00:00Z`);
+  }
+  for (const m of await t.db.Mensalidade.filter({ contrato_id: contrato.id })) meses.push(m.competencia);
+  meses.sort();
+  // a cada 3 meses a partir do primeiro
+  for (let i = 1; i < meses.length; i++) {
+    const [y1, m1] = meses[i - 1].split('-').map(Number); const [y2, m2] = meses[i].split('-').map(Number);
+    assert.equal((y2 - y1) * 12 + (m2 - m1), 3, meses.join(','));
+  }
+  assert.ok(meses.length >= 2, meses.join(','));
+  await t.falha(A.adm, 'salvarClienteMensalidade', { nome: 'X', whatsapp: '71988880023', valor_centavos: 100, dia_vencimento: 5, periodicidade_meses: 5 }, 422);
 });

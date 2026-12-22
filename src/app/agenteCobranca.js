@@ -7,7 +7,7 @@ import { verificarMensagem, dentroDoHorario } from '../core/compliance.js';
 import { casoAtivo } from '../core/caseStatus.js';
 import { AccessError, ValidationError, getById, find, exigir, notificar, paginar, isHS } from './context.js';
 import { politicaPortal, ofertasPortal, linkDoPortal } from './portal.js';
-import { configDe, whatsappDoCliente, empresaDoWhatsApp } from './mensalidades.js';
+import { configDe, whatsappDoCliente, empresaDoWhatsApp, descricaoPublica } from './mensalidades.js';
 import { registrarUsoIA } from './usoIA.js';
 
 export const MAX_RESPOSTAS_AGENTE = 10;
@@ -116,7 +116,7 @@ async function contexto(ctx, c) {
   let linkPagamento = null; let negociacao = false;
   const mens = devedor ? (await find(ctx, 'Mensalidade', { devedor_id: devedor.id, empresa_id: c.empresa_id })).filter((m) => ABERTAS.includes(m.status)).sort((a, b) => a.vencimento.localeCompare(b.vencimento)) : [];
   for (const m of mens) {
-    linhas.push(`Em aberto: ${m.descricao}, ${formatBRL(m.valor_centavos)}, vencimento ${dataBR(m.vencimento)}${m.vencimento < hoje ? ' (vencida)' : ''}${m.link_pagamento ? ', com link de pagamento (Pix/boleto)' : ''}.`);
+    linhas.push(`Em aberto: ${descricaoPublica(m, cfg)}, ${formatBRL(m.valor_centavos)}, vencimento ${dataBR(m.vencimento)}${m.vencimento < hoje ? ' (vencida)' : ''}${m.link_pagamento ? ', com link de pagamento (Pix/boleto)' : ''}.`);
     if (m.link_pagamento && !linkPagamento && m.status !== 'COM_ACORLY') linkPagamento = m.link_pagamento;
   }
   const casos = devedor ? (await find(ctx, 'CasoCobranca', { devedor_id: devedor.id, empresa_id: c.empresa_id })).filter(casoAtivo) : [];

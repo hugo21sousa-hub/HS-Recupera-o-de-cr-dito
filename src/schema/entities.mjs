@@ -380,7 +380,7 @@ export const ENTITIES = {
   ConfiguracaoEmpresa: {
     description: 'Configurações da empresa (retenção, DPO, regras)',
     properties: { ...EMP,
-      mens_ativo: b('Mensalidades: lembrete automático ligado', false), mens_dias_antes: n('Mensalidades: dias antes do vencimento para o lembrete'), mens_dias_acorly: n('Mensalidades: dias de atraso para virar cobrança'),
+      mens_descricao_generica: b('Mensalidades: não mostrar a descrição no lembrete (áreas de saúde)', false), mens_ativo: b('Mensalidades: lembrete automático ligado', false), mens_dias_antes: n('Mensalidades: dias antes do vencimento para o lembrete'), mens_dias_acorly: n('Mensalidades: dias de atraso para virar cobrança'),
       mens_passar_auto: b('Mensalidades: passar os atrasos para a cobrança da Acorly automaticamente', false), mens_passar_aceite_em: ts('Aceite da passagem automática'), mens_passar_aceite_nome: s('Quem aceitou a passagem automática'), mens_passar_aceite_id: ref('UsuarioPlataforma que aceitou'), mens_passar_texto: s('Texto aceito da passagem automática'),
       asaas_chave_cifrada: s('Chave de API do Asaas da empresa (cifrada)'), asaas_ambiente: e(['sandbox', 'producao'], 'Ambiente do Asaas da empresa'), asaas_webhook_hash: s('SHA-256 do token do webhook do Asaas da empresa'), asaas_conta_nome: s('Nome da conta Asaas'), asaas_conectado_em: ts('Asaas conectado em'),
       zap_implantacao_inicio: dt('WhatsApp oficial: implantação começou (assinatura ativada)'), zap_implantacao_prazo: dt('WhatsApp oficial: prazo da implantação (7 dias)'),
@@ -393,7 +393,7 @@ export const ENTITIES = {
     description: 'Mensalidade recorrente de um cliente da empresa (gera uma cobrança por mês)',
     properties: {
       ...EMP, devedor_id: ref('Devedor (responsável financeiro)'), descricao: s('Descrição (ex.: Mensalidade - Ana, 5º ano)'), valor_centavos: c('Valor mensal'), dia_vencimento: n('Dia do vencimento (1 a 28)'),
-      inicio: dt('Primeiro vencimento possível'), fim: dt('Último vencimento (opcional)'), status: e(['ATIVO', 'ENCERRADO'], 'Status', 'ATIVO'), criado_em: ts('Criado em'),
+      inicio: dt('Primeiro vencimento possível'), fim: dt('Último vencimento (opcional)'), periodicidade_meses: n('De quantos em quantos meses cobra (1 mensal, 3 trimestral, 6 semestral, 12 anual)'), primeira_competencia: s('Mês da primeira cobrança AAAA-MM'), status: e(['ATIVO', 'ENCERRADO'], 'Status', 'ATIVO'), criado_em: ts('Criado em'),
     },
     required: ['empresa_id', 'devedor_id', 'valor_centavos', 'dia_vencimento', 'status'],
   },
