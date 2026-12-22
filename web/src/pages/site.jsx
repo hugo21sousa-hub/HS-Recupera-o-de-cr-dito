@@ -73,7 +73,7 @@ const RECURSOS = [
   ['Dívidas antigas também', 'Tem uma carteira parada? Envie a planilha: a equipe Acorly cobra e você só paga sobre o que entrar.'],
 ];
 
-const SEGMENTOS = ['Escolas e cursos', 'Condomínios e administradoras', 'Clínicas e consultórios', 'Academias e estúdios', 'Cooperativas de crédito', 'Lojas com crediário', 'Serviços com mensalidade'];
+const SEGMENTOS = ['Escolas e cursos', 'Academias e estúdios', 'Clínicas e consultórios', 'Escritórios de contabilidade', 'Condomínios e administradoras', 'Cooperativas de crédito', 'Serviços com mensalidade'];
 
 const ATRASADOS = [
   ['1', 'Cadastre ou importe seus clientes', 'Inclusive quem já está devendo: parcelas vencidas, mensalidades atrasadas, clientes que saíram sem pagar.'],

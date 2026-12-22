@@ -90,7 +90,7 @@ export function recadoSecretaria(it, { vendedor, link_agendar = 'https://acorly.
     : it.segmento === 'SAUDE'
     ? 'Ajudamos clínicas a receber as parcelas dos tratamentos em dia: cada paciente recebe um lembrete com Pix no WhatsApp da clínica antes de vencer (só parcela e vencimento, nunca o tratamento). O pagamento cai direto na conta da clínica.'
     : it.segmento === 'CONTABILIDADE'
-    ? 'Ajudamos escolas, academias e clínicas a receber as mensalidades em dia, e queremos propor uma parceria para os clientes do escritório.'
+    ? 'Ajudamos escritórios de contabilidade a receber os honorários em dia: cada cliente do escritório recebe um lembrete com Pix no WhatsApp do escritório antes de vencer, sem ninguém precisar cobrar cliente por cliente. O pagamento cai direto na conta do escritório.'
     : it.segmento === 'CONDOMINIO'
     ? 'Ajudamos condomínios a recuperar taxas condominiais em atraso, com mensagens cordiais em nome do condomínio, sem o síndico precisar cobrar vizinho. O pagamento cai direto na conta do condomínio.'
     : 'Ajudamos escolas e cursos a recuperar mensalidades em atraso, principalmente de famílias que já saíram, com mensagens cordiais em nome da escola. O pagamento cai direto na conta da escola.';

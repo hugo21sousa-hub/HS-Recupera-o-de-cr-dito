@@ -3,7 +3,7 @@
 // contadores como parceiros, e condomínios e cooperativas só para a cobrança dos atrasados.
 // Marcações: {vendedor} {contato} {empresa}
 
-export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', ACADEMIA: 'Academias e estúdios', SAUDE: 'Clínicas', CONTABILIDADE: 'Contadores (parceria)', CONDOMINIO: 'Condomínios e administradoras', COOPERATIVA_CREDITO: 'Cooperativas de crédito' };
+export const NOME_SEGMENTO = { ESCOLA_CURSO: 'Escolas e cursos', ACADEMIA: 'Academias e estúdios', SAUDE: 'Clínicas', CONTABILIDADE: 'Escritórios de contabilidade', CONDOMINIO: 'Condomínios e administradoras', COOPERATIVA_CREDITO: 'Cooperativas de crédito' };
 
 export const ROTEIROS = {
   ESCOLA_CURSO: {
@@ -172,50 +172,53 @@ export const ROTEIROS = {
   },
 
   CONTABILIDADE: {
-    publico: 'Escritórios de contabilidade pequenos e médios que atendem escolas, cursos, academias, clínicas e comércio (parceiros que indicam)',
-    decisor: 'O sócio ou o contador responsável. Escritório pequeno: quase sempre o próprio dono atende. O objetivo não é vender o plano para o escritório, é ele indicar a Acorly aos clientes.',
-    momento: 'Janeiro a abril o escritório está cheio (fechamento e imposto de renda): ligue cedo, seja muito breve e proponha uma conversa curta. Dezembro e maio a julho são mais tranquilos.',
+    publico: 'Escritórios de contabilidade pequenos e médios (30 a 300 empresas clientes): clientes da Acorly para os próprios honorários, e parceiros que indicam',
+    decisor: 'O sócio ou o contador responsável; em escritórios maiores, quem cuida do financeiro do escritório. Escritório pequeno: quase sempre o próprio dono atende.',
+    momento: 'Janeiro a abril o escritório está cheio (fechamento e imposto de renda): ligue cedo, seja muito breve e proponha 15 minutos. É justamente quando o atraso de honorários mais incomoda, porque o trabalho dobra e o caixa não acompanha.',
     etapas: [
       {
         titulo: '1. Passar pela recepção',
-        texto: '"Bom dia! Aqui é {vendedor}, da Acorly. Não sou cliente: é sobre uma parceria para os clientes do escritório. Com qual dos sócios eu falo? … Qual o melhor horário?"',
-        dica: 'Deixe claro que é parceria, não venda para o escritório. Anote o nome do sócio e o melhor horário.',
+        texto: '"Bom dia! Aqui é {vendedor}, da Acorly. Não sou cliente: quero falar com quem cuida dos honorários do escritório, a parte de recebimento. É com um dos sócios? … Qual o nome e o melhor horário?"',
+        dica: 'Anote o nome do sócio e o melhor horário. Use o Robô da secretária para mandar o recado.',
       },
       {
         titulo: '2. Abertura com o sócio (20 segundos)',
-        texto: '"{contato}, aqui é {vendedor}, da Acorly. Ajudo escolas, academias e clínicas a receber as mensalidades em dia, com lembrete no WhatsApp delas e cobrança de quem atrasa. Imagino que vocês tenham clientes reclamando de inadimplência. Posso te fazer duas perguntas rápidas?"',
-        dica: 'O contador vê o caixa dos clientes e ouve a reclamação de inadimplência. Ele quer parecer útil para o cliente: é isso que você oferece.',
+        texto: '"{contato}, aqui é {vendedor}, da Acorly. Ajudo escritórios de contabilidade a receber os honorários em dia, sem ficar cobrando cliente por cliente no WhatsApp. Posso te fazer duas perguntas rápidas?"',
+        dica: 'O contador vive cobrando honorário atrasado e tem vergonha de cobrar o próprio cliente. É essa dor que você toca.',
       },
       {
         titulo: '3. Perguntas',
         lista: [
-          'Quantos clientes do escritório cobram mensalidade? Escolas, cursos, academias, clínicas?',
-          'Eles reclamam de inadimplência com vocês?',
-          'Vocês já indicam algum serviço ou sistema para os clientes?',
+          'Quantas empresas o escritório atende hoje, mais ou menos?',
+          'Como vocês cobram os honorários? Boleto, Pix, débito? Quem manda a cobrança?',
+          'Todo mês, quantos atrasam? E tem cliente que saiu devendo honorário?',
+          'Vocês atendem escolas, academias ou clínicas que também cobram mensalidade?',
         ],
-        dica: 'Se ele citar 2 ou 3 clientes pelo nome, peça para apresentar você a um deles já nesta semana.',
+        dica: 'Se ele disser "uns 20% atrasam", repita: "Então de 100 clientes, 20 atrasam todo mês". A última pergunta prepara a parceria.',
       },
       {
-        titulo: '4. Proposta de parceria',
-        texto: '"A ideia é simples: quando um cliente seu reclamar de atraso, você indica a Acorly. O cliente testa grátis por 7 dias, o lembrete sai no WhatsApp dele, e quem atrasar a nossa equipe cobra, com comissão só sobre o que for recuperado. O dinheiro cai direto na conta do cliente. Você fica bem com ele e não tem trabalho nenhum."',
-        dica: 'Não prometa comissão ao contador sem combinar antes com o Hugo. Se ele perguntar, diga que isso é conversado na reunião.',
+        titulo: '4. Oferta (teste grátis)',
+        texto: '"Funciona assim: vocês cadastram as empresas clientes uma vez, ou sobem a planilha. Antes de vencer, cada cliente recebe no WhatsApp do escritório o lembrete do honorário com Pix ou boleto, e um assistente de IA responde as dúvidas. Quem atrasar, a nossa equipe cobra com o nome do escritório, de forma educada, e vocês só pagam sobre o que for recuperado. O plano começa em R$ 159 por mês, com as mensagens inclusas, e dá para testar grátis por 7 dias. E se funcionar para vocês, dá para indicar para os clientes que cobram mensalidade."',
       },
       {
         titulo: '5. Fechar o próximo passo',
-        texto: '"Posso te mostrar em 15 minutos como funciona, para você indicar com segurança? Amanhã às 8h30 ou às 17h30?"',
-        dica: 'Melhor ainda: peça para ele te apresentar a um cliente por WhatsApp. Uma apresentação do contador vale mais que dez ligações frias.',
+        texto: '"Consigo te mostrar em 15 minutos, por vídeo, já com a lista de clientes do escritório. Amanhã às 8h30 ou às 17h30?"',
+        dica: 'Na reunião, crie a conta junto (acorly.com.br/cadastro) e suba a planilha de honorários. Os atrasados aparecem na hora para enviar à Acorly.',
       },
     ],
     objecoes: [
-      ['"Não indico fornecedor para cliente."', '"Entendo, e faz sentido ser cuidadoso. Que tal conhecer primeiro, em 15 minutos? Se não fizer sentido, tudo bem. O cliente testa grátis e o dinheiro nunca passa por nós."'],
-      ['"Estamos sem tempo agora."', '"Imagino, é época de fechamento. Te mando um resumo de 3 linhas pelo WhatsApp e você vê quando puder, pode ser?"'],
-      ['"O que eu ganho com isso?"', '"Primeiro, cliente com caixa em dia paga o escritório em dia e reclama menos. Sobre uma remuneração pela indicação, o Hugo conversa direto com você na reunião."'],
-      ['"Manda por e-mail."', '"Mando agora. Você tem algum cliente que reclamou de inadimplência recentemente? Se tiver, já mando pensando nele."'],
+      ['"Não quero cobrar meu cliente pelo WhatsApp."', '"Entendo, o relacionamento com o cliente é tudo para o escritório. Por isso a mensagem é só um lembrete antes de vencer, com o nome do escritório e o Pix pronto. A maioria só esqueceu. E quem atrasa a gente cobra com educação, sem ameaça."'],
+      ['"Já uso boleto do banco ou um sistema."', '"O boleto continua. O que falta na maioria dos escritórios é alguém lembrar antes e cobrar quem não pagou. A Acorly faz isso e mostra quem pagou, inclusive pelo extrato do banco."'],
+      ['"Estamos sem tempo agora."', '"Imagino, é época de fechamento. Justamente por isso: o lembrete sai sozinho e ninguém do escritório precisa cobrar. Te mando um resumo de 3 linhas pelo WhatsApp e você vê quando puder?"'],
+      ['"É caro."', '"Com 100 clientes a R$ 500 de honorário, um cliente que deixa de atrasar já paga o plano. E na cobrança dos atrasados você só paga sobre o que entrar."'],
+      ['"O que eu ganho indicando para os meus clientes?"', '"Primeiro, cliente com caixa em dia paga o escritório em dia e reclama menos. Sobre uma remuneração pela indicação, o Hugo conversa direto com você na reunião."'],
+      ['"Manda por e-mail."', '"Mando agora. Só para mandar o certo: vocês atendem mais ou menos quantas empresas?"'],
     ],
     whatsapp: [
-      ['Para o sócio, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a recepção da {empresa}. Ajudo escolas, academias e clínicas a receber as mensalidades em dia: lembrete com Pix no WhatsApp delas antes de vencer, e quem atrasar a nossa equipe cobra, com comissão só sobre o que for recuperado. Pensei numa parceria para os clientes do escritório. Conversamos 15 minutos? {agendar}'],
-      ['Resumo para repassar a um cliente', 'Olá! Indicação do escritório {empresa}: a Acorly ajuda a receber as mensalidades em dia. Cada cliente recebe um lembrete no WhatsApp da sua empresa antes de vencer, com o Pix, e quem atrasar a equipe Acorly cobra de forma educada, com comissão só sobre o que for recuperado. O dinheiro cai direto na sua conta. Teste grátis por 7 dias: acorly.com.br/cadastro'],
-      ['Sem resposta', 'Olá, {contato}! Passando de novo, rapidinho. Se algum cliente do escritório reclamar de inadimplência, a Acorly pode ajudar sem custo inicial. Quando quiser conversar, é só responder aqui.'],
+      ['Para o sócio, depois de falar com a recepção', 'Olá, {contato}! Tudo bem? Aqui é {vendedor}, da Acorly. Falei agora há pouco com a recepção da {empresa}. Ajudo escritórios de contabilidade a receber os honorários em dia: cada cliente recebe o lembrete com Pix no WhatsApp do escritório antes de vencer, e quem atrasar a nossa equipe cobra com educação, com comissão só sobre o que for recuperado. Te mostro em 15 minutos? {agendar}'],
+      ['Depois da ligação (resumo)', 'Olá, {contato}! Obrigado pela conversa. Como combinamos: a {empresa} cadastra os clientes e os honorários, cada um recebe o lembrete no WhatsApp do escritório antes de vencer, com o Pix, e quem atrasar a nossa equipe cobra com o nome do escritório. O pagamento cai direto na conta do escritório. Teste grátis por 7 dias: acorly.com.br/cadastro'],
+      ['Resumo para repassar a um cliente do escritório', 'Olá! Indicação do escritório {empresa}: a Acorly ajuda a receber as mensalidades em dia. Cada cliente recebe um lembrete no WhatsApp da sua empresa antes de vencer, com o Pix, e quem atrasar a equipe Acorly cobra de forma educada, com comissão só sobre o que for recuperado. O dinheiro cai direto na sua conta. Teste grátis por 7 dias: acorly.com.br/cadastro'],
+      ['Sem resposta', 'Olá, {contato}! Passando de novo, rapidinho. Se os honorários atrasados estiverem pesando, a Acorly cuida do lembrete e da cobrança sem custo inicial. Quando quiser conversar, é só responder aqui.'],
     ],
   },
 

@@ -27,9 +27,11 @@ const OBJECOES = {
     [/confia|golpe|nunca ouvi fal|quem sao voces|como (eu )?sei que/, 'Como sei que vocês'],
   ],
   CONTABILIDADE: [
-    [/nao indico|nao indicamos|nao (fazemos|faco) indicac/, 'Não indico fornecedor'],
+    [/(nao quero|nao gosto de) cobrar|relacionamento com (o )?cliente|perder (o )?cliente|constrang/, 'Não quero cobrar meu cliente'],
+    [/boleto|(ja )?(uso|usamos|temos) (um )?(sistema|software)|dominio|alterdata|questor|onvio/, 'Já uso boleto'],
     [/sem tempo|fechamento|imposto de renda|correria|agora nao/, 'Estamos sem tempo'],
-    [/o que (eu )?ganho|comissao|remunera|qual (a )?vantagem/, 'O que eu ganho'],
+    [/caro|taxa alta|nao (tenho|temos) orcamento/, 'É caro'],
+    [/o que (eu )?ganho|comissao|remunera|qual (a )?vantagem|indicar/, 'O que eu ganho'],
     [/manda (por|no|um) (whats|zap|e-?mail)|me manda (um )?material/, 'Manda por e-mail'],
   ],
   ESCOLA_CURSO: [

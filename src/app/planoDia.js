@@ -20,7 +20,7 @@ function perguntaAbertura(seg) {
     COOPERATIVA_CREDITO: 'Vocês têm carteira de crédito em atraso que a equipe não dá conta de cobrar',
     ACADEMIA: 'Todo mês tem aluno atrasando a mensalidade aí',
     SAUDE: 'Vocês parcelam tratamento direto com a clínica',
-    CONTABILIDADE: 'Vocês têm clientes que cobram mensalidade e reclamam de atraso',
+    CONTABILIDADE: 'Todo mês tem cliente atrasando os honorários aí',
   })[seg] || 'Todo mês tem família atrasando a mensalidade aí';
 }
 
@@ -64,7 +64,7 @@ export async function planoDoDia(ctx) {
     const i = porLead.get(q.id);
     add({ ...(i ? daFila(i) : { tipo: 'LEAD', id: q.id, lead_id: q.id, empresa: q.empresa, contato: q.contato, telefone: q.whatsapp }),
       motivo: q.clicou ? 'Clicou no e-mail' : `Abriu o e-mail${q.aberturas > 1 ? ` ${q.aberturas} vezes` : ''}`,
-      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre ${i?.segmento === 'CONDOMINIO' ? 'as taxas condominiais em atraso' : i?.segmento === 'COOPERATIVA_CREDITO' ? 'as parcelas de crédito em atraso' : i?.segmento === 'SAUDE' ? 'as parcelas dos tratamentos' : i?.segmento === 'CONTABILIDADE' ? 'uma parceria para os clientes do escritório' : 'receber as mensalidades em dia'}. Conseguiu dar uma olhada?"` });
+      frase: `"Oi${q.contato ? `, ${primeiro(q.contato)}` : ''}! Te mandei um e-mail sobre ${i?.segmento === 'CONDOMINIO' ? 'as taxas condominiais em atraso' : i?.segmento === 'COOPERATIVA_CREDITO' ? 'as parcelas de crédito em atraso' : i?.segmento === 'SAUDE' ? 'as parcelas dos tratamentos' : i?.segmento === 'CONTABILIDADE' ? 'receber os honorários em dia' : 'receber as mensalidades em dia'}. Conseguiu dar uma olhada?"` });
   }
 
   // 4. WhatsApp: conversas com a equipe em que o cliente escreveu por último
