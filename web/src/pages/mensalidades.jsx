@@ -22,7 +22,8 @@ const CAMPOS_CLIENTE = [
   { nome: 'descricao', rotulo: 'Descrição', full: true, placeholder: 'Ex.: Mensalidade - Ana (5º ano)', padrao: 'Mensalidade', ajuda: 'Aparece na mensagem para o cliente. Não escreva procedimentos de saúde: nesses casos o lembrete mostra só "Parcela do tratamento".' },
   { nome: 'valor_centavos', rotulo: 'Valor', tipo: 'dinheiro', obrigatorio: true },
   { nome: 'tipo', rotulo: 'Cobrança', tipo: 'select', opcoes: [{ valor: 'RECORRENTE', rotulo: 'Todo mês' }, { valor: 'TRIMESTRAL', rotulo: 'A cada 3 meses (trimestral)' }, { valor: 'SEMESTRAL', rotulo: 'A cada 6 meses (semestral)' }, { valor: 'ANUAL', rotulo: 'Uma vez por ano (anual)' }, { valor: 'AVULSA', rotulo: 'Uma vez só' }], padrao: 'RECORRENTE', semVazio: true },
-  { nome: 'dia_vencimento', rotulo: 'Dia do vencimento (1 a 28)', tipo: 'numero', mostrarSe: (v) => v.tipo !== 'AVULSA' },
+  { nome: 'dia_vencimento', rotulo: 'Dia do vencimento (1 a 31)', tipo: 'numero', mostrarSe: (v) => v.tipo !== 'AVULSA', ajuda: 'Em meses mais curtos, vence no último dia do mês.' },
+  { nome: 'num_parcelas', rotulo: 'Número de parcelas (opcional)', tipo: 'numero', mostrarSe: (v) => v.tipo !== 'AVULSA', ajuda: 'Ex.: 18 para um tratamento em 18x. A mensagem mostra "parcela 3/18" e a cobrança para sozinha no fim. Deixe vazio para cobrar sem data para acabar.' },
   { nome: 'vencimento', rotulo: 'Vencimento', tipo: 'data', mostrarSe: (v) => v.tipo === 'AVULSA' },
 ];
 
@@ -130,7 +131,7 @@ function LembretesManuais({ p, aoMudar }) {
       <p className="small muted" style={{ margin: 0 }}>Toque em "Enviar" e o WhatsApp abre com a mensagem e o link de pagamento prontos: é só apertar enviar. Depois da assinatura, a equipe Acorly implanta o WhatsApp oficial da sua empresa em até 7 dias e estes lembretes passam a sair sozinhos.</p>
       {lista.map((m) => (
         <div key={m.id} className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
-          <span className="small">{feitos[m.id] ? '✓ ' : ''}<strong>{m.nome}</strong> · {brl(m.valor_centavos)} · {m.status === 'ATRASADA' ? `venceu em ${data(m.vencimento)}` : `vence em ${data(m.vencimento)}`}</span>
+          <span className="small">{feitos[m.id] ? '✓ ' : ''}<strong>{m.nome}</strong> · {m.cobrancas > 1 ? `${m.cobrancas} cobranças, ` : ''}{brl(m.valor_centavos)} · {m.status === 'ATRASADA' ? `venceu em ${data(m.vencimento)}` : `vence em ${data(m.vencimento)}`}</span>
           <button className={`btn sm ${feitos[m.id] ? '' : 'prim'}`} onClick={() => enviar(m)}>{feitos[m.id] ? 'Enviar de novo' : 'Enviar'}</button>
         </div>
       ))}
@@ -228,6 +229,7 @@ const ALIAS = {
   dia_vencimento: ['dia_vencimento', 'dia_do_vencimento', 'dia', 'vence_dia'],
   vencimento: ['vencimento', 'data_vencimento', 'data_de_vencimento'],
   periodicidade: ['periodicidade', 'frequencia', 'plano_periodo', 'recorrencia'],
+  parcelas: ['parcelas', 'num_parcelas', 'numero_de_parcelas', 'qtd_parcelas', 'quantidade_de_parcelas'],
 };
 const achar = (l, campo) => { for (const k of ALIAS[campo]) if (l[k] !== undefined && String(l[k]).trim() !== '') return String(l[k]).trim(); return ''; };
 function dataISO(v) {
@@ -248,7 +250,7 @@ export function linhasMensalidades(linhas) {
     return {
       linha: i + 2, nome: achar(l, 'nome'), cpf_cnpj: achar(l, 'cpf_cnpj'), whatsapp: achar(l, 'whatsapp'), email: achar(l, 'email'), descricao: descricao || 'Mensalidade',
       valor_centavos: Number.isFinite(valor) ? valor : null,
-      ...(dia ? { dia_vencimento: Number(dia), periodicidade_meses: periodoDaPlanilha(achar(l, 'periodicidade')) } : venc ? { vencimento: dataISO(venc) } : {}),
+      ...(dia ? { dia_vencimento: Number(dia), periodicidade_meses: periodoDaPlanilha(achar(l, 'periodicidade')), ...(/^\d+$/.test(achar(l, 'parcelas')) ? { num_parcelas: Number(achar(l, 'parcelas')) } : {}) } : venc ? { vencimento: dataISO(venc) } : {}),
     };
   });
 }
@@ -280,7 +282,7 @@ function Clientes({ rec, aoMudar }) {
           <a className="btn" href={`data:text/csv;charset=utf-8,${encodeURIComponent('responsavel;cpf;whatsapp;email;aluno;valor;dia_vencimento\nMaria Souza;123.456.789-09;(71) 98888-7777;maria@email.com;Ana Souza - 5º ano;850,00;10\n')}`} download="modelo-mensalidades-acorly.csv">Baixar modelo</a>
           {importando && <Spinner />}
         </div>
-        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor, dia do vencimento (cobrança recorrente) ou data de vencimento (uma vez só) e, se quiser, periodicidade (mensal, trimestral, semestral ou anual). Pode enviar a mesma planilha de novo: o que já está cadastrado não é duplicado. Cada cliente conta no limite de clientes cadastrados do seu plano.</p>
+        <p className="small muted">Colunas reconhecidas: responsável, CPF, WhatsApp (ou celular), e-mail, aluno/descrição, valor, dia do vencimento (cobrança recorrente) ou data de vencimento (uma vez só) e, se quiser, periodicidade (mensal, trimestral, semestral ou anual) e número de parcelas. Pode enviar a mesma planilha de novo: o que já está cadastrado não é duplicado. Cada cliente conta no limite de clientes cadastrados do seu plano.</p>
         {resultado && <div className={`aviso ${resultado.erros.length || resultado.limite ? 'alerta' : 'ok'}`}>{resultado.importadas} importado(s).{resultado.ja_existiam ? ` ${resultado.ja_existiam} já existiam (não duplicadas).` : ''}{resultado.limite && <> {resultado.limite}</>}{resultado.erros.length > 0 && <> {resultado.erros.length} com erro: {resultado.erros.slice(0, 5).map((e) => `linha ${e.linha}: ${e.erro}`).join(' · ')}{resultado.erros.length > 5 ? '…' : ''}</>}</div>}
       </div>
       <Tabela acao="listarContratosMensalidade" recarregar={rec}
@@ -288,7 +290,7 @@ function Clientes({ rec, aoMudar }) {
         colunas={[
           { titulo: 'Responsável', render: (k) => <><div>{k.devedor_nome}</div><div className="small muted">{k.descricao}</div></> },
           { titulo: 'Valor', num: true, render: (k) => brl(k.valor_centavos) },
-          { titulo: 'Vencimento', render: (k) => `dia ${k.dia_vencimento}, ${NOME_PERIODO[k.periodicidade_meses || 1] || 'todo mês'}` },
+          { titulo: 'Vencimento', render: (k) => `dia ${k.dia_vencimento}, ${NOME_PERIODO[k.periodicidade_meses || 1] || 'todo mês'}${k.total_parcelas ? ` · ${k.total_parcelas} parcelas` : ''}` },
           { titulo: 'Situação', render: (k) => <Badge status={k.status === 'ATIVO' ? 'ATIVA' : 'CANCELADA'}>{k.status === 'ATIVO' ? 'Ativa' : 'Encerrada'}</Badge> },
           { titulo: '', render: (k) => k.status === 'ATIVO' && <button className="btn sm" onClick={async () => { if (await confirmar({ titulo: 'Encerrar mensalidade?', mensagem: `${k.devedor_nome}: as próximas mensalidades deixam de ser geradas. As já vencidas continuam.` })) { await executar('encerrarContratoMensalidade', { contrato_id: k.id }, 'Mensalidade encerrada'); aoMudar(); } }}>Encerrar</button> },
         ]} />
@@ -296,7 +298,7 @@ function Clientes({ rec, aoMudar }) {
         <FormModal titulo="Cadastrar cliente" grande campos={CAMPOS_CLIENTE} inicial={{ tipo: 'RECORRENTE', descricao: 'Mensalidade', dia_vencimento: '10' }} onClose={() => setNovo(false)}
           onSubmit={async (v) => {
             const { tipo, ...d } = v;
-            if (tipo === 'AVULSA') delete d.dia_vencimento; else { delete d.vencimento; d.periodicidade_meses = PERIODO[tipo] || 1; }
+            if (tipo === 'AVULSA') { delete d.dia_vencimento; delete d.num_parcelas; } else { delete d.vencimento; d.periodicidade_meses = PERIODO[tipo] || 1; if (d.num_parcelas === '' || d.num_parcelas === undefined || d.num_parcelas === null) delete d.num_parcelas; else d.num_parcelas = Number(d.num_parcelas); }
             const r = await executar('salvarClienteMensalidade', d, 'Cliente cadastrado'); setNovo(false); aoMudar(); await perguntar(r.em_atraso, r.mensalidade?.valor_centavos);
           }} />
       )}

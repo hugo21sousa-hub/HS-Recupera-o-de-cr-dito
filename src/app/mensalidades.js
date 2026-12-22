@@ -33,6 +33,13 @@ const hojeDe = (ctx) => new Date(ctx.now().getTime() - 3 * 3600e3).toISOString()
 const somaDias = (iso, d) => new Date(Date.parse(`${iso}T12:00:00Z`) + d * 864e5).toISOString().slice(0, 10);
 const dataBR = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'tudo bem';
+/** Como cumprimentar quem paga: pessoa física pelo primeiro nome; empresa (CNPJ) pelo nome, sem Ltda/ME/EIRELI. */
+export function saudacao(devedor) {
+  const nome = String(devedor?.nome || '').trim();
+  const pj = devedor?.tipo_pessoa === 'PJ' || somenteDigitos(devedor?.cpf_cnpj).length === 14;
+  if (!pj) return primeiroNome(nome);
+  return nome.replace(/[\s,.-]+(ltda|me|epp|eireli|s\/?a|sa|mei|limitada)\.?$/i, '').trim() || nome || 'tudo bem';
+}
 const nomeEmpresa = (e) => e?.nome_fantasia || e?.razao_social || 'sua escola';
 const novoToken = () => { const b = new Uint8Array(18); globalThis.crypto.getRandomValues(b); return [...b].map((x) => x.toString(36).padStart(2, '0')).join('').slice(0, 24); };
 // ---------------- Texto que o cliente final lê ----------------
@@ -106,7 +113,7 @@ export async function gerarMensalidades(ctx, { empresa_id = null } = {}) {
       const [a, m] = comp.split('-').map(Number);
       await ctx.db.Mensalidade.create({
         empresa_id: k.empresa_id, devedor_id: k.devedor_id, contrato_id: k.id, competencia: comp,
-        descricao: `${k.descricao || 'Mensalidade'} (${MESES[m - 1]}/${a})`, valor_centavos: k.valor_centavos, vencimento: venc,
+        descricao: `${k.descricao || 'Mensalidade'}${k.total_parcelas && k.primeira_competencia ? ` - parcela ${Math.floor(mesesEntre(k.primeira_competencia, comp) / (Number(k.periodicidade_meses) || 1)) + 1}/${k.total_parcelas}` : ''} (${MESES[m - 1]}/${a})`, valor_centavos: k.valor_centavos, vencimento: venc,
         status: 'A_VENCER', segurar: false, criada_em: ctx.now().toISOString(),
       });
       n++;
@@ -144,6 +151,27 @@ export async function prepararPagamento(ctx, m, { empresa = null, cfg = null } =
 }
 
 // ---------------- Lembrete ----------------
+const listaE = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
+/**
+ * Cobranças do mesmo responsável com o mesmo vencimento (ex.: irmãos) vão num lembrete só: um texto, o total
+ * e um link para a página de pagamento com cada item (e o Pix de cada um).
+ */
+async function pacoteLembrete(ctx, m, { empresa, cfg }) {
+  const doDia = (await find(ctx, 'Mensalidade', { empresa_id: m.empresa_id, devedor_id: m.devedor_id, vencimento: m.vencimento }))
+    .filter((x) => x.id === m.id || (ABERTAS.includes(x.status) && !x.enviada_acorly_em));
+  const grupo = [];
+  for (const x of doDia.sort((a, b) => (a.id < b.id ? -1 : 1))) grupo.push(await prepararPagamento(ctx, x.id === m.id ? m : x, { empresa, cfg }));
+  if (grupo.length === 1) return { grupo, oque: fraseCobranca(grupo[0], cfg), valor: grupo[0].valor_centavos, valorTexto: formatBRL(grupo[0].valor_centavos), link: grupo[0].link_pagamento };
+  let lider = grupo[0];
+  if (!lider.token_publico) lider = await ctx.db.Mensalidade.update(lider.id, { token_publico: novoToken() });
+  const nomes = [...new Set(grupo.map((x) => descricaoPublica(x, cfg)))];
+  return {
+    grupo, valor: grupo.reduce((a, x) => a + x.valor_centavos, 0), link: `${ctx.urlBase || 'https://acorly.com.br'}/pagar/${lider.token_publico}`,
+    valorTexto: `${formatBRL(grupo.reduce((a, x) => a + x.valor_centavos, 0))} no total`,
+    oque: `o pagamento de ${listaE(nomes)}${nomes.length < grupo.length ? ` (${grupo.length} cobranças)` : ''}`,
+  };
+}
+
 /** Envia o lembrete (WhatsApp; sem WhatsApp, e-mail). O envio acontece depois do COMMIT. */
 export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forcar = false } = {}) {
   empresa ||= await getById(ctx, 'Empresa', m.empresa_id);
@@ -151,36 +179,39 @@ export async function enviarLembrete(ctx, m, { empresa = null, cfg = null, forca
   if (m.lembrete_em && !forcar) return { enviado: false, motivo: 'Lembrete já enviado' };
   const devedor = await getById(ctx, 'Devedor', m.devedor_id);
   if (!devedor || devedor.nao_contatar || devedor.status !== 'ATIVO') return { enviado: false, motivo: 'Responsável pediu para não ser contatado' };
-  m = await prepararPagamento(ctx, m, { empresa, cfg });
-  const link = m.link_pagamento || `fale com a ${nomeEmpresa(empresa)}${empresa.telefone ? ` (${empresa.telefone})` : ''}`;
-  const oque = fraseCobranca(m, cfg);
-  const params = [primeiroNome(devedor.nome), nomeEmpresa(empresa), oque, dataBR(m.vencimento), formatBRL(m.valor_centavos), link];
+  const pac = await pacoteLembrete(ctx, m, { empresa, cfg });
+  m = pac.grupo.find((x) => x.id === m.id) || m;
+  const ids = pac.grupo.map((x) => x.id);
+  const marcar = (patch) => Promise.all(ids.map((id) => ctx.db.Mensalidade.update(id, patch)));
+  const link = pac.link || `fale com a ${nomeEmpresa(empresa)}${empresa.telefone ? ` (${empresa.telefone})` : ''}`;
+  const oque = pac.oque;
+  const params = [saudacao(devedor), nomeEmpresa(empresa), oque, dataBR(m.vencimento), pac.valorTexto, link];
   const fone = telefoneBR(devedor.whatsapp || devedor.telefone);
   const zap = fone && whatsappDoCliente(ctx, cfg);
   const agora = ctx.now().toISOString();
   if (zap) {
-    await ctx.db.Mensalidade.update(m.id, { lembrete_em: agora, lembrete_canal: zap.canal, lembrete_falha: null });
+    await marcar({ lembrete_em: agora, lembrete_canal: zap.canal, lembrete_falha: null });
     ctx.aposConfirmar.push(async () => {
       try {
         const id = await zap.wa.enviarModelo(fone, zap.modelo, 'pt_BR', params);
-        await ctx.db.Mensalidade.update(m.id, { mensagem_id: id });
+        await marcar({ mensagem_id: id });
       } catch (e) {
-        await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null });
+        await marcar({ lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null });
       }
     });
-    return { enviado: true, canal: zap.canal };
+    return { enviado: true, canal: zap.canal, ids };
   }
   if (emailValido(devedor.email) && ctx.email?.enviar) {
-    await ctx.db.Mensalidade.update(m.id, { lembrete_em: agora, lembrete_canal: 'EMAIL', lembrete_falha: null });
+    await marcar({ lembrete_em: agora, lembrete_canal: 'EMAIL', lembrete_falha: null });
     ctx.aposConfirmar.push(() => ctx.email.enviar({
       para: devedor.email, assunto: `${nomeEmpresa(empresa)}: ${oque} vence em ${dataBR(m.vencimento)}`, titulo: `Lembrete de pagamento - ${nomeEmpresa(empresa)}`,
-      paragrafos: [`Olá, ${primeiroNome(devedor.nome)}!`, `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}.`, 'Se já pagou, por favor desconsidere esta mensagem. Obrigado!'],
-      ...(m.link_pagamento ? { botao: { texto: 'Pagar com Pix ou boleto', url: m.link_pagamento } } : {}),
-    }).catch(async (e) => { await ctx.db.Mensalidade.update(m.id, { lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null }); }));
-    return { enviado: true, canal: 'EMAIL' };
+      paragrafos: [`Olá, ${saudacao(devedor)}!`, `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${pac.valorTexto}.`, 'Se já pagou, por favor desconsidere esta mensagem. Obrigado!'],
+      ...(pac.link ? { botao: { texto: 'Pagar com Pix ou boleto', url: pac.link } } : {}),
+    }).catch(async (e) => { await marcar({ lembrete_falha: String(e.message).slice(0, 300), lembrete_em: null }); }));
+    return { enviado: true, canal: 'EMAIL', ids };
   }
   // Sem o WhatsApp oficial (teste grátis ou implantação em andamento): não é falha; o lembrete fica na lista para a empresa mandar pelo próprio WhatsApp
-  if (fone) return { enviado: false, motivo: 'Envie pelo seu WhatsApp: o lembrete está na lista "Lembretes para enviar pelo seu WhatsApp", no painel de Mensalidades', manual: true };
+  if (fone) return { enviado: false, ids, motivo: 'Envie pelo seu WhatsApp: o lembrete está na lista "Lembretes para enviar pelo seu WhatsApp", no painel de Mensalidades', manual: true };
   await ctx.db.Mensalidade.update(m.id, { lembrete_falha: 'Responsável sem WhatsApp válido e sem e-mail' });
   return { enviado: false, motivo: 'Sem WhatsApp nem e-mail para enviar' };
 }
@@ -193,19 +224,20 @@ export async function lembreteManual(ctx, m) {
   exigir(devedor && !devedor.nao_contatar && devedor.status === 'ATIVO', 'Este responsável pediu para não ser contatado');
   const fone = telefoneBR(devedor.whatsapp || devedor.telefone);
   exigir(fone, 'Cadastre o WhatsApp deste responsável para enviar o lembrete');
-  m = await prepararPagamento(ctx, m, { empresa, cfg });
-  const oque = fraseCobranca(m, cfg);
+  const pac = await pacoteLembrete(ctx, m, { empresa, cfg });
+  m = pac.grupo.find((x) => x.id === m.id) || m;
+  const oque = pac.oque;
   const vencida = m.vencimento < hojeDe(ctx);
   const texto = [
-    `Olá, ${primeiroNome(devedor.nome)}! Aqui é da ${nomeEmpresa(empresa)}.`,
+    `Olá, ${saudacao(devedor)}! Aqui é da ${nomeEmpresa(empresa)}.`,
     vencida
-      ? `Passando para lembrar que ${oque}, que venceu em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}, ainda está em aberto.`
-      : `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${formatBRL(m.valor_centavos)}.`,
-    m.link_pagamento ? `Para pagar com Pix ou boleto: ${m.link_pagamento}` : '',
+      ? `Passando para lembrar que ${oque}, que venceu em ${dataBR(m.vencimento)}, no valor de ${pac.valorTexto}, ainda está em aberto.`
+      : `Passando para lembrar que ${oque} vence em ${dataBR(m.vencimento)}, no valor de ${pac.valorTexto}.`,
+    pac.link ? `Para pagar com Pix ou boleto: ${pac.link}` : '',
     'Se já pagou, por favor desconsidere. Obrigado!',
   ].filter(Boolean).join('\n\n');
-  await ctx.db.Mensalidade.update(m.id, { lembrete_em: ctx.now().toISOString(), lembrete_canal: 'MANUAL', lembrete_falha: null });
-  return { texto, telefone: fone, url: `https://wa.me/${fone}?text=${encodeURIComponent(texto)}` };
+  for (const x of pac.grupo) await ctx.db.Mensalidade.update(x.id, { lembrete_em: ctx.now().toISOString(), lembrete_canal: 'MANUAL', lembrete_falha: null });
+  return { cobrancas: pac.grupo.length, texto, telefone: fone, url: `https://wa.me/${fone}?text=${encodeURIComponent(texto)}` };
 }
 
 // ---------------- Baixa ----------------
@@ -289,11 +321,14 @@ export async function rodarMensalidades(ctx) {
     return cache.get(empresa_id);
   };
   const resumo = new Map();
+  const jaLembradas = new Set();
   for (const m of (await find(ctx, 'Mensalidade', {})).filter((x) => ABERTAS.includes(x.status))) {
     const { empresa, cfg } = await dados(m.empresa_id);
     if (!cfg?.mens_ativo || !empresa || ['CANCELADA', 'SUSPENSA'].includes(empresa.status)) continue;
-    if (m.status === 'A_VENCER' && !m.lembrete_em && hoje >= somaDias(m.vencimento, -diasAntes(cfg)) && hoje <= m.vencimento) {
-      if ((await enviarLembrete(ctx, m, { empresa, cfg })).enviado) r.lembretes++;
+    if (m.status === 'A_VENCER' && !m.lembrete_em && !jaLembradas.has(m.id) && hoje >= somaDias(m.vencimento, -diasAntes(cfg)) && hoje <= m.vencimento) {
+      const e = await enviarLembrete(ctx, m, { empresa, cfg });
+      for (const id of e.ids || []) jaLembradas.add(id); // irmãos já foram no mesmo lembrete
+      if (e.enviado) r.lembretes++;
     }
     if (m.status === 'A_VENCER' && m.vencimento < hoje) {
       await ctx.db.Mensalidade.update(m.id, { status: 'ATRASADA' });
@@ -363,8 +398,14 @@ export async function mensalidadePublica(ctx, token) {
   const empresa = await getById(ctx, 'Empresa', m.empresa_id);
   const situacao = m.status === 'PAGA' ? 'PAGA' : m.status === 'CANCELADA' ? 'CANCELADA' : m.status === 'COM_ACORLY' ? 'EXPIRADA' : 'ABERTA';
   const cnpj = String(empresa.cnpj || '').replace(/\D/g, '').length === 14 ? String(empresa.cnpj).replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : null;
+  const cfgPub = await configDe(ctx, m.empresa_id);
+  // cobranças do mesmo responsável no mesmo vencimento (ex.: irmãos): a página mostra todas, cada uma com o seu Pix
+  const doDia = situacao !== 'ABERTA' ? [] : (await find(ctx, 'Mensalidade', { empresa_id: m.empresa_id, devedor_id: m.devedor_id, vencimento: m.vencimento }))
+    .filter((x) => ABERTAS.includes(x.status) && !x.enviada_acorly_em).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const itens = doDia.length > 1 ? doDia.map((x) => ({ descricao: descricaoPublica(x, cfgPub), valor_centavos: x.valor_centavos, pix_copia_cola: x.forma === 'PIX_CHAVE' ? x.pix_copia_cola || null : null, link: x.forma === 'ASAAS' ? x.link_pagamento || null : null })) : null;
   return {
-    credor: nomeEmpresa(empresa), razao_social: empresa.razao_social, cnpj, descricao: descricaoPublica(m, await configDe(ctx, m.empresa_id)), valor_centavos: m.valor_centavos, valor_original_centavos: m.valor_centavos,
+    itens, total_centavos: itens ? itens.reduce((a, x) => a + x.valor_centavos, 0) : null,
+    credor: nomeEmpresa(empresa), razao_social: empresa.razao_social, cnpj, descricao: descricaoPublica(m, cfgPub), valor_centavos: m.valor_centavos, valor_original_centavos: m.valor_centavos,
     vencimento: m.vencimento, situacao, pix_copia_cola: situacao === 'ABERTA' ? m.pix_copia_cola : null, linha_digitavel: null, txid: m.txid || null, contato: empresa.telefone || empresa.email || null,
   };
 }
@@ -372,7 +413,7 @@ export async function mensalidadePublica(ctx, token) {
 // ---------------- Ações ----------------
 const CAMPOS_CLIENTE = ['nome', 'cpf_cnpj', 'whatsapp', 'telefone', 'email'];
 function validarValor(v) { exigir(Number.isSafeInteger(v) && v > 0 && v <= 100_000_000, 'Valor da mensalidade inválido'); }
-function validarDia(d) { exigir(Number.isInteger(d) && d >= 1 && d <= 28, 'Dia do vencimento deve ser de 1 a 28'); }
+function validarDia(d) { exigir(Number.isInteger(d) && d >= 1 && d <= 31, 'Dia do vencimento deve ser de 1 a 31 (em meses mais curtos, vence no último dia)'); }
 
 async function salvarClienteMensalidade(ctx, empresa_id, input) {
   const doc = somenteDigitos(input.cpf_cnpj);
@@ -387,7 +428,7 @@ async function salvarClienteMensalidade(ctx, empresa_id, input) {
 }
 
 const normTexto = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-async function criarContrato(ctx, empresa_id, devedor_id, { descricao, valor_centavos, dia_vencimento, inicio, fim, periodicidade_meses }) {
+async function criarContrato(ctx, empresa_id, devedor_id, { descricao, valor_centavos, dia_vencimento, inicio, fim, periodicidade_meses, num_parcelas }) {
   validarValor(valor_centavos); validarDia(dia_vencimento);
   const per = Number(periodicidade_meses) || 1;
   exigir(PERIODICIDADES[per], 'Periodicidade inválida: use 1 (mensal), 2, 3 (trimestral), 6 (semestral) ou 12 (anual)');
@@ -402,7 +443,12 @@ async function criarContrato(ctx, empresa_id, devedor_id, { descricao, valor_cen
   const ini = inicio || hoje;
   const mesIni = ini.slice(0, 7);
   const primeira = vencimentoNoMes(mesIni, dia_vencimento) >= ini ? mesIni : proximoMes(mesIni);
-  return criar(ctx, 'ContratoMensalidade', { empresa_id, devedor_id, descricao: desc, valor_centavos, dia_vencimento, inicio: ini, fim: fim || null, periodicidade_meses: per, primeira_competencia: primeira, status: 'ATIVO', criado_em: ctx.now().toISOString() });
+  // número de parcelas: calcula sozinho a data da última
+  const total = num_parcelas === undefined || num_parcelas === null || num_parcelas === '' ? null : Number(num_parcelas);
+  if (total !== null) exigir(Number.isInteger(total) && total >= 1 && total <= 240, 'Número de parcelas: de 1 a 240');
+  let ultima = fim || null;
+  if (total) { let comp = primeira; for (let i = 1; i < total; i++) for (let j = 0; j < per; j++) comp = proximoMes(comp); ultima = vencimentoNoMes(comp, dia_vencimento); }
+  return criar(ctx, 'ContratoMensalidade', { empresa_id, devedor_id, descricao: desc, valor_centavos, dia_vencimento, inicio: ini, fim: ultima, periodicidade_meses: per, primeira_competencia: primeira, total_parcelas: total, status: 'ATIVO', criado_em: ctx.now().toISOString() });
 }
 
 async function criarAvulsa(ctx, empresa_id, devedor_id, { descricao, valor_centavos, vencimento }) {
@@ -472,11 +518,14 @@ export const actions = {
           const limite = somaDias(hoje, diasAntes(cfg));
           const xs = todas.filter((m) => ['A_VENCER', 'ATRASADA'].includes(m.status) && !m.enviada_acorly_em && m.vencimento <= limite && m.vencimento >= somaDias(hoje, -30) && (!m.lembrete_em || m.lembrete_canal !== 'MANUAL'))
             .sort((x, y) => x.vencimento.localeCompare(y.vencimento)).slice(0, 50);
-          const out = [];
+          const out = []; const juntos = new Map();
           for (const m of xs) {
+            const chave = `${m.devedor_id}|${m.vencimento}`;
+            if (juntos.has(chave)) { const g = juntos.get(chave); g.valor_centavos += m.valor_centavos; g.cobrancas++; continue; }
             const d = await getById(ctx, 'Devedor', m.devedor_id);
             if (!d || d.nao_contatar || d.status !== 'ATIVO' || !telefoneBR(d.whatsapp || d.telefone)) continue;
-            out.push({ id: m.id, nome: d.nome, vencimento: m.vencimento, valor_centavos: m.valor_centavos, status: m.status, descricao: m.descricao || '' });
+            const item = { id: m.id, nome: d.nome, vencimento: m.vencimento, valor_centavos: m.valor_centavos, status: m.status, descricao: m.descricao || '', cobrancas: 1 };
+            juntos.set(chave, item); out.push(item);
           }
           return out;
         })(),

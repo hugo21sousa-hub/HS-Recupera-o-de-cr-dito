@@ -398,3 +398,40 @@ test('plano trimestral gera cobrança a cada 3 meses, não todo mês', async () 
   assert.ok(meses.length >= 2, meses.join(','));
   await t.falha(A.adm, 'salvarClienteMensalidade', { nome: 'X', whatsapp: '71988880023', valor_centavos: 100, dia_vencimento: 5, periodicidade_meses: 5 }, 422);
 });
+
+test('irmãos: o mesmo responsável recebe um lembrete só, com o total e um link para pagar cada item', async () => {
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'configurarMensalidades', { ativo: true });
+  const base = { nome: 'Ana Souza', cpf_cnpj: cpf(81), whatsapp: '71988880001', dia_vencimento: 15 };
+  await t.ok(A.adm, 'salvarClienteMensalidade', { ...base, descricao: 'Mensalidade - Lucas', valor_centavos: 98000 });
+  await t.ok(A.adm, 'salvarClienteMensalidade', { ...base, descricao: 'Mensalidade - Júlia', valor_centavos: 90000 });
+  const zap = zapFalso();
+  assert.equal((await rodar(t, '2026-11-13T14:00:00Z', doCliente(zap))).lembretes, 1);
+  assert.equal(zap.enviados.length, 1);
+  const p = zap.enviados[0].params;
+  assert.match(p[2], /Lucas.*Júlia|Júlia.*Lucas/);
+  assert.equal(p[4].replace(/\s/g, ' '), 'R$ 1.880,00 no total');
+  const ms = await t.db.Mensalidade.filter({ empresa_id: A.empresa.id, vencimento: '2026-11-15' });
+  assert.ok(ms.every((m) => m.lembrete_em));
+  const lider = ms.find((m) => p[5].endsWith(m.token_publico));
+  const pub = await mensalidadePublica({ db: t.db, now: () => new Date('2026-11-13T14:00:00Z') }, lider.token_publico);
+  assert.equal(pub.itens.length, 2);
+  assert.equal(pub.total_centavos, 188000);
+  assert.ok(pub.itens.every((i) => /^000201/.test(i.pix_copia_cola)));
+});
+
+test('pagador empresa (CNPJ) é cumprimentado pelo nome; dia 31 vence no último dia do mês; parcelas numeradas param no fim', async () => {
+  const { saudacao } = await import('../src/app/mensalidades.js');
+  assert.equal(saudacao({ nome: 'Salão Beleza Pura ME', cpf_cnpj: '61186680000174' }), 'Salão Beleza Pura');
+  assert.equal(saudacao({ nome: 'Mercadinho Bom Preço Ltda', tipo_pessoa: 'PJ' }), 'Mercadinho Bom Preço');
+  assert.equal(saudacao({ nome: 'Maria Souza', cpf_cnpj: '12345678909' }), 'Maria');
+  assert.equal(vencimentoNoMes('2027-02', 31), '2027-02-28');
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Helena Prado', whatsapp: '71988880031', descricao: 'Pilates', valor_centavos: 38000, dia_vencimento: 31 });
+  await t.falha(A.adm, 'salvarClienteMensalidade', { nome: 'X', whatsapp: '71988880032', descricao: 'Y', valor_centavos: 100, dia_vencimento: 32 }, 422);
+  const { contrato } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Joana Freitas', cpf_cnpj: cpf(82), whatsapp: '71988880041', descricao: 'Aparelho ortodôntico', valor_centavos: 18000, dia_vencimento: 12, num_parcelas: 3 });
+  assert.equal(contrato.total_parcelas, 3);
+  for (const dia of ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01']) await rodar(t, `${dia}T14:00:00Z`);
+  const ms = (await t.db.Mensalidade.filter({ contrato_id: contrato.id })).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+  assert.deepEqual(ms.map((m) => m.descricao.replace(/ \(.*\)$/, '')), ['Aparelho ortodôntico - parcela 1/3', 'Aparelho ortodôntico - parcela 2/3', 'Aparelho ortodôntico - parcela 3/3']);
+});
