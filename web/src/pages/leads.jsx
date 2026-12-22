@@ -625,6 +625,7 @@ function SdrAutomatico() {
 
 function Campanhas({ onMudou }) {
   const { data, carregando, recarregar } = useApi('listarCampanhas', {});
+  const [recomecar, setRecomecar] = useState(null);
   const [nova, setNova] = useState(false);
   const [ver, setVer] = useState(null);
   const { executar, enviando } = useExecutar();
@@ -659,6 +660,7 @@ function Campanhas({ onMudou }) {
                   {c.status === 'ATIVA' && c.pendentes > 0 && <button className="btn sm" disabled={enviando} onClick={() => acao('enviarLoteCampanha', { id: c.id }, 'Lote enviado')}>Enviar próximo lote</button>}
                   {c.status === 'ATIVA' && <button className="btn sm" disabled={enviando} onClick={() => acao('alterarCampanha', { id: c.id, acao: 'pausar' }, 'Campanha pausada')}>Pausar</button>}
                   {c.status === 'PAUSADA' && <button className="btn sm" disabled={enviando} onClick={() => acao('alterarCampanha', { id: c.id, acao: 'retomar' }, 'Campanha retomada')}>Retomar</button>}
+                  {['CONCLUIDA', 'CANCELADA'].includes(c.status) && <button className="btn sm" disabled={enviando} onClick={() => setRecomecar(c)}>Recomeçar</button>}
                   {c.status === 'CANCELADA' && <button className="btn sm" disabled={enviando} onClick={() => { if (window.confirm(`Reativar a campanha "${c.nome}"? Ela volta para a fila e envia só para quem ainda não recebeu; quem já recebeu não recebe de novo.`)) acao('alterarCampanha', { id: c.id, acao: 'reativar' }, 'Campanha reativada'); }}>Reativar</button>}
                   {['ATIVA', 'PAUSADA', 'AGUARDANDO'].includes(c.status) && <button className="btn sm" disabled={enviando} onClick={() => { if (window.confirm(`Cancelar a campanha "${c.nome}"? Os ${c.pendentes} e-mail(s) que ainda estão na fila não serão enviados.`)) acao('alterarCampanha', { id: c.id, acao: 'cancelar' }, 'Campanha cancelada'); }}>Cancelar</button>}
                 </div></td>
@@ -669,6 +671,7 @@ function Campanhas({ onMudou }) {
       ) : <Vazio titulo="Nenhuma campanha ainda">Clique em "Nova campanha" e envie uma planilha (CSV ou Excel) com os e-mails das empresas.</Vazio>}
       {nova && <NovaCampanha onClose={() => setNova(false)} onCriada={() => { setNova(false); recarregar(); onMudou(); }} />}
       {ver && <DestinatariosCampanha c={ver} onClose={() => setVer(null)} />}
+      {recomecar && <RecomecarCampanha c={recomecar} onClose={() => setRecomecar(null)} onFeito={() => { setRecomecar(null); recarregar(); onMudou(); }} />}
     </div>
   );
 }
@@ -750,6 +753,40 @@ function NovaCampanha({ onClose, onCriada }) {
           </>
         )}
         <span className="small muted">Use listas próprias (contatos públicos de empresas, Lista do dia, parceiros). Listas compradas trazem e-mails pessoais e armadilhas de spam e podem bloquear o domínio. Todo e-mail sai com a identificação da HS e o link "não quero mais receber".</span>
+      </div>
+    </Modal>
+  );
+}
+
+/** Recomeçar uma campanha concluída: nova campanha com a mesma lista, de preferência com outro modelo (ex.: retorno). */
+function RecomecarCampanha({ c, onClose, onFeito }) {
+  const modelos = useApi('listarModelosComerciais', {});
+  const ativos = (modelos.data || []).filter((m) => m.ativo !== false);
+  const [modeloId, setModeloId] = useState('');
+  const [nome, setNome] = useState(`${c.nome} (recomeço)`);
+  const [previa, setPrevia] = useState(null);
+  const { executar, enviando } = useExecutar();
+  const toast = useToast();
+  useEffect(() => { if (!modeloId && ativos.length) setModeloId((ativos.find((m) => /^Retorno/.test(m.nome)) || ativos.find((m) => m.id === c.modelo_id) || ativos[0]).id); }, [ativos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!modeloId) return; setPrevia(null); hs('recomecarCampanha', { id: c.id, modelo_id: modeloId, previa: true }).then(setPrevia).catch((e) => { setPrevia({ erro: e.message }); }); }, [modeloId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recomecar = async () => {
+    const r = await executar('recomecarCampanha', { id: c.id, modelo_id: modeloId, nome }, null);
+    toast.ok(r.aguardando ? `Campanha criada com ${r.na_fila} contato(s). Ela entra na fila (${r.posicao}º).` : `Campanha recomeçada com ${r.na_fila} contato(s). ${r.enviados_agora} enviado(s) agora; o resto sai aos poucos.`);
+    onFeito();
+  };
+  return (
+    <Modal titulo={`Recomeçar: ${c.nome}`} onClose={onClose} rodape={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn prim" disabled={enviando || !previa || previa.erro || !previa.validos} onClick={recomecar}>Recomeçar com {previa?.validos || 0} contato(s)</button></>}>
+      <div className="stack">
+        <p className="small muted" style={{ margin: 0 }}>Cria uma campanha nova com a mesma lista. Quem já recebeu este e-mail costuma responder melhor a uma mensagem diferente, por isso o modelo de retorno vem sugerido.</p>
+        <div className="campo"><label>Nome da nova campanha</label><input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={120} /></div>
+        <div className="campo"><label>Modelo de e-mail</label><select value={modeloId} onChange={(e) => setModeloId(e.target.value)}>{ativos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></div>
+        {!previa ? <Carregando /> : previa.erro ? <div className="aviso alerta small">{previa.erro}</div> : (
+          <>
+            <div className={`aviso ${previa.validos ? 'ok' : 'alerta'} small`}><strong>{previa.validos}</strong> contato(s) vão receber. {previa.total_ignorados ? `${previa.total_ignorados} ficam de fora.` : ''}</div>
+            {previa.recentes > 0 && <div className="aviso small">{previa.recentes} contato(s) receberam e-mail da Acorly nos últimos {previa.dias_sem_repetir} dias (contando os acompanhamentos automáticos) e ficam de fora agora, para o seu domínio não cair no spam. Recomece depois desse prazo para incluir todos.</div>}
+            {previa.ignorados?.length > 0 && <details className="small"><summary>Ver quem fica de fora</summary><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{previa.ignorados.slice(0, 50).map((x) => <li key={x.email}>{x.email}: {x.motivo}</li>)}</ul></details>}
+          </>
+        )}
       </div>
     </Modal>
   );

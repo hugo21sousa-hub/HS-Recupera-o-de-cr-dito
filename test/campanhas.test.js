@@ -177,3 +177,28 @@ test('e-mail comercial: no HTML a assinatura em texto dá lugar à imagem; no te
   const semImagem = renderizarEmailComercial({ corpo, urlBase: '', rodape: 'HS' });
   assert.match(semImagem.html, /Abraço/, 'sem endereço do site (sem imagem), a assinatura em texto fica');
 });
+
+test('recomeçar campanha concluída: nova campanha com a mesma lista, sem quem saiu ou recebeu há menos de 30 dias', async () => {
+  const t = await base();
+  const modelos = await t.ok(S, 'listarModelosComerciais', {});
+  const modelo = modelos[0] || modelos.itens?.[0];
+  const contatos = [1, 2, 3].map((i) => ({ email: `contato${i}@escola${i}.com.br`, empresa: `Escola ${i}` }));
+  const c = await t.ok(S, 'criarCampanha', { nome: 'Original', modelo_id: modelo.id, contatos });
+  await processarCampanhas(sys(t));
+  const lista = (await t.ok(S, 'listarCampanhas')).itens.find((x) => x.id === c.id);
+  assert.equal(lista.status, 'CONCLUIDA');
+  // logo depois: todos receberam há menos de 30 dias
+  const p1 = await t.ok(S, 'recomecarCampanha', { id: c.id, previa: true });
+  assert.equal(p1.validos, 0);
+  assert.equal(p1.recentes, 3);
+  assert.match((await t.falha(S, 'recomecarCampanha', { id: c.id }, 422)).error, /30 dias/);
+  // 31 dias depois, com um que pediu para sair
+  await t.db.EnvioComercial.filter({}).then((es) => Promise.all(es.map((e) => t.db.EnvioComercial.update(e.id, { enviado_em: '2020-01-01T00:00:00Z' }))));
+  const l = (await t.db.Lead.filter({ email: 'contato2@escola2.com.br' }))[0];
+  if (l) await t.db.Lead.update(l.id, { nao_receber_comercial: true });
+  const p2 = await t.ok(S, 'recomecarCampanha', { id: c.id, previa: true });
+  assert.equal(p2.validos, l ? 2 : 3);
+  const r = await t.ok(S, 'recomecarCampanha', { id: c.id });
+  assert.equal(r.na_fila, l ? 2 : 3);
+  assert.ok((await t.ok(S, 'listarCampanhas')).itens.some((x) => x.nome === 'Original (recomeço)'));
+});

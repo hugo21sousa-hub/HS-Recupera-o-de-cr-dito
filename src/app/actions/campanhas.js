@@ -134,6 +134,24 @@ async function resumo(ctx, c) {
   return { ...c, corpo: undefined, posicao_fila: null, enviados: conta('ENVIADO'), pendentes: pend, falhas: conta('FALHA'), ignorados: conta('IGNORADO'), sairam, dias_restantes: Math.ceil(pend / LIMITE_DIARIO_COMERCIAL) };
 }
 
+
+/** Cria a campanha com a lista já conferida e envia o primeiro lote (se não houver outra na frente). */
+async function criarCampanhaInterna(ctx, input, lista) {
+  const nome = String(input.nome || '').trim().slice(0, 120);
+  exigir(nome.length >= 3, 'Dê um nome à campanha');
+  exigir(lista.validos.length, 'Nenhum contato válido para enviar');
+  const m = await modeloEscolhido(ctx, input);
+  const naFrente = (await find(ctx, 'CampanhaEmail', {})).filter((x) => EM_ABERTO.includes(x.status)).length;
+  const c = await criar(ctx, 'CampanhaEmail', {
+    nome, ...m, remetente_nome: ctx.user.nome || 'Equipe Acorly', criada_por: ctx.user.id, criada_em: ctx.now().toISOString(),
+    arquivo_nome: String(input.arquivo_nome || '').slice(0, 160), status: naFrente ? 'AGUARDANDO' : 'ATIVA', total: lista.validos.length, iniciada_em: naFrente ? null : ctx.now().toISOString(),
+  }, 'CRIAR_CAMPANHA_EMAIL');
+  let ordem = 0;
+  for (const v of lista.validos) await ctx.db.CampanhaDestinatario.create({ campanha_id: c.id, ...v, ordem: ordem++, status: 'PENDENTE', tentativas: 0 });
+  const lote = naFrente ? { enviados: 0 } : await processarCampanhas(ctx, { max: LOTE_POR_RODADA });
+  return { id: c.id, na_fila: lista.validos.length, enviados_agora: lote.enviados, aguardando: !!naFrente, posicao: naFrente + 1, ignorados: lista.ignorados.length, invalidos: lista.invalidos.length };
+}
+
 export const actions = {
   /** Confere a planilha e mostra a prévia (nada é enviado). */
   previaCampanha: {
@@ -160,22 +178,41 @@ export const actions = {
   criarCampanha: {
     perm: 'lead.gerenciar',
     async run(ctx, input) {
-      const nome = String(input.nome || '').trim().slice(0, 120);
-      exigir(nome.length >= 3, 'Dê um nome à campanha');
-      const lista = await conferirLista(ctx, input.contatos);
-      exigir(lista.validos.length, 'Nenhum contato válido para enviar');
-      const m = await modeloEscolhido(ctx, input);
-      const naFrente = (await find(ctx, 'CampanhaEmail', {})).filter((x) => EM_ABERTO.includes(x.status)).length;
-      const c = await criar(ctx, 'CampanhaEmail', {
-        nome, ...m, remetente_nome: ctx.user.nome || 'Equipe Acorly', criada_por: ctx.user.id, criada_em: ctx.now().toISOString(),
-        arquivo_nome: String(input.arquivo_nome || '').slice(0, 160), status: naFrente ? 'AGUARDANDO' : 'ATIVA', total: lista.validos.length, iniciada_em: naFrente ? null : ctx.now().toISOString(),
-      }, 'CRIAR_CAMPANHA_EMAIL');
-      let ordem = 0;
-      for (const v of lista.validos) await ctx.db.CampanhaDestinatario.create({ campanha_id: c.id, ...v, ordem: ordem++, status: 'PENDENTE', tentativas: 0 });
-      const lote = naFrente ? { enviados: 0 } : await processarCampanhas(ctx, { max: LOTE_POR_RODADA });
-      return { id: c.id, na_fila: lista.validos.length, enviados_agora: lote.enviados, aguardando: !!naFrente, posicao: naFrente + 1, ignorados: lista.ignorados.length, invalidos: lista.invalidos.length };
+      return criarCampanhaInterna(ctx, input, await conferirLista(ctx, input.contatos));
     },
   },
+
+  /**
+   * Recomeçar uma campanha concluída: cria uma campanha nova com a mesma lista (de preferência com outro modelo, como o de retorno).
+   * Ficam de fora quem pediu para sair, quem já virou cliente, recebeu o diagnóstico ou foi descartado, e quem recebeu e-mail há menos de 30 dias.
+   * Com previa: true, só mostra quantos vão receber.
+   */
+  recomecarCampanha: {
+    perm: 'lead.gerenciar',
+    async run(ctx, input) {
+      const c = await getById(ctx, 'CampanhaEmail', input.id);
+      if (!c) throw new AccessError('Campanha não encontrada', 404);
+      exigir(['CONCLUIDA', 'CANCELADA'].includes(c.status), 'Só dá para recomeçar uma campanha concluída ou cancelada');
+      const ds = (await find(ctx, 'CampanhaDestinatario', { campanha_id: c.id })).filter((d) => ['ENVIADO', 'FALHA'].includes(d.status) || (d.status === 'IGNORADO' && d.motivo === 'Campanha cancelada'));
+      const leads = await find(ctx, 'Lead', {});
+      const avancado = new Set(leads.filter((l) => ['CONVERTIDO', 'PERDIDO', 'DIAGNOSTICO_ENVIADO'].includes(l.status)).map((l) => String(l.email || '').toLowerCase()));
+      const fora = [];
+      const contatos = [];
+      ds.sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach((d, i) => {
+        if (avancado.has(d.email)) fora.push({ linha: i + 2, email: d.email, motivo: 'Já virou cliente, recebeu o diagnóstico ou foi descartado' });
+        else contatos.push({ email: d.email, nome: d.nome, empresa: d.empresa, segmento: d.segmento, whatsapp: d.whatsapp, linha: i + 2 });
+      });
+      exigir(contatos.length, 'Ninguém desta campanha pode receber de novo agora');
+      const lista = await conferirLista(ctx, contatos);
+      lista.ignorados = [...fora, ...lista.ignorados];
+      const m = await modeloEscolhido(ctx, { modelo_id: input.modelo_id || c.modelo_id, assunto: input.modelo_id ? undefined : c.assunto, corpo: input.modelo_id ? undefined : c.corpo });
+      const recentes = lista.ignorados.filter((x) => /últimos \d+ dias/.test(x.motivo)).length;
+      if (input.previa) return { validos: lista.validos.length, ignorados: lista.ignorados.slice(0, 200), total_ignorados: lista.ignorados.length, recentes, dias_sem_repetir: DIAS_SEM_REPETIR, modelo_nome: m.modelo_nome };
+      exigir(lista.validos.length, recentes ? `Todos receberam e-mail nos últimos ${DIAS_SEM_REPETIR} dias. Para proteger o seu domínio de cair no spam, recomece depois desse prazo.` : 'Nenhum contato desta campanha pode receber de novo');
+      return criarCampanhaInterna(ctx, { ...input, nome: input.nome || `${c.nome} (recomeço)`, modelo_id: input.modelo_id || c.modelo_id, arquivo_nome: c.arquivo_nome, assunto: input.modelo_id ? undefined : c.assunto, corpo: input.modelo_id ? undefined : c.corpo }, lista);
+    },
+  },
+
 
   listarCampanhas: {
     perm: 'lead.gerenciar',
