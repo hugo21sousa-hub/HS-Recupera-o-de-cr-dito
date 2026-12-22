@@ -435,3 +435,85 @@ test('pagador empresa (CNPJ) é cumprimentado pelo nome; dia 31 vence no último
   const ms = (await t.db.Mensalidade.filter({ contrato_id: contrato.id })).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   assert.deepEqual(ms.map((m) => m.descricao.replace(/ \(.*\)$/, '')), ['Aparelho ortodôntico - parcela 1/3', 'Aparelho ortodôntico - parcela 2/3', 'Aparelho ortodôntico - parcela 3/3']);
 });
+
+test('multa e juros por atraso: cálculo pro rata, configuração por empresa (desligados por padrão)', async () => {
+  const { valorComEncargos, diasAtraso } = await import('../src/core/encargos.js');
+  const regras = { multa_bps: 200, juros_mes_bps: 100 };
+  assert.equal(diasAtraso('2026-10-12', '2026-11-11'), 30);
+  assert.deepEqual(valorComEncargos(62000, '2026-10-12', '2026-11-11', regras), { valor_centavos: 63860, original_centavos: 62000, multa_centavos: 1240, juros_centavos: 620, encargos_centavos: 1860, dias_atraso: 30 });
+  assert.equal(valorComEncargos(62000, '2026-10-12', '2026-10-12', regras).valor_centavos, 62000, 'no dia do vencimento não há atraso');
+  assert.equal(valorComEncargos(62000, '2026-10-12', '2026-10-13', regras).valor_centavos, 62000 + 1240 + 21, '1 dia: multa + juros de 1/30 do mês');
+  assert.equal(valorComEncargos(62000, '2026-10-12', '2026-11-11', null).valor_centavos, 62000);
+  assert.equal(valorComEncargos(62000, '2026-10-12', '2026-11-11', { multa_bps: 200 }).valor_centavos, 63240);
+
+  const { t, A } = await preparar();
+  let painel = await t.ok(A.fin, 'painelMensalidades');
+  assert.deepEqual([painel.configuracao.multa_bps, painel.configuracao.juros_mes_bps], [0, 0]);
+  assert.match((await t.falha(A.adm, 'configurarMensalidades', { multa_bps: 2000 }, 422)).error, /Multa/);
+  assert.match((await t.falha(A.adm, 'configurarMensalidades', { juros_mes_bps: 500 }, 422)).error, /Juros/);
+  await t.falha(A.fin, 'configurarMensalidades', { multa_bps: 200 }, 403);
+  // desligado: atrasada continua no valor original
+  const { mensalidade: m0 } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Rui Teles', cpf_cnpj: cpf(71), whatsapp: '71900007777', descricao: 'Taxa condominial', valor_centavos: 62000, vencimento: '2026-10-12' });
+  assert.equal((await t.ok(A.fin, 'listarMensalidades', {})).itens.find((x) => x.id === m0.id).valor_atualizado_centavos, 62000);
+  await t.ok(A.adm, 'configurarMensalidades', { multa_bps: 200, juros_mes_bps: 100 });
+  painel = await t.ok(A.fin, 'painelMensalidades');
+  assert.deepEqual([painel.configuracao.multa_bps, painel.configuracao.juros_mes_bps], [200, 100]);
+  assert.equal((await t.ok(A.fin, 'listarMensalidades', {})).itens.find((x) => x.id === m0.id).valor_atualizado_centavos, 63860);
+});
+
+test('multa 2% e juros 1% a.m.: R$ 620 com 30 dias de atraso vira R$ 638,60 na página, no Pix e no lembrete; o extrato com R$ 638,60 dá baixa', async () => {
+  const { crc16 } = await import('../src/core/pix.js');
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'configurarMensalidades', { multa_bps: 200, juros_mes_bps: 100 });
+  const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Marta Queiroz Dias', cpf_cnpj: cpf(72), whatsapp: '71900008888', descricao: 'Taxa condominial - Apto 302', valor_centavos: 62000, vencimento: '2026-10-12' });
+  assert.equal(mensalidade.status, 'ATRASADA');
+
+  // lembrete de atraso (pelo WhatsApp da empresa) já diz o valor atualizado
+  const lem = await t.ok(A.adm, 'lembreteManualMensalidade', { mensalidade_id: mensalidade.id });
+  assert.match(lem.texto.replace(/\s/g, ' '), /venceu em 12\/10\/2026, no valor de R\$ 638,60 \(R\$ 620,00 \+ multa e juros de 30 dias de atraso\)/);
+
+  // página pública: valor de hoje e Pix gerado de novo em R$ 638,60, com o mesmo identificador
+  const m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  assert.equal(m.forma, 'PIX_CHAVE');
+  assert.match(m.pix_copia_cola, /5406620\.00/, 'o Pix guardado continua no valor original');
+  const pub = await mensalidadePublica({ db: t.db, now: () => new Date('2026-11-11T14:00:00Z') }, m.token_publico);
+  assert.deepEqual([pub.valor_centavos, pub.valor_original_centavos, pub.multa_centavos, pub.juros_centavos, pub.dias_atraso], [63860, 62000, 1240, 620, 30]);
+  assert.match(pub.pix_copia_cola, /5406638\.60/);
+  assert.ok(pub.pix_copia_cola.includes(m.txid));
+  assert.equal(pub.pix_copia_cola.slice(-4), crc16(pub.pix_copia_cola.slice(0, -4)), 'CRC do BR Code confere');
+  // antes do vencimento (ou no dia), sem encargos
+  const noDia = await mensalidadePublica({ db: t.db, now: () => new Date('2026-10-12T14:00:00Z') }, m.token_publico);
+  assert.equal(noDia.valor_centavos, 62000);
+  assert.equal(noDia.pix_copia_cola, m.pix_copia_cola);
+
+  // extrato: crédito de R$ 638,60 com o nome de quem pagou dá baixa automática
+  const ofx = `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261111<TRNAMT>638.60<FITID>J1<MEMO>PIX RECEBIDO - MARTA Q DIAS</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+  const r = await t.ok(A.fin, 'importarExtrato', { conteudo: ofx, nome_arquivo: 'extrato.ofx' });
+  assert.equal(r.baixados.length, 1);
+  const paga = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  assert.deepEqual([paga.status, paga.baixa, paga.pago_valor_centavos], ['PAGA', 'EXTRATO', 63860]);
+});
+
+test('extrato aceita o valor original ou o atualizado (pelo identificador do Pix ou pelo nome)', async () => {
+  const { conciliar } = await import('../src/core/extrato.js');
+  const encargos = { multa_bps: 200, juros_mes_bps: 100 };
+  const cand = [{ id: 'm1', valor_centavos: 62000, vencimento: '2026-10-12', txid: 'ACMENS1234567890', nome: 'Marta Queiroz', encargos }];
+  assert.deepEqual(conciliar({ data: '2026-11-11', valor_centavos: 63860, descricao: 'PIX ACMENS1234567890' }, cand), { tipo: 'AUTO', mensalidade_id: 'm1', motivo: 'Identificador do Pix' });
+  assert.equal(conciliar({ data: '2026-11-11', valor_centavos: 62000, descricao: 'PIX RECEBIDO MARTA QUEIROZ' }, cand).tipo, 'AUTO', 'pagou só o original');
+  assert.equal(conciliar({ data: '2026-11-13', valor_centavos: 63860, descricao: 'PIX RECEBIDO MARTA QUEIROZ' }, cand).tipo, 'AUTO', 'Pix copiado 2 dias antes');
+  assert.equal(conciliar({ data: '2026-11-11', valor_centavos: 63900, descricao: 'PIX RECEBIDO MARTA QUEIROZ' }, cand).tipo, 'SEM_PAR');
+  assert.equal(conciliar({ data: '2026-11-11', valor_centavos: 63860, descricao: 'PIX RECEBIDO MARTA QUEIROZ' }, [{ ...cand[0], encargos: null }]).tipo, 'SEM_PAR', 'sem multa e juros ligados, só o original');
+});
+
+test('atraso com multa e juros vira dívida com a diferença nos encargos', async () => {
+  const { t, A } = await preparar();
+  await t.ok(A.adm, 'configurarMensalidades', { multa_bps: 200, juros_mes_bps: 100 });
+  const { mensalidade } = await t.ok(A.adm, 'salvarClienteMensalidade', { nome: 'Caio Brito', cpf_cnpj: cpf(73), whatsapp: '71900009999', descricao: 'Aluguel - Sala 4', valor_centavos: 62000, vencimento: '2026-10-12' });
+  assert.equal((await t.ok(A.adm, 'enviarAtrasadasAcorly', {})).enviadas, 1);
+  const m = (await t.db.Mensalidade.filter({ id: mensalidade.id }))[0];
+  const div = (await t.db.Divida.filter({ id: m.divida_id }))[0];
+  assert.deepEqual([div.valor_original_centavos, div.encargos_centavos, div.saldo_atual_centavos], [62000, 1860, 63860]);
+});

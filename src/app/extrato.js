@@ -1,9 +1,9 @@
 // Baixa pelo extrato: a empresa envia o extrato do banco dela (OFX ou CSV, qualquer banco) e o sistema
 // encontra quais mensalidades foram pagas. Só dá baixa sozinho quando é seguro (identificador do Pix, ou
 // valor exato + nome de quem pagou); o resto vira sugestão para a empresa confirmar com um clique.
-import { lerExtrato, conciliar } from '../core/extrato.js';
+import { lerExtrato, conciliar, valoresAceitos } from '../core/extrato.js';
 import { AccessError, getById, find, exigir, paginar, empresaAlvo } from './context.js';
-import { darBaixa } from './mensalidades.js';
+import { darBaixa, configDe, encargosDe } from './mensalidades.js';
 
 const ABERTAS = ['A_VENCER', 'ATRASADA', 'COM_ACORLY'];
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -11,11 +11,13 @@ const MAX_BYTES = 3 * 1024 * 1024;
 function exigirEmpresa(ctx) { if (!ctx.user?.empresa_id) throw new AccessError('Somente a empresa envia o extrato dela'); }
 
 async function abertasDaEmpresa(ctx, empresa_id) {
+  // com multa e juros ligados, o crédito pode vir com o valor atualizado
+  const encargos = encargosDe(await configDe(ctx, empresa_id));
   const nomes = new Map();
   const out = [];
   for (const m of (await find(ctx, 'Mensalidade', { empresa_id })).filter((x) => ABERTAS.includes(x.status))) {
     if (!nomes.has(m.devedor_id)) nomes.set(m.devedor_id, (await getById(ctx, 'Devedor', m.devedor_id))?.nome || '');
-    out.push({ ...m, nome: nomes.get(m.devedor_id) });
+    out.push({ ...m, nome: nomes.get(m.devedor_id), encargos });
   }
   return out;
 }
@@ -83,7 +85,8 @@ export const actions = {
         // outras mensalidades em aberto com o mesmo valor (caso a sugestão não seja a certa)
         const ja = new Set(opcoes.map((o) => o.id));
         const outras = [];
-        for (const m of (await find(ctx, 'Mensalidade', { empresa_id: l.empresa_id })).filter((x) => ABERTAS.includes(x.status) && x.valor_centavos === l.valor_centavos && !ja.has(x.id)).slice(0, 30)) {
+        const encargos = encargosDe(await configDe(ctx, l.empresa_id));
+        for (const m of (await find(ctx, 'Mensalidade', { empresa_id: l.empresa_id })).filter((x) => ABERTAS.includes(x.status) && valoresAceitos({ ...x, encargos }, l.data).has(l.valor_centavos) && !ja.has(x.id)).slice(0, 30)) {
           outras.push({ id: m.id, descricao: m.descricao, vencimento: m.vencimento, nome: (await getById(ctx, 'Devedor', m.devedor_id))?.nome || '—' });
         }
         itens.push({ ...l, opcoes, outras });

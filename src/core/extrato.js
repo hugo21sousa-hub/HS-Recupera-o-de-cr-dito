@@ -1,6 +1,7 @@
 // Extrato bancário (OFX ou CSV, de qualquer banco) → lançamentos { data, valor_centavos, descricao, chave }.
 // E a conciliação: qual mensalidade em aberto cada crédito pagou.
 import { parseCSV, dataFlexivel } from './csvImport.js';
+import { valorComEncargos } from './encargos.js';
 
 const sem = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
@@ -89,18 +90,30 @@ export function nomeConfere(nome, descricao) {
   return ns.filter((n) => ds.some((d) => d === n || (d.length >= 4 && n.startsWith(d)) || (n.length >= 4 && d.startsWith(n)))).length;
 }
 
+const diaAntes = (iso, d) => new Date(Date.parse(`${iso}T12:00:00Z`) - d * 864e5).toISOString().slice(0, 10);
 /**
- * Para um crédito, escolhe a mensalidade. candidatas: [{ id, valor_centavos, vencimento, txid, nome }].
+ * Valores que pagam a mensalidade num crédito desta data: o original e, com multa/juros ligados, o atualizado
+ * na data do crédito ou até 3 dias antes (Pix copiado da página ou do lembrete e pago depois).
+ */
+export function valoresAceitos(c, data) {
+  const vs = new Set([c.valor_centavos]);
+  if (c.encargos && data) for (let d = 0; d <= 3; d++) vs.add(valorComEncargos(c.valor_centavos, c.vencimento, diaAntes(data, d), c.encargos).valor_centavos);
+  return vs;
+}
+
+/**
+ * Para um crédito, escolhe a mensalidade. candidatas: [{ id, valor_centavos, vencimento, txid, nome, encargos? }].
+ * encargos ({ multa_bps, juros_mes_bps }): aceita também o valor com multa e juros.
  * Devolve { tipo: 'AUTO' | 'SUGESTAO' | 'SEM_PAR', mensalidade_id?, candidatas? }.
  * AUTO só quando é seguro: identificador do Pix no extrato, ou valor exato + nome de quem pagou.
  */
 export function conciliar(lanc, candidatas) {
   const desc = sem(lanc.descricao).replace(/\s+/g, '');
-  const porTxid = candidatas.find((c) => c.txid && c.txid.length >= 10 && desc.includes(sem(c.txid)) && c.valor_centavos === lanc.valor_centavos);
+  const porTxid = candidatas.find((c) => c.txid && c.txid.length >= 10 && desc.includes(sem(c.txid)) && valoresAceitos(c, lanc.data).has(lanc.valor_centavos));
   if (porTxid) return { tipo: 'AUTO', mensalidade_id: porTxid.id, motivo: 'Identificador do Pix' };
   const dataL = Date.parse(`${lanc.data}T12:00:00Z`);
   // atrasadas podem ser pagas meses depois (até 1 ano); adiantadas, até 40 dias antes do vencimento
-  const mesmoValor = candidatas.filter((c) => { const dv = (dataL - Date.parse(`${c.vencimento}T12:00:00Z`)) / 864e5; return c.valor_centavos === lanc.valor_centavos && dv <= 365 && dv >= -40; });
+  const mesmoValor = candidatas.filter((c) => { const dv = (dataL - Date.parse(`${c.vencimento}T12:00:00Z`)) / 864e5; return valoresAceitos(c, lanc.data).has(lanc.valor_centavos) && dv <= 365 && dv >= -40; });
   if (!mesmoValor.length) return { tipo: 'SEM_PAR' };
   const pontos = mesmoValor.map((c) => ({ c, p: nomeConfere(c.nome, lanc.descricao) }));
   const melhor = Math.max(...pontos.map((x) => x.p));

@@ -6,6 +6,7 @@
 import { somenteDigitos, telefoneBR, emailValido } from '../core/documento.js';
 import { formatBRL } from '../core/money.js';
 import { brCodePix, txidPix } from '../core/pix.js';
+import { regrasEncargos, valorComEncargos, MULTA_MAX_BPS, JUROS_MES_MAX_BPS } from '../core/encargos.js';
 import {
   AccessError, ValidationError, requirePerm, isHS, getById, find, criar, alterar, auditar, notificar, empresaAlvo, paginar, exigir,
 } from './context.js';
@@ -76,6 +77,20 @@ async function garantirConfig(ctx, empresa_id) {
 }
 const diasAntes = (cfg) => (Number.isInteger(cfg?.mens_dias_antes) ? cfg.mens_dias_antes : DIAS_ANTES_PADRAO);
 const diasAcorly = (cfg) => (Number.isInteger(cfg?.mens_dias_acorly) ? cfg.mens_dias_acorly : DIAS_ACORLY_PADRAO);
+/** Multa e juros por atraso configurados pela empresa ({ multa_bps, juros_mes_bps }), ou null (desligados, o padrão). */
+export const encargosDe = (cfg) => regrasEncargos({ multa_bps: cfg?.mens_multa_bps, juros_mes_bps: cfg?.mens_juros_mes_bps });
+/** Valor da mensalidade para pagar hoje: com multa e juros se estiver em aberto e vencida. */
+export function valorAtualizado(ctx, m, cfg, data = hojeDe(ctx)) {
+  const emAberto = ABERTAS.includes(m.status) || m.status === 'COM_ACORLY';
+  return valorComEncargos(m.valor_centavos, m.vencimento, data, emAberto ? encargosDe(cfg) : null);
+}
+const textoEncargos = (v) => (v.encargos_centavos ? ` (${formatBRL(v.original_centavos)} + multa e juros de ${v.dias_atraso} dia${v.dias_atraso > 1 ? 's' : ''} de atraso)` : '');
+/** Pix com a chave da empresa no valor atualizado (mesmo identificador, para a baixa pelo extrato reconhecer). */
+function pixNoValor(empresa, m, valorCentavos) {
+  if (m.forma !== 'PIX_CHAVE' || !empresa?.pix_chave) return m.pix_copia_cola || null;
+  if (valorCentavos === m.valor_centavos && m.pix_copia_cola) return m.pix_copia_cola;
+  try { return brCodePix({ chave: empresa.pix_chave, nome: empresa.pix_nome || nomeEmpresa(empresa), cidade: empresa.pix_cidade, valorCentavos, txid: m.txid || txidPix(m.id) }); } catch { return m.pix_copia_cola || null; }
+}
 
 function asaasDaEmpresa(ctx, cfg) {
   if (!cfg?.asaas_chave_cifrada || !ctx.cofre || !ctx.asaasDe) return null;
@@ -138,7 +153,8 @@ export async function prepararPagamento(ctx, m, { empresa = null, cfg = null } =
         cliente = (await asaas.criarClienteSemAvisos({ nome: devedor.nome, cpfCnpj: somenteDigitos(devedor.cpf_cnpj), email: emailValido(devedor.email) ? devedor.email : '', telefone: somenteDigitos(devedor.whatsapp || devedor.telefone), referencia: devedor.id })).id;
         await ctx.db.Devedor.update(devedor.id, { asaas_cliente_id: cliente });
       }
-      const c = await asaas.criarCobranca({ cliente, valorCentavos: m.valor_centavos, vencimento: m.vencimento, descricao: `${descricaoPublica(m, cfg)} - ${nomeEmpresa(empresa)}`, referencia: m.id });
+      const enc = encargosDe(cfg);
+      const c = await asaas.criarCobranca({ cliente, valorCentavos: m.valor_centavos, vencimento: m.vencimento, descricao: `${descricaoPublica(m, cfg)} - ${nomeEmpresa(empresa)}`, referencia: m.id, multaBps: enc?.multa_bps || 0, jurosMesBps: enc?.juros_mes_bps || 0 });
       return ctx.db.Mensalidade.update(m.id, { forma: 'ASAAS', asaas_cobranca_id: c.id, link_pagamento: c.invoiceUrl || null, boleto_url: c.bankSlipUrl || null });
     } catch (e) { falha = `Asaas: ${e.message}`.slice(0, 300); }
   } else if (asaas) falha = 'Sem CPF/CNPJ do responsável: o Asaas exige o documento; usado o Pix com a chave da escola.';
@@ -161,13 +177,16 @@ async function pacoteLembrete(ctx, m, { empresa, cfg }) {
     .filter((x) => x.id === m.id || (ABERTAS.includes(x.status) && !x.enviada_acorly_em));
   const grupo = [];
   for (const x of doDia.sort((a, b) => (a.id < b.id ? -1 : 1))) grupo.push(await prepararPagamento(ctx, x.id === m.id ? m : x, { empresa, cfg }));
-  if (grupo.length === 1) return { grupo, oque: fraseCobranca(grupo[0], cfg), valor: grupo[0].valor_centavos, valorTexto: formatBRL(grupo[0].valor_centavos), link: grupo[0].link_pagamento };
+  // em atraso, com multa e juros ligados: o lembrete já diz o valor atualizado de hoje
+  const vals = grupo.map((x) => valorAtualizado(ctx, x, cfg));
+  const comEncargos = vals.some((v) => v.encargos_centavos);
+  if (grupo.length === 1) return { grupo, oque: fraseCobranca(grupo[0], cfg), valor: vals[0].valor_centavos, valorTexto: `${formatBRL(vals[0].valor_centavos)}${textoEncargos(vals[0])}`, link: grupo[0].link_pagamento };
   let lider = grupo[0];
   if (!lider.token_publico) lider = await ctx.db.Mensalidade.update(lider.id, { token_publico: novoToken() });
   const nomes = [...new Set(grupo.map((x) => descricaoPublica(x, cfg)))];
   return {
-    grupo, valor: grupo.reduce((a, x) => a + x.valor_centavos, 0), link: `${ctx.urlBase || 'https://acorly.com.br'}/pagar/${lider.token_publico}`,
-    valorTexto: `${formatBRL(grupo.reduce((a, x) => a + x.valor_centavos, 0))} no total`,
+    grupo, valor: vals.reduce((a, v) => a + v.valor_centavos, 0), link: `${ctx.urlBase || 'https://acorly.com.br'}/pagar/${lider.token_publico}`,
+    valorTexto: `${formatBRL(vals.reduce((a, v) => a + v.valor_centavos, 0))} no total${comEncargos ? ', já com multa e juros pelo atraso' : ''}`,
     oque: `o pagamento de ${listaE(nomes)}${nomes.length < grupo.length ? ` (${grupo.length} cobranças)` : ''}`,
   };
 }
@@ -290,7 +309,9 @@ export async function virarCobranca(ctx, m, { cfg = null, empresa = null, enviar
   }
   let divida_id = m.divida_id;
   if (!divida_id) {
-    const div = await criarDividaInterna(ctx, m.empresa_id, m.devedor_id, { valor_original_centavos: m.valor_centavos, data_vencimento: m.vencimento, descricao: m.descricao, origem: 'MENSALIDADE', documento_referencia: `MENS-${m.competencia || m.vencimento}-${m.id}` });
+    // multa e juros até hoje entram como encargos da dívida (o original fica como valor original)
+    const { encargos_centavos } = valorAtualizado(ctx, m, cfg);
+    const div = await criarDividaInterna(ctx, m.empresa_id, m.devedor_id, { valor_original_centavos: m.valor_centavos, encargos_centavos, data_vencimento: m.vencimento, descricao: m.descricao, origem: 'MENSALIDADE', documento_referencia: `MENS-${m.competencia || m.vencimento}-${m.id}` });
     divida_id = div.id;
     await ctx.db.Mensalidade.update(m.id, { divida_id });
   }
@@ -402,11 +423,15 @@ export async function mensalidadePublica(ctx, token) {
   // cobranças do mesmo responsável no mesmo vencimento (ex.: irmãos): a página mostra todas, cada uma com o seu Pix
   const doDia = situacao !== 'ABERTA' ? [] : (await find(ctx, 'Mensalidade', { empresa_id: m.empresa_id, devedor_id: m.devedor_id, vencimento: m.vencimento }))
     .filter((x) => ABERTAS.includes(x.status) && !x.enviada_acorly_em).sort((a, b) => (a.id < b.id ? -1 : 1));
-  const itens = doDia.length > 1 ? doDia.map((x) => ({ descricao: descricaoPublica(x, cfgPub), valor_centavos: x.valor_centavos, pix_copia_cola: x.forma === 'PIX_CHAVE' ? x.pix_copia_cola || null : null, link: x.forma === 'ASAAS' ? x.link_pagamento || null : null })) : null;
+  // vencida, com multa e juros ligados: valor de hoje e Pix gerado de novo nesse valor (mesmo identificador)
+  const atual = (x) => valorAtualizado(ctx, x, cfgPub);
+  const itens = doDia.length > 1 ? doDia.map((x) => { const v = atual(x); return { descricao: descricaoPublica(x, cfgPub), valor_centavos: v.valor_centavos, valor_original_centavos: x.valor_centavos, multa_centavos: v.multa_centavos, juros_centavos: v.juros_centavos, pix_copia_cola: x.forma === 'PIX_CHAVE' ? pixNoValor(empresa, x, v.valor_centavos) : null, link: x.forma === 'ASAAS' ? x.link_pagamento || null : null }; }) : null;
+  const v = atual(m);
   return {
     itens, total_centavos: itens ? itens.reduce((a, x) => a + x.valor_centavos, 0) : null,
-    credor: nomeEmpresa(empresa), razao_social: empresa.razao_social, cnpj, descricao: descricaoPublica(m, cfgPub), valor_centavos: m.valor_centavos, valor_original_centavos: m.valor_centavos,
-    vencimento: m.vencimento, situacao, pix_copia_cola: situacao === 'ABERTA' ? m.pix_copia_cola : null, linha_digitavel: null, txid: m.txid || null, contato: empresa.telefone || empresa.email || null,
+    credor: nomeEmpresa(empresa), razao_social: empresa.razao_social, cnpj, descricao: descricaoPublica(m, cfgPub), valor_centavos: situacao === 'ABERTA' ? v.valor_centavos : m.valor_centavos, valor_original_centavos: m.valor_centavos,
+    multa_centavos: situacao === 'ABERTA' ? v.multa_centavos : 0, juros_centavos: situacao === 'ABERTA' ? v.juros_centavos : 0, dias_atraso: situacao === 'ABERTA' ? v.dias_atraso : 0, data_calculo: hojeDe(ctx),
+    vencimento: m.vencimento, situacao, pix_copia_cola: situacao === 'ABERTA' ? pixNoValor(empresa, m, v.valor_centavos) : null, linha_digitavel: null, txid: m.txid || null, contato: empresa.telefone || empresa.email || null,
   };
 }
 
@@ -497,7 +522,7 @@ export const actions = {
       const contratos = await find(ctx, 'ContratoMensalidade', { empresa_id, status: 'ATIVO' });
       return {
         configuracao: {
-          ativo: !!cfg?.mens_ativo, descricao_generica: !!cfg?.mens_descricao_generica, dias_antes: diasAntes(cfg), dias_acorly: diasAcorly(cfg), passar_auto: !!cfg?.mens_passar_auto, passar_aceite_em: cfg?.mens_passar_aceite_em || null, passar_aceite_nome: cfg?.mens_passar_aceite_nome || null,
+          ativo: !!cfg?.mens_ativo, descricao_generica: !!cfg?.mens_descricao_generica, dias_antes: diasAntes(cfg), dias_acorly: diasAcorly(cfg), multa_bps: cfg?.mens_multa_bps || 0, juros_mes_bps: cfg?.mens_juros_mes_bps || 0, passar_auto: !!cfg?.mens_passar_auto, passar_aceite_em: cfg?.mens_passar_aceite_em || null, passar_aceite_nome: cfg?.mens_passar_aceite_nome || null,
           asaas: cfg?.asaas_conectado_em ? { conta: cfg.asaas_conta_nome || '', ambiente: cfg.asaas_ambiente, conectado_em: cfg.asaas_conectado_em } : null,
           whatsapp_proprio: cfg?.zap_conectado_em ? { numero: cfg.zap_numero, nome: cfg.zap_nome, modelo: cfg.zap_modelo || MODELO_LEMBRETE } : null,
           pix_chave: !!(await getById(ctx, 'Empresa', empresa_id))?.pix_chave,
@@ -545,7 +570,8 @@ export const actions = {
       if (f.mes) rows = rows.filter((m) => m.vencimento.slice(0, 7) === f.mes);
       const nomes = new Map();
       for (const m of rows) if (!nomes.has(m.devedor_id)) { const d = await getById(ctx, 'Devedor', m.devedor_id); nomes.set(m.devedor_id, d ? { nome: d.nome, whatsapp: d.whatsapp || d.telefone || '' } : { nome: '—', whatsapp: '' }); }
-      const itens = rows.map((m) => ({ ...m, devedor_nome: nomes.get(m.devedor_id).nome, devedor_whatsapp: nomes.get(m.devedor_id).whatsapp }));
+      const cfg = await configDe(ctx, empresa_id);
+      const itens = rows.map((m) => ({ ...m, valor_atualizado_centavos: valorAtualizado(ctx, m, cfg).valor_centavos, devedor_nome: nomes.get(m.devedor_id).nome, devedor_whatsapp: nomes.get(m.devedor_id).whatsapp }));
       return paginar(itens, { ...input, camposBusca: ['devedor_nome', 'descricao'], ordenarPor: input.ordenarPor || 'vencimento', ordem: input.ordem || 'asc' });
     },
   },
@@ -725,6 +751,9 @@ export const actions = {
       if (input.descricao_generica !== undefined) patch.mens_descricao_generica = input.descricao_generica === true;
       if (input.dias_antes !== undefined) { exigir(Number.isInteger(input.dias_antes) && input.dias_antes >= 0 && input.dias_antes <= 10, 'Dias antes: de 0 a 10'); patch.mens_dias_antes = input.dias_antes; }
       if (input.dias_acorly !== undefined) { exigir(Number.isInteger(input.dias_acorly) && input.dias_acorly >= 1 && input.dias_acorly <= 90, 'Dias de atraso: de 1 a 90'); patch.mens_dias_acorly = input.dias_acorly; }
+      // multa e juros por atraso (desligados por padrão): percentuais em pontos-base (200 = 2%)
+      if (input.multa_bps !== undefined) { exigir(Number.isInteger(input.multa_bps) && input.multa_bps >= 0 && input.multa_bps <= MULTA_MAX_BPS, `Multa: de 0% a ${MULTA_MAX_BPS / 100}%`); patch.mens_multa_bps = input.multa_bps; }
+      if (input.juros_mes_bps !== undefined) { exigir(Number.isInteger(input.juros_mes_bps) && input.juros_mes_bps >= 0 && input.juros_mes_bps <= JUROS_MES_MAX_BPS, `Juros: de 0% a ${JUROS_MES_MAX_BPS / 100}% ao mês`); patch.mens_juros_mes_bps = input.juros_mes_bps; }
       if (input.passar_auto === true && !cfg.mens_passar_auto) {
         exigir(input.aceite === true, 'Para ligar a passagem automática, confirme a autorização');
         Object.assign(patch, { mens_passar_auto: true, mens_passar_aceite_em: ctx.now().toISOString(), mens_passar_aceite_nome: ctx.user.nome || ctx.user.email, mens_passar_aceite_id: ctx.user.id, mens_passar_texto: TEXTO_PASSAGEM });

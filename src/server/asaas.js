@@ -68,7 +68,11 @@ export function criarAsaas({ config, fetchImpl = fetch } = {}) {
     /** Cliente da empresa no Asaas, sem os avisos do próprio Asaas (o lembrete sai pelo WhatsApp da Acorly/da empresa). */
     criarClienteSemAvisos: ({ nome, cpfCnpj, email, telefone, referencia }) => req('POST', '/customers', { name: nome, cpfCnpj, email: email || undefined, mobilePhone: telefone || undefined, externalReference: referencia, notificationDisabled: true }),
     /** Cobrança avulsa: o pagador escolhe Pix, boleto ou cartão na fatura do Asaas. */
-    criarCobranca: ({ cliente, valorCentavos, vencimento, descricao, referencia }) => req('POST', '/payments', { customer: cliente, billingType: 'UNDEFINED', value: reais(valorCentavos), dueDate: vencimento, description: descricao, externalReference: referencia }),
+    // multa e juros por atraso: o Asaas calcula sozinho no pagamento (fine em %, interest em % ao mês)
+    criarCobranca: ({ cliente, valorCentavos, vencimento, descricao, referencia, multaBps = 0, jurosMesBps = 0 }) => req('POST', '/payments', {
+      customer: cliente, billingType: 'UNDEFINED', value: reais(valorCentavos), dueDate: vencimento, description: descricao, externalReference: referencia,
+      ...(multaBps > 0 ? { fine: { value: multaBps / 100, type: 'PERCENTAGE' } } : {}), ...(jurosMesBps > 0 ? { interest: { value: jurosMesBps / 100 } } : {}),
+    }),
     cobranca: (id) => req('GET', `/payments/${encodeURIComponent(id)}`),
     criarWebhook: ({ url, email, token }) => req('POST', '/webhooks', {
       name: 'Acorly - mensalidades', url, email, enabled: true, interrupted: false, authToken: token, sendType: 'SEQUENTIALLY',

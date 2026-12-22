@@ -172,7 +172,7 @@ function Lista({ rec, aoMudar }) {
         colunas={[
           { titulo: 'Vencimento', render: (m) => data(m.vencimento) },
           { titulo: 'Responsável', render: (m) => <><div>{m.devedor_nome}</div><div className="small muted">{m.descricao}</div></> },
-          { titulo: 'Valor', num: true, render: (m) => brl(m.valor_centavos) },
+          { titulo: 'Valor', num: true, render: (m) => <>{brl(m.valor_centavos)}{m.valor_atualizado_centavos > m.valor_centavos && <div className="small muted" title="Com multa e juros até hoje">hoje {brl(m.valor_atualizado_centavos)}</div>}</> },
           { titulo: 'Situação', render: (m) => <><Badge status={TOM[m.status]}>{SITUACAO[m.status]}</Badge>{m.segurar && <div className="small muted">Segurada</div>}{m.status === 'PAGA' && <div className="small muted">{m.baixa === 'ASAAS' ? 'Baixa automática' : 'Baixa manual'}</div>}{m.passagem_falha && <div className="small" title={m.passagem_falha}>Não passou para a Acorly</div>}</> },
           { titulo: 'Lembrete', render: (m) => (m.lembrete_falha ? <span className="small" title={m.lembrete_falha}>Falhou: {m.lembrete_falha.slice(0, 60)}</span> : m.lembrete_canal === 'MANUAL' ? <span className="small">{dataHora(m.lembrete_em)}<br />Pelo seu WhatsApp</span> : m.lembrete_em ? <span className="small">{dataHora(m.lembrete_em)}<br /><span className="muted">{CANAL[m.lembrete_canal] || ''}</span></span> : <span className="small muted">Ainda não</span>) },
           { titulo: '', render: (m) => {
@@ -200,7 +200,7 @@ function Lista({ rec, aoMudar }) {
           } },
         ]} />
       {pagar && (
-        <FormModal titulo={`Dar baixa: ${pagar.devedor_nome}`} campos={[{ nome: 'valor_centavos', rotulo: 'Valor pago', tipo: 'dinheiro', obrigatorio: true }]} inicial={{ valor_centavos: centavosParaTexto(pagar.valor_centavos) }}
+        <FormModal titulo={`Dar baixa: ${pagar.devedor_nome}`} campos={[{ nome: 'valor_centavos', rotulo: 'Valor pago', tipo: 'dinheiro', obrigatorio: true }]} inicial={{ valor_centavos: centavosParaTexto(pagar.valor_atualizado_centavos || pagar.valor_centavos) }}
           aviso={pagar.status === 'COM_ACORLY' ? 'Esta mensalidade já está com a Acorly: a equipe será avisada para registrar o pagamento no caso.' : null}
           onClose={() => setPagar(null)} botao="Confirmar pagamento"
           onSubmit={async (v) => { await executar('marcarMensalidadePaga', { mensalidade_id: pagar.id, valor_centavos: v.valor_centavos }, 'Baixa registrada'); setPagar(null); aoMudar(); }} />
@@ -377,6 +377,9 @@ function Configurar({ p, aoMudar }) {
   const confirmar = useConfirm();
   const [dias, setDias] = useState({ antes: c.dias_antes, acorly: c.dias_acorly });
   const [aceite, setAceite] = useState(false);
+  const pct = (bps) => (bps ? String(bps / 100).replace('.', ',') : '');
+  const bps = (t) => { const v = Number(String(t || '0').replace(',', '.')); return Number.isFinite(v) ? Math.round(v * 100) : NaN; };
+  const [enc, setEnc] = useState({ multa: pct(c.multa_bps), juros: pct(c.juros_mes_bps) });
   const [asaas, setAsaas] = useState({ chave: '', ambiente: 'producao' });
   const salvar = async (payload, msg) => { await executar('configurarMensalidades', payload, msg); aoMudar(); };
   return (
@@ -393,6 +396,17 @@ function Configurar({ p, aoMudar }) {
         {c.pix_chave
           ? <p className="small muted">Pagamento por Pix com a chave da sua empresa: chave cadastrada (para trocar, vá em <Link to="/configuracoes">Configurações</Link>).</p>
           : !c.asaas && <div className="card stack" style={{ padding: 14 }}><strong>Chave Pix da empresa (o lembrete leva o link de pagamento)</strong><RecebimentoPix onSalvo={aoMudar} /></div>}
+      </div>
+
+      <div className="card stack">
+        <h2>Multa e juros por atraso</h2>
+        <p className="small muted">Desligados quando vazios. Com eles, a mensalidade vencida aparece com o valor atualizado na página de pagamento, no Pix, no lembrete e na passagem para a cobrança (a diferença entra como encargos da dívida). Condomínio e relação de consumo: multa de até 2%. Juros de até 1% ao mês, calculados por dia de atraso.</p>
+        <div className="grid g2">
+          <div className="campo"><label>Multa (%)</label><input inputMode="decimal" placeholder="ex.: 2" value={enc.multa} onChange={(e) => setEnc((d) => ({ ...d, multa: e.target.value }))} /></div>
+          <div className="campo"><label>Juros ao mês (%)</label><input inputMode="decimal" placeholder="ex.: 1" value={enc.juros} onChange={(e) => setEnc((d) => ({ ...d, juros: e.target.value }))} /></div>
+        </div>
+        {(c.multa_bps > 0 || c.juros_mes_bps > 0) && <p className="small">Exemplo: {brl(62000)} com 30 dias de atraso fica {brl(62000 + Math.round(62000 * (c.multa_bps || 0) / 10000) + Math.round(62000 * (c.juros_mes_bps || 0) * 30 / 300000))}.</p>}
+        <div><button className="btn" disabled={enviando} onClick={() => salvar({ multa_bps: bps(enc.multa), juros_mes_bps: bps(enc.juros) }, 'Multa e juros salvos')}>Salvar multa e juros</button></div>
       </div>
 
       <div className="card stack">

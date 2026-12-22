@@ -36,8 +36,11 @@ export function PagarPix() {
         <div className="pagar-valores">
           <div><span className="pagar-rotulo">Referente a</span><strong>{d.itens?.length > 1 ? `${d.itens.length} cobranças` : d.descricao}</strong></div>
           <div><span className="pagar-rotulo">Vencimento</span><strong>{data(d.vencimento)}</strong></div>
-          <div><span className="pagar-rotulo">Valor</span><strong className="pagar-valor">{brl(d.itens?.length > 1 ? d.total_centavos : d.valor_centavos)}</strong></div>
+          <div><span className="pagar-rotulo">{d.multa_centavos || d.juros_centavos ? `Valor para pagar hoje (${data(d.data_calculo)})` : 'Valor'}</span><strong className="pagar-valor">{brl(d.itens?.length > 1 ? d.total_centavos : d.valor_centavos)}</strong></div>
         </div>
+        {!(d.itens?.length > 1) && (d.multa_centavos > 0 || d.juros_centavos > 0) && (
+          <p className="small muted">Valor original {brl(d.valor_original_centavos)}{d.multa_centavos > 0 ? ` + multa ${brl(d.multa_centavos)}` : ''}{d.juros_centavos > 0 ? ` + juros ${brl(d.juros_centavos)} (${d.dias_atraso} dia${d.dias_atraso > 1 ? 's' : ''} de atraso)` : ''}. O código Pix abaixo já está no valor atualizado de hoje.</p>
+        )}
         {d.situacao === 'PAGA' && <div className="aviso ok">Esta parcela já consta como paga. Obrigado!</div>}
         {d.situacao === 'CANCELADA' && <div className="aviso alerta">Esta cobrança não está mais disponível. Fale com {d.credor}.</div>}
         {d.situacao === 'EXPIRADA' && <div className="aviso alerta">O prazo deste link terminou. Peça um novo a {d.credor}{d.contato ? ` (${d.contato})` : ''}.</div>}
@@ -46,7 +49,7 @@ export function PagarPix() {
             <div className="aviso small">São {d.itens.length} cobranças com o mesmo vencimento, total de <strong>{brl(d.total_centavos)}</strong>. Pague cada uma com o seu código Pix (ou link) abaixo.</div>
             {d.itens.map((it, i) => (
               <div key={i} className="pagar-codigo">
-                <span className="pagar-rotulo">{it.descricao} · {brl(it.valor_centavos)}</span>
+                <span className="pagar-rotulo">{it.descricao} · {brl(it.valor_centavos)}{it.valor_centavos > it.valor_original_centavos ? ` (original ${brl(it.valor_original_centavos)} + multa e juros)` : ''}</span>
                 {it.pix_copia_cola ? <><code>{it.pix_copia_cola}</code><div className="row pagar-acoes"><button className="btn prim" onClick={async () => { try { await navigator.clipboard.writeText(it.pix_copia_cola); setCopiado(i); setTimeout(() => setCopiado(false), 2500); } catch { window.prompt('Copie o código Pix:', it.pix_copia_cola); } }}>{copiado === i ? 'Código copiado' : 'Copiar código Pix'}</button></div></>
                   : it.link ? <a className="btn prim" href={it.link} target="_blank" rel="noreferrer">Pagar com Pix ou boleto</a> : <span className="small muted">Fale com {d.credor} para pagar.</span>}
               </div>
